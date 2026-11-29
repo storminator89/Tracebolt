@@ -42,7 +42,11 @@ describe('service table action integration', () => {
     });
     it('does not add action requests or row controls for a shared operator', async () => {
         vi.mocked(useOperator).mockReturnValue({ ...operator, loginMode: 'shared', actorId: null, capabilities: ['read'] }); render(<SystemInventoryPanel deviceId={actionDevice} section="services"/>); await flush();
-        expect(screen.getByText(/Service actions unavailable/)).toBeVisible(); expect(screen.queryByRole('button', { name: /Preview try-restart:/ })).not.toBeInTheDocument(); expect(vi.mocked(request).mock.calls.some(([path]) => path.includes('service-actions'))).toBe(false);
+        const requirement = screen.getByText(/A named operator with restart_service permission is required/);
+        expect(requirement).not.toBeVisible();
+        fireEvent.click(screen.getByText('Service action access', { selector: 'summary' }));
+        expect(requirement).toBeVisible();
+        expect(screen.queryByRole('button', { name: /Preview try-restart:/ })).not.toBeInTheDocument(); expect(vi.mocked(request).mock.calls.some(([path]) => path.includes('service-actions'))).toBe(false);
     });
     it('section navigation removes preview and never carries consent back', async () => {
         const mounted = render(<SystemInventoryPanel deviceId={actionDevice} section="services"/>); await flush(); fireEvent.click(screen.getByRole('button', { name: 'Preview try-restart: fixture.service' })); await flush(); fireEvent.click(screen.getByRole('checkbox'));
@@ -91,7 +95,8 @@ it.each(['en', 'de'] as const)('preserves the service reader while idle availabi
     fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Close preview' : 'Vorschau schließen' }));
     status = { ...actionView(), available: false, reason: 'helper_stale', services: [] }; refresh(); await flush();
     expect(panel).toHaveClass('service-action-panel-idle'); expect(screen.getByRole('table')).toBe(table); expect(screen.getByRole('searchbox')).toBe(search);
-    expect(screen.getByText(system.lastComplete.services!.meta.observedAt)).toBeVisible();
+    const observation = mounted.container.querySelector('.system-inventory-summary time');
+    expect(observation).toBeVisible(); expect(observation).toHaveAttribute('datetime', system.lastComplete.services!.meta.observedAt);
     expect(vi.mocked(mutateRaw).mock.calls.filter(([path]) => path.endsWith('/inventory/system/query'))).toHaveLength(1);
     expect(vi.mocked(mutateRaw).mock.calls.some(([path]) => path.endsWith('/approve'))).toBe(false);
 });

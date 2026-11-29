@@ -55,7 +55,8 @@ export async function checkV3Viewport(page,{expect,mark=()=>{}}){
  step('device left inset');expect(geometry.left).toBeGreaterThanOrEqual(0);
  step('device right inset');expect(geometry.right).toBeGreaterThanOrEqual(-1);
  step('device width');expect(Math.abs(geometry.width-geometry.available)).toBeLessThanOrEqual(1);
- step('no legacy panels');await expect(page.locator('.inventory-panel,.enrollment-panel')).toHaveCount(0);
+ // The current device inventory tabpanel shares the wrapper class with the fleet list.
+ step('no legacy panels');await expect(page.locator('.inventory-panel:not([role=tabpanel]),.enrollment-panel')).toHaveCount(0);
  step('no dialogs');await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 export async function checkMobileSocketViewport(page,{expect,mark}){

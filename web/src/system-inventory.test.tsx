@@ -4,6 +4,7 @@ import { APIError, AUTH_REQUIRED_EVENT, mutateRaw, request } from './api';
 import { SystemInventoryPanel } from './system-inventory';
 import { serviceRows, socketRows, socketOwnerSource, systemDevice, systemPage, systemView } from './system-inventory-fixtures';
 import { setLocale } from './i18n';
+import { fullDate } from './utils';
 import type { SystemPage, SystemSection } from './system-inventory-types';
 
 vi.mock('./api', async original => ({ ...await original<typeof import('./api')>(), request: vi.fn(), mutateRaw: vi.fn() }));
@@ -61,7 +62,15 @@ describe('system inventory bounded service/socket browsing', () => {
     it('shows failed latest and independently stale prior complete without renewing original time', async () => {
         view.serverNow = '2026-10-04T00:05:10Z'; view.receivedAt = '2026-10-04T00:05:05Z'; view.sequence = '9007199254740994'; view.latest!.generationId = `sample_${'b'.repeat(32)}`; view.latest!.collectedAt = '2026-10-04T00:05:00Z';
         for (const section of ['services', 'sockets'] as const) { view.latest![section] = { generationId: view.latest!.generationId, observedAt: view.latest!.collectedAt, coverage: 'failed', reason: 'timeout', observedCount: null, countExact: false }; view.lastComplete[section]!.status = 'stale'; }
-        await open(); expect(screen.getByText(/Latest section collection failed/)).toBeVisible(); expect(screen.getByText(/Showing the prior complete section/)).toBeVisible(); expect(screen.getByText('2026-10-04T00:00:00Z')).toBeVisible(); expect(screen.getByText('Stale / historical observations')).toBeVisible();
+        await open(); expect(screen.getByText(/Latest section collection failed/)).toBeVisible(); expect(screen.getByText(/Showing the prior complete section/)).toBeVisible(); expect(screen.getByText('Stale / historical observations')).toBeVisible();
+        const original = view.lastComplete.services!.meta.observedAt;
+        const observation = screen.getByText(fullDate(original), { selector: 'time' });
+        expect(observation).toBeVisible(); expect(observation).toHaveAttribute('datetime', original);
+        const latest = view.latest!.services.observedAt;
+        const attempt = screen.getByText(fullDate(latest), { selector: 'time' });
+        expect(attempt).toHaveAttribute('datetime', latest); expect(attempt).not.toBeVisible();
+        fireEvent.click(screen.getByText('Source and collection details', { selector: 'summary' }));
+        expect(attempt).toBeVisible();
     });
     it('keeps null process names and unavailable attribution distinct from no running process', async () => {
         sockets[0] = { ...sockets[0], owners: [{ pid: 100, processName: null, nameReason: 'process_gone' }], attribution: { coverage: 'partial', reason: 'process_gone' } }; sockets[1] = { ...sockets[1], owners: [], attribution: { coverage: 'unavailable', reason: 'permission_denied' } };
@@ -103,7 +112,7 @@ describe('system inventory bounded service/socket browsing', () => {
     it('keeps a complete 14-row socket section while owner access is denied', async () => {
         view = systemView(350, 14); sockets = socketRows(14).map(row => ({ ...row, owners: [], attribution: { coverage: 'partial', reason: 'permission_denied' } }));
         await open('sockets'); await screen.findByText('14 / 14');
-        expect(screen.getByText('Whole retained section').nextElementSibling).toHaveTextContent('14');
+        expect(screen.getByText('Total rows').nextElementSibling).toHaveTextContent('14');
         expect(screen.getAllByText('Owner unknown')).toHaveLength(14); expect(screen.getAllByText('Partial · Permission denied')).toHaveLength(14);
         fireEvent.click(screen.getByText('Source and collection details', { selector: 'summary' }));
         expect(screen.getByText('Connection rows and process attribution have separate coverage. “Permission denied” under Attribution applies to the owner field. Collection failures appear in the section status.')).toBeVisible();
@@ -117,11 +126,12 @@ describe('system inventory bounded service/socket browsing', () => {
         setLocale(locale, false); await open('sockets');
         fireEvent.click(screen.getByText(locale === 'en' ? 'Source and collection details' : 'Quelle und Erfassungsdetails', { selector: 'summary' }));
         expect(screen.getByText(locale === 'en' ? 'Socket owner source: locally approved metadata helper' : 'Quelle der Socket-Zuordnung: lokal freigegebener Metadaten-Helper')).toBeVisible();
-        expect(screen.getByText(source.finishedAt)).toBeVisible();
+        const finished = () => screen.getByText(fullDate(source.finishedAt), { selector: `time[datetime="${source.finishedAt}"]` });
+        expect(finished()).toBeVisible(); expect(finished()).toHaveAttribute('datetime', source.finishedAt);
         expect(screen.getByText(locale === 'en' ? /does not guarantee every owner/ : /garantiert weder die Sichtbarkeit/)).toBeVisible();
         expect(screen.getByText(locale === 'en' ? 'Partial · Permission denied' : 'Teilweise · Berechtigung verweigert')).toBeVisible();
         fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Next page' : 'Nächste Seite' }));
-        await screen.findByText('127.0.0.1:10025', { selector: 'td' }); expect(screen.getByText(source.finishedAt)).toBeVisible();
+        await screen.findByText('127.0.0.1:10025', { selector: 'td' }); expect(finished()).toBeVisible(); expect(finished()).toHaveAttribute('datetime', source.finishedAt);
     });
     it('clears socket rows when a page changes or strips selected helper source', async () => {
         const source = socketOwnerSource(); view.latest!.socketOwnerProvenance = source; view.lastComplete.sockets!.socketOwnerProvenance = source;

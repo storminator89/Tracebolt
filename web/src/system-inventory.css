@@ -1,0 +1,69 @@
+/* The observed time and section size stay with the listing. Collection scope is expandable. */
+.system-inventory .package-heading {
+    flex-wrap: nowrap;
+    gap: var(--space-xs);
+    margin-block-end: 0;
+}
+.system-inventory .package-heading .icon-button {
+    flex: none;
+    width: 44px;
+    height: 44px;
+}
+.system-inventory-loading, .system-inventory-error {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+}
+.system-inventory-error { flex-wrap: wrap; }
+.system-inventory-summary, .system-inventory-summary dl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2xs) var(--space-sm);
+    margin: 0;
+}
+.system-inventory-summary {
+    padding-block: var(--space-2xs);
+    font-size: var(--text-meta);
+}
+.system-inventory-summary .package-status { margin: 0; }
+.system-inventory-summary dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2xs);
+    min-width: 0;
+}
+.system-inventory-summary dt { color: var(--secondary); }
+.system-inventory-summary dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+.system-inventory .system-inventory-disclosure {
+    border-block-start: 0;
+    margin-block: 0;
+    padding: 0;
+}
+.system-inventory-disclosure > summary {
+    align-content: center;
+    min-height: 44px;
+}
+.system-inventory-disclosure > summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.system-inventory .complete-package-search { margin-block: var(--space-xs); }
+.system-inventory .complete-package-search > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+}
+.system-inventory .complete-package-search :is(input, select, button) { min-height: 44px; }
+.system-inventory .package-table-scroll thead th { white-space: nowrap; }
+.system-inventory[data-section=services] .package-table-scroll tbody th { min-width: 140px; }
+.system-inventory[data-section=sockets] .package-table-scroll tbody td:nth-child(-n+2) {
+    min-width: 112px;
+    font-variant-numeric: tabular-nums;
+}
+@media (max-width: 540px) {
+    .system-inventory .complete-package-search > div { grid-template-columns: minmax(0, 1fr) auto; }
+    .system-inventory .complete-package-search input { grid-column: 1 / -1; }
+}
