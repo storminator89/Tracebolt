@@ -55,11 +55,17 @@ describe('network search feedback and local reset', () => {
         setLocale(locale, false); const server = fixtureServer(); render(<WindowsNetworkContextPanel deviceId={networkContextDevice} sessionKey="search-reset" kind={kind}/>); await screen.findByRole('table');
         const de = locale === 'de', input = screen.getByRole('searchbox'), sort = screen.getByRole('combobox'), reset = screen.getByRole('button', { name: de ? 'Netzwerksuche und Sortierung zurücksetzen' : 'Reset network search and sort' });
         const hint = de ? 'Filter geändert. Mit „Anwenden“ die gespeicherte Netzwerkerfassung lesen.' : 'Filters changed. Apply to read the saved network capture.';
+        const range = `1–${kind === 'route' ? 100 : 2} ${de ? 'von' : 'of'} ${kind === 'route' ? 206 : 2}`;
         expect(reset).toBeDisabled(); expect(screen.queryByText(hint)).toBeNull();
+        expect(screen.getByText(range)).toHaveAttribute('role', 'status');
         search(kind === 'route' ? '192.0.204.0' : '[.*]'); fireEvent.change(sort, { target: { value: 'interface-desc' } });
         expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByText(hint)).toHaveAttribute('role', 'status');
         for (const control of [input, sort]) expect(control).toHaveAccessibleDescription(hint);
-        expect(screen.getByText(de ? 'Beide Tabellen' : 'Both tables').nextElementSibling).toHaveTextContent('208'); expect(screen.getByText(de ? 'Treffer' : 'Matching').nextElementSibling).toHaveTextContent('—'); expect(screen.getByText(de ? 'Auf Seite' : 'On page').nextElementSibling).toHaveTextContent('—');
+        expect(screen.queryByText(range)).toBeNull();
+        const count = screen.getByText(de ? 'Zeilen in beiden Tabellen' : 'Rows across both tables');
+        expect(count).not.toBeVisible();
+        fireEvent.click(screen.getByText(de ? 'Quellendetails' : 'Source details'));
+        expect(count.nextElementSibling).toHaveTextContent('208');
         expect(document.querySelector('.windows-network-context-age time')).toHaveAttribute('datetime', server.complete.manifest.captureStartedAt);
         fireEvent.click(reset); expect(input).toHaveValue(''); expect(sort).toHaveValue('source-asc'); expect(input).toHaveFocus(); expect(reset).toBeDisabled(); expect(screen.getByText(hint)).toBeVisible(); expect(screen.queryByRole('table')).toBeNull(); expect(server.state.requests).toHaveLength(1);
         apply(); await screen.findByRole('table'); expect(server.state.requests).toHaveLength(2); expect(server.state.requests[1]).toEqual({ ...networkContextQuery, kind }); expect(screen.queryByText(hint)).toBeNull(); expect(screen.getByRole('searchbox')).not.toHaveAttribute('aria-describedby');
@@ -76,7 +82,7 @@ describe('network search feedback and local reset', () => {
     it('clears UTF-8 validation locally without replacing the capture or reading', async () => {
         const server = fixtureServer(); open(); await screen.findByRole('table'); search('😀'.repeat(65)); apply();
         expect(screen.getByRole('alert')).toHaveTextContent('256 UTF-8 bytes'); expect(screen.queryByText(/Filters changed/)).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Reset network search and sort' })); expect(screen.queryByRole('alert')).toBeNull(); expect(screen.getByText(/Filters changed/)).toBeVisible(); expect(screen.getByText('Both tables').nextElementSibling).toHaveTextContent('208'); expect(server.state.requests).toHaveLength(1);
+        fireEvent.click(screen.getByRole('button', { name: 'Reset network search and sort' })); expect(screen.queryByRole('alert')).toBeNull(); expect(screen.getByText(/Filters changed/)).toBeVisible(); expect(screen.getByText('Rows across both tables').nextElementSibling).toHaveTextContent('208'); expect(server.state.requests).toHaveLength(1);
     });
     it.each(['pending', 'source_failed'] as const)('keeps a newer endpoint %s attempt visible alongside unapplied filters', async status => {
         const server = fixtureServer(); server.state.change = page => { page.latestAttempt = { sequence: 2, attemptedAt: '2026-10-11T06:00:09Z', status, reason: status === 'pending' ? '' : 'resource_limit' }; }; open(); await screen.findByRole('table'); search('draft');
@@ -154,7 +160,7 @@ describe('network-context private resource lifecycle', () => {
         vi.useFakeTimers(); const server = fixtureServer(), writes = vi.spyOn(Storage.prototype, 'setItem'); open(); await flush(); expect(names()).toHaveLength(100); await act(async () => vi.advanceTimersByTimeAsync(60000)); expect(names()).toHaveLength(100); expect(server.state.requests).toHaveLength(1); expect(writes).not.toHaveBeenCalled();
     });
     it('rejects over-byte-limit draft search without losing the explicit original capture', async () => {
-        const server = fixtureServer(); open(); await screen.findByRole('table'); search('😀'.repeat(65)); apply(); expect(screen.getByRole('alert')).toHaveTextContent('256 UTF-8 bytes'); expect(server.state.requests).toHaveLength(1); expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByText('Both tables').nextElementSibling).toHaveTextContent('208');
+        const server = fixtureServer(); open(); await screen.findByRole('table'); search('😀'.repeat(65)); apply(); expect(screen.getByRole('alert')).toHaveTextContent('256 UTF-8 bytes'); expect(server.state.requests).toHaveLength(1); expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByText('Rows across both tables').nextElementSibling).toHaveTextContent('208');
     });
     it('clears after an untrusted browser clock jump', async () => {
         vi.useFakeTimers(); fixtureServer(); open(); await flush(); expect(names()).toHaveLength(100); vi.setSystemTime(Date.now() + 5000); await act(async () => vi.advanceTimersByTimeAsync(250)); expect(screen.getByRole('alert')).toHaveTextContent('Time reference'); expect(screen.queryByRole('table')).toBeNull();
@@ -173,10 +179,27 @@ describe('compact route and raw counter browser', () => {
         const call = server.fetch.mock.calls.filter(([path]) => path.endsWith('/query')).at(-1)!; expect(call[1]).toMatchObject({ method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': 'synthetic-csrf' } }); expect(call[0]).not.toContain('?');
         expect(document.querySelector('.windows-network-context-details')).not.toHaveAttribute('open');
     });
+    it('keeps page controls above the rows and restores keyboard focus on the selected generation', async () => {
+        const user = userEvent.setup();
+        fixtureServer();
+        open();
+        const table = await screen.findByRole('table');
+        const pager = screen.getByRole('navigation', { name: 'Network capture pages' });
+        expect(pager.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const next = () => screen.getByRole('button', { name: 'Next network page' });
+        next().focus();
+        await user.keyboard('{Enter}');
+        await screen.findByText('101–200 of 206');
+        expect(next()).toHaveFocus();
+        await user.keyboard('{Enter}');
+        await screen.findByText('201–206 of 206');
+        expect(next()).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Previous network page' })).toHaveFocus();
+    });
     it('retains exact max/unsafe uint64 and zero counters, unavailable alias and literal text', async () => {
         fixtureServer(); render(<WindowsNetworkContextPanel deviceId={networkContextDevice} sessionKey="session" kind="interface"/>); await screen.findByRole('table');
         expect(screen.getAllByText('18446744073709551615')).toHaveLength(2); expect(screen.getByText('9007199254740993')).toBeVisible(); expect(screen.getAllByText('0').length).toBeGreaterThan(6); expect(screen.getByText('Fixture <adapter> [.*]')).toBeVisible(); expect(screen.getByText('Unavailable')).toBeVisible(); expect(document.querySelector('adapter,img,a')).toBeNull();
-        expect(screen.getAllByRole('columnheader').map(v => v.textContent)).toEqual(['Alias', 'Snapshot interface index', 'Input octets', 'Output octets', 'Input errors', 'Output errors', 'Input discards', 'Output discards']);
+        expect(screen.getAllByRole('columnheader').map(v => v.textContent)).toEqual(['Alias', 'Index', 'Bytes received', 'Bytes sent', 'Receive errors', 'Send errors', 'Receive discards', 'Send discards']);
         search('[.*]'); apply(); await waitFor(() => expect(names()).toHaveLength(1));
     });
     it('clears kind-bound rows, search and cursors on source change and rejects late source responses', async () => {
@@ -199,7 +222,7 @@ describe('compact route and raw counter browser', () => {
         server.rows.splice(0, server.rows.length, { ...counter, id: 1 });
         replaceNetworkContextGeneration(server.state.complete, server.rows, 2);
         open(); expect(await screen.findByText('No caller-visible rows in this table.')).toBeVisible();
-        expect(screen.getByText('Both tables').nextElementSibling).toHaveTextContent('1');
+        expect(screen.getByText('Rows across both tables').nextElementSibling).toHaveTextContent('1');
         search('fixture'); apply(); expect(await screen.findByText('No matches in this source and capture.')).toBeVisible();
     });
     it('only queries the selected independent Network source and clears on tab departure', async () => {

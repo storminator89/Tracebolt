@@ -18,7 +18,7 @@ const copy = {
         observed: 'Cached result observed', bounded: 'Bounded cached result', partial: 'Partial cached result', denied: 'Access denied', unavailableQuality: 'Unavailable',
         retained: 'captured', observedCount: 'cached results observed', atLeast: 'at least', omitted: 'Some rows are omitted by collection, metadata-read or transfer limits.',
         empty: 'No non-hidden, not-installed software updates were returned from this caller-visible cache. This does not establish current patch coverage.', failed: 'No update rows are available. This does not establish an empty cache or a fully patched device.',
-        search: 'Filter captured updates', sort: 'Sort captured updates', noMatches: 'No captured updates match this filter.',
+        search: 'Filter captured updates', filterControls: 'Filter cached updates', sort: 'Sort captured updates', noMatches: 'No captured updates match this filter.',
         'title-asc': 'Title: A to Z', 'title-desc': 'Title: Z to A', 'severity-desc': 'Vendor severity: highest first', 'severity-asc': 'Vendor severity: lowest first', 'downloaded-desc': 'Already downloaded: first', 'downloaded-asc': 'Not downloaded: first',
         rowTitle: 'Title', kb: 'KB articles', severity: 'Vendor severity', downloaded: 'Already downloaded', identity: 'Update ID / revision', revision: 'Revision', yes: 'Yes', no: 'No', unspecified: 'Unspecified', critical: 'Critical', important: 'Important', moderate: 'Moderate', low: 'Low', noKB: 'None reported', shortened: 'Title or KB metadata shortened',
         bounds: 'Scope & limits', source: 'Windows Update Agent cache (wua-cache) · cache freshness: unknown', scope: 'Caller-visible cached Windows Update Agent results for non-hidden, not-installed software updates. Installed, hidden and driver updates are excluded; the configured source and default supersedence behavior are unchanged.',
@@ -40,7 +40,7 @@ const copy = {
         observed: 'Cache-Ergebnis beobachtet', bounded: 'Begrenztes Cache-Ergebnis', partial: 'Teilweises Cache-Ergebnis', denied: 'Zugriff verweigert', unavailableQuality: 'Nicht verfügbar',
         retained: 'erfasst', observedCount: 'Cache-Ergebnisse beobachtet', atLeast: 'mindestens', omitted: 'Einige Zeilen fehlen durch Erfassungs-, Metadatenlese- oder Übertragungsgrenzen.',
         empty: 'Aus diesem für den Aufrufer sichtbaren Cache wurden keine nicht ausgeblendeten, nicht installierten Softwareupdates zurückgegeben. Dies belegt keine aktuelle Patch-Abdeckung.', failed: 'Keine Updatezeilen verfügbar. Dies belegt weder einen leeren Cache noch ein vollständig gepatchtes Gerät.',
-        search: 'Erfasste Updates filtern', sort: 'Erfasste Updates sortieren', noMatches: 'Keine erfassten Updates entsprechen diesem Filter.',
+        search: 'Erfasste Updates filtern', filterControls: 'Cache-Updates filtern', sort: 'Erfasste Updates sortieren', noMatches: 'Keine erfassten Updates entsprechen diesem Filter.',
         'title-asc': 'Titel: A bis Z', 'title-desc': 'Titel: Z bis A', 'severity-desc': 'Hersteller-Schweregrad: höchste zuerst', 'severity-asc': 'Hersteller-Schweregrad: niedrigste zuerst', 'downloaded-desc': 'Bereits heruntergeladen: zuerst', 'downloaded-asc': 'Nicht heruntergeladen: zuerst',
         rowTitle: 'Titel', kb: 'KB-Artikel', severity: 'Hersteller-Schweregrad', downloaded: 'Bereits heruntergeladen', identity: 'Update-ID / Revision', revision: 'Revision', yes: 'Ja', no: 'Nein', unspecified: 'Nicht angegeben', critical: 'Kritisch', important: 'Wichtig', moderate: 'Mittel', low: 'Niedrig', noKB: 'Keine gemeldet', shortened: 'Titel oder KB-Metadaten gekürzt',
         bounds: 'Umfang & Grenzen', source: 'Windows Update Agent-Cache (wua-cache) · Cache-Aktualität: unbekannt', scope: 'Für den Aufrufer sichtbare Cache-Ergebnisse des Windows Update Agent für nicht ausgeblendete, nicht installierte Softwareupdates. Installierte, ausgeblendete und Treiberupdates sind ausgeschlossen; konfigurierte Quelle und Standardverhalten für ersetzte Updates bleiben unverändert.',
@@ -70,17 +70,20 @@ export function capturedWindowsUpdateRows(updates: Pick<WindowsUpdateCache, 'row
 }
 interface Controls { query: string; sort: WindowsUpdatesSort; page: number }
 const initialControls = (): Controls => ({ query: '', sort: 'title-asc', page: 0 });
-function UpdatesTable({ updates, locale, controls, onChange }: { updates: Pick<WindowsUpdateCache, 'rows'>; locale: Locale; controls: Controls; onChange: (value: Controls) => void }) {
+function UpdatesTable({ updates, locale, controls, onChange, compactFilters }: { updates: Pick<WindowsUpdateCache, 'rows'>; locale: Locale; controls: Controls; onChange: (value: Controls) => void; compactFilters?: boolean }) {
     const id = useId(), c = copy[locale], { query, sort, page } = controls;
     const rows = useMemo(() => capturedWindowsUpdateRows(updates, query, sort, locale), [updates, query, sort, locale]);
     const pages = Math.max(1, Math.ceil(rows.length / 25)), current = Math.min(page, pages - 1), start = current * 25, visible = rows.slice(start, start + 25);
     const headers = [c.rowTitle, c.kb, c.severity, c.downloaded, c.identity], sortedColumn = sort.startsWith('severity-') ? 2 : sort.startsWith('downloaded-') ? 3 : 0;
-    return <>
+    const filterControls = <>
         <p className="windows-inventory-exclusions" id={`${id}-bounds`}>{c.tableScope}</p>
         <div className="windows-inventory-table-controls">
             <label className="windows-inventory-search" htmlFor={`${id}-search`}>{c.search}<input id={`${id}-search`} type="search" value={query} maxLength={256} aria-describedby={`${id}-bounds`} onChange={event => onChange({ ...controls, query: event.target.value, page: 0 })}/></label>
             <div className="windows-inventory-table-sort"><label htmlFor={`${id}-sort`}>{c.sort}</label><select id={`${id}-sort`} value={sort} aria-describedby={`${id}-bounds`} onChange={event => onChange({ ...controls, sort: event.target.value as WindowsUpdatesSort, page: 0 })}>{sorts.map(value => <option key={value} value={value}>{c[value]}</option>)}</select></div>
         </div>
+    </>;
+    return <>
+        {compactFilters ? <details className="windows-account-result-filters"><summary>{c.filterControls}</summary>{filterControls}</details> : filterControls}
         <p className="windows-inventory-count" role="status" aria-live="polite" aria-atomic="true">{c.count(visible.length ? start + 1 : 0, start + visible.length, rows.length, updates.rows.length)}</p>
         {visible.length ? <div className="windows-inventory-table-wrap"><table className="windows-inventory-table windows-updates-table"><caption className="sr-only">{c.title}</caption><thead><tr>{headers.map((header, i) => <th scope="col" key={header} aria-sort={i === sortedColumn ? sort.endsWith('-desc') ? 'descending' : 'ascending' : undefined}>{header}</th>)}</tr></thead><tbody>{visible.map(row => <tr key={`${row.updateId}:${row.revision}`}>
             <td data-label={c.rowTitle}><span>{row.title}{row.metadataTruncated && <small className="windows-updates-shortened">{c.shortened}</small>}</span></td>
@@ -120,7 +123,7 @@ export function WindowsUpdatesPanel({ resource }: { resource: WindowsInventoryRe
     </section>;
 }
 
-function UpdateCacheRows({ updates, stale, controls, onChange }: { updates: WindowsUpdateCache; stale?: boolean; controls: Controls; onChange: (value: Controls) => void }) {
+function UpdateCacheRows({ updates, stale, controls, onChange, compactFilters }: { updates: WindowsUpdateCache; stale?: boolean; controls: Controls; onChange: (value: Controls) => void; compactFilters?: boolean }) {
     const [locale] = useLocale(), c = copy[locale];
     const quality = updates.quality === 'unavailable' ? c.unavailableQuality : updates.quality === 'observed' && updates.truncated ? c.bounded : c[updates.quality];
     const inspected = (updates.quality === 'observed' || updates.quality === 'partial') && updates.reason !== 'windows_updates_offline_not_verified';
@@ -129,7 +132,7 @@ function UpdateCacheRows({ updates, stale, controls, onChange }: { updates: Wind
         {stale && <p role="status" className="windows-inventory-caution">{c.stale}</p>}
         {(updates.quality === 'observed' || updates.quality === 'partial') && <p className="windows-inventory-count">{updates.rows.length} {c.retained} · {updates.countExact ? '' : `${c.atLeast} `}{updates.observedCount} {c.observedCount}</p>}
         {updates.reason && <p className="windows-inventory-caution">{c.reasons[updates.reason]}</p>}{updates.truncated && <p className="windows-inventory-caution">{c.omitted}</p>}
-        {updates.rows.length ? <UpdatesTable updates={updates} locale={locale} controls={controls} onChange={onChange}/> : <p className="windows-inventory-empty">{updates.quality === 'observed' && updates.observedCount === 0 ? c.empty : c.failed}</p>}
+        {updates.rows.length ? <UpdatesTable updates={updates} locale={locale} controls={controls} onChange={onChange} compactFilters={compactFilters}/> : <p className="windows-inventory-empty">{updates.quality === 'observed' && updates.observedCount === 0 ? c.empty : c.failed}</p>}
         {inspected && <p className="windows-inventory-exclusions">{c.caution}</p>}
     </>;
 }
@@ -137,6 +140,6 @@ export function WindowsAccountCacheResult({ cache }: { cache: WindowsUpdateCache
     const [locale] = useLocale(), [controls, setControls] = useState(initialControls);
     return <div className="windows-updates">
         <h4>{copy[locale].title}</h4>
-        <UpdateCacheRows updates={cache} controls={controls} onChange={setControls}/>
+        <UpdateCacheRows updates={cache} controls={controls} onChange={setControls} compactFilters/>
     </div>;
 }

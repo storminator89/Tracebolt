@@ -180,8 +180,8 @@ export function WindowsInventoryWorkspace({ resource, initialTab, onSelectSectio
                 <WindowsUpdateSources resource={resource} account={accountUpdates}/>
             </div>}
             {selected === 'connectivity' && <div className="windows-inventory-source-stack">
-                <WindowsInterfaceAddresses key={`${resource.view?.deviceId}:${snapshot?.generationId}:${snapshot?.collectedAt}`} resource={resource}/>
-                <WindowsNetworkPanel key={`${fullServices?.deviceId}:${fullServices?.sessionKey}`} resource={resource} context={fullServices}/>
+                <WindowsNetworkPanel key={`${fullServices?.deviceId}:${fullServices?.sessionKey}`} resource={resource} context={fullServices}
+                    addresses={<WindowsInterfaceAddresses key={`${resource.view?.deviceId}:${snapshot?.generationId}:${snapshot?.collectedAt}`} resource={resource}/>}/>
             </div>}
             {selected === 'storage' && <div className="windows-inventory-source-stack"><WindowsStoragePanel resource={resource}/><WindowsContextPanel resource={resource} kind="storageContext"/><WindowsContextPanel resource={resource} kind="storageIO"/></div>}
             {!fullServiceInventory && (fullSoftware && legacySection ? <details className="windows-inventory-scope windows-inventory-preview">

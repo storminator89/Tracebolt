@@ -1,13 +1,37 @@
 /* Hallmark · app: Tracebolt · genre: modern-minimal · theme: Tracebolt · update observations */
-.windows-account-updates{padding-block:0 var(--space-4,1rem);border-block-end:1px solid var(--line);min-width:0}
-.windows-account-updates h3{margin:0;min-width:0;overflow-wrap:break-word}
-.windows-account-updates .windows-inventory-section-header{flex-wrap:wrap;gap:.65rem 1rem}
-.windows-account-updates>p{margin:.45rem 0;color:var(--secondary)}
-.windows-account-update-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-block-start:.65rem}
-.windows-account-update-actions:empty{display:none}
-.windows-account-updates .button:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
-.windows-account-updates .button:active:not(:disabled){background:var(--accent-soft)}
-.windows-account-updates .button:disabled{cursor:not-allowed;opacity:.6}
-.windows-account-results{display:grid;gap:1rem}
-.windows-account-results .windows-patch-history-heading{margin-block-start:0}
-.windows-account-results .windows-updates h4{margin:0}
+.windows-account-updates { min-width: 0; border-block-end: 1px solid var(--line); }
+.windows-account-updates > p { margin: var(--space-xs) 0; color: var(--secondary); max-width: 62ch; }
+.windows-account-updates kbd { font-size: 1em; }
+.windows-account-update-actions, .windows-account-update-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space-sm);
+    margin-block: var(--space-xs);
+}
+.windows-account-update-actions:empty { display: none; }
+.windows-account-update-meta { color: var(--secondary); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
+.windows-account-update-meta strong { color: var(--text); }
+.windows-account-updates button.button { min-height: 44px; }
+.windows-account-updates .button:active:not(:disabled) { background: var(--accent-soft); }
+.windows-account-results { display: grid; gap: var(--space-sm); }
+.windows-account-results .windows-patch-history-heading, .windows-account-results .windows-updates h4 { margin: 0; }
+.windows-account-results > section { scroll-margin-block-start: var(--space-md); min-width: 0; }
+.windows-account-result-filters > summary {
+    align-content: center;
+    min-height: 44px;
+    cursor: pointer;
+    color: var(--secondary);
+    font-size: var(--text-meta);
+}
+.windows-account-updates :is(.button, .windows-account-result-filters > summary, .windows-account-results > section):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+.windows-update-service-source { display: grid; gap: var(--space-sm); min-width: 0; }
+.windows-update-service-label { margin: 0; color: var(--secondary); font-size: var(--text-meta); font-weight: 600; }
+.windows-account-result-filters :is(input, select) { min-height: 44px; }
+@media (max-width: 760px) {
+    /* Match the report controls to the 44px inventory targets. */
+    .windows-account-updates button.button { min-height: 44px !important; }
+}

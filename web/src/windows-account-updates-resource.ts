@@ -8,6 +8,7 @@ import type { WindowsAccountUpdateReport, WindowsAccountUpdateToken } from './wi
 export type WindowsAccountUpdateAccess = { deviceId: string; sessionKey: string; origin: string };
 type Status = 'checking' | 'unsupported' | 'ready' | 'error';
 type RequestStatus = 'creating' | 'awaiting' | 'uncertain' | null;
+type Expiry = 'code' | 'request' | 'report';
 type WindowDeadline = { wall: number; monotonic: number };
 const deadline = (wall: number): WindowDeadline => ({ wall, monotonic: performance.now() + Math.max(0, wall - Date.now()) });
 const remaining = (value: WindowDeadline) => Math.min(value.wall - Date.now(), value.monotonic - performance.now());
@@ -19,10 +20,14 @@ export function useWindowsAccountUpdates({ deviceId, sessionKey, origin }: Windo
     const [status, setStatus] = useState<Status>('checking');
     const [view, setView] = useState<{ report: WindowsAccountUpdateReport; end: WindowDeadline } | null>(null);
     const [prospective, setProspective] = useState<RequestStatus>(null);
+    const [expiry, setExpiry] = useState<Expiry | null>(null);
     const [tokenReady, setTokenReady] = useState(false);
     const [copyStatus, setCopyStatus] = useState<'copied' | 'error' | null>(null);
     const token = useRef<WindowsAccountUpdateToken | null>(null);
     const pendingUntil = useRef<WindowDeadline | null>(null);
+    // Keep only an already validated deadline so an empty GET at expiry can
+    // distinguish this report from one never seen in this tab.
+    const reportUntil = useRef<WindowDeadline | null>(null);
     const active = useRef(false);
     const locked = useRef(false);
     const requestEpoch = useRef(0);
@@ -53,6 +58,7 @@ export function useWindowsAccountUpdates({ deviceId, sessionKey, origin }: Windo
             const result = await request<unknown>(route(deviceId), { signal: controller.signal, cache: 'no-store' }, maxReportResponse);
             if (!mayUse() || controller.signal.aborted) return;
             if (!validWindowsAccountUpdateView(result, Date.now())) {
+                reportUntil.current = null;
                 setView(null);
                 setStatus('error');
                 return;
@@ -61,17 +67,26 @@ export function useWindowsAccountUpdates({ deviceId, sessionKey, origin }: Windo
                 pendingUntil.current = null;
                 dropToken();
                 setProspective(null);
+                setExpiry(null);
+                const end = deadline(Math.min(Date.parse(result.expiresAt), sessionEnd));
+                reportUntil.current = end;
+                setView({ report: result.report, end });
+            } else {
+                if (reportUntil.current && remaining(reportUntil.current) <= 0) setExpiry('report');
+                reportUntil.current = null;
+                setView(null);
             }
             if (!pendingUntil.current) setProspective(null);
-            setView(result.report ? { report: result.report, end: deadline(Math.min(Date.parse(result.expiresAt), sessionEnd)) } : null);
             setStatus('ready');
         } catch (error) {
             if (!mayUse() || operation.current?.controller !== controller) return;
+            reportUntil.current = null;
             setView(null);
             if (error instanceof APIError && error.status === 404) {
                 pendingUntil.current = null;
                 setProspective(null);
                 dropToken();
+                setExpiry(null);
                 setStatus('unsupported');
             } else setStatus('error');
         } finally {
@@ -84,6 +99,7 @@ export function useWindowsAccountUpdates({ deviceId, sessionKey, origin }: Windo
         if (!mayUse() || operation.current || pendingUntil.current || view || status !== 'ready') return;
         const controller = new AbortController();
         operation.current = { controller, timeout: window.setTimeout(() => controller.abort(), 10000) };
+        setExpiry(null);
         setProspective('creating');
         const beforeSend = () => {
             if (!mayUse() || controller.signal.aborted) return false;
@@ -128,6 +144,8 @@ export function useWindowsAccountUpdates({ deviceId, sessionKey, origin }: Windo
             active.current = false;
             abort();
             dropToken();
+            reportUntil.current = null;
+            setExpiry(null);
             setView(null);
             setStatus('checking');
             setProspective(pendingUntil.current ? 'awaiting' : null);
@@ -155,10 +173,15 @@ export function useWindowsAccountUpdates({ deviceId, sessionKey, origin }: Windo
                 return;
             }
             if (pendingUntil.current && remaining(pendingUntil.current) <= 0) {
+                setExpiry(token.current ? 'code' : 'request');
                 pendingUntil.current = null;
                 dropToken();
                 setProspective(null);
                 void load();
+            }
+            if (reportUntil.current && remaining(reportUntil.current) <= 0) {
+                reportUntil.current = null;
+                setExpiry('report');
             }
             setView(current => current && remaining(current.end) > 0 ? current : null);
         }, 1000);
@@ -180,5 +203,5 @@ export function useWindowsAccountUpdates({ deviceId, sessionKey, origin }: Windo
         };
     }, [abort, authorizedContext, dropToken, load, read, sessionEnd]);
 
-    return { status, report: view && remaining(view.end) > 0 && mayUse() ? view.report : null, prospective, tokenReady, tokenExpiresAt: tokenReady && mayUse() ? token.current?.expiresAt : undefined, copyStatus, copy, create, load };
+    return { status, expiry: mayUse() ? expiry : null, report: view && remaining(view.end) > 0 && mayUse() ? view.report : null, prospective, tokenReady, tokenExpiresAt: tokenReady && mayUse() ? token.current?.expiresAt : undefined, copyStatus, copy, create, load };
 }

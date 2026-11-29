@@ -61,7 +61,7 @@ export function WindowsPatchContextPanel({ resource, machineOnly = false }: { re
     </section>;
 }
 
-export function WindowsPatchHistoryResult({ history }: { history: WindowsPatchContext['history'] }) {
+export function WindowsPatchHistoryResult({ history, compactFilters = false }: { history: WindowsPatchContext['history']; compactFilters?: boolean }) {
     const [locale] = useLocale(), c = copy[locale];
     const historyAvailable = history.quality === 'observed' || history.quality === 'partial';
     return <>
@@ -74,6 +74,6 @@ export function WindowsPatchHistoryResult({ history }: { history: WindowsPatchCo
             {history.truncated && <span>{c.omitted}</span>}
             {history.rows.length === 0 && (!history.reason || historyAvailable) && <span>{history.quality === 'observed' && history.totalCount === 0 ? c.empty : c.missing}</span>}
         </p>}
-        {history.rows.length > 0 && <WindowsPatchHistory rows={history.rows} locale={locale}/>}
+        {history.rows.length > 0 && <WindowsPatchHistory rows={history.rows} locale={locale} compactFilters={compactFilters}/>}
     </>;
 }

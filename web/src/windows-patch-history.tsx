@@ -6,7 +6,7 @@ import type { WindowsPatchHistoryRow } from './windows-patch-context-types';
 
 const copy = {
     en: {
-        controls: 'Review retained update events', search: 'Search retained events', placeholder: 'Update title, ID or HRESULT', result: 'Event result', operation: 'Event operation',
+        controls: 'Review retained update events', filterControls: 'Filter history', search: 'Search retained events', placeholder: 'Update title, ID or HRESULT', result: 'Event result', operation: 'Event operation',
         allResults: 'All results', allOperations: 'All operations', from: 'From (UTC)', through: 'Through (UTC)', order: 'Event order', newest: 'Newest first', oldest: 'Oldest first', clear: 'Clear filters',
         dates: 'Dates filter recorded event times in UTC, including both selected days.', invalid: 'Choose valid UTC dates with the start on or before the end.',
         matches: (matched: number, retained: number) => `${matched} matching of ${retained} retained rows`,
@@ -16,7 +16,7 @@ const copy = {
         previous: 'Previous events', next: 'Next events', page: (page: number, pages: number, start: number, end: number) => `Page ${page} of ${pages} · rows ${start}–${end}`,
     },
     de: {
-        controls: 'Gespeicherte Updateereignisse prüfen', search: 'Gespeicherte Ereignisse durchsuchen', placeholder: 'Updatetitel, ID oder HRESULT', result: 'Ereignisergebnis', operation: 'Ereignisvorgang',
+        controls: 'Gespeicherte Updateereignisse prüfen', filterControls: 'Verlauf filtern', search: 'Gespeicherte Ereignisse durchsuchen', placeholder: 'Updatetitel, ID oder HRESULT', result: 'Ereignisergebnis', operation: 'Ereignisvorgang',
         allResults: 'Alle Ergebnisse', allOperations: 'Alle Vorgänge', from: 'Von (UTC)', through: 'Bis einschließlich (UTC)', order: 'Ereignisreihenfolge', newest: 'Neueste zuerst', oldest: 'Älteste zuerst', clear: 'Filter leeren',
         dates: 'Die Datumsfilter gelten für aufgezeichnete Ereigniszeiten in UTC, einschließlich beider gewählter Tage.', invalid: 'Gültige UTC-Daten wählen; der Beginn darf nicht nach dem Ende liegen.',
         matches: (matched: number, retained: number) => `${matched} passende von ${retained} gespeicherten Zeilen`,
@@ -30,12 +30,12 @@ const results = ['failed', 'succeeded-with-errors', 'aborted', 'succeeded', 'in-
 
 /** Mounted only while its original private source is visible. The parent key
  * separates devices, grants and captures, including retained earlier captures. */
-export function WindowsPatchHistory({ rows, locale }: { rows: readonly WindowsPatchHistoryRow[]; locale: 'en' | 'de' }) {
+export function WindowsPatchHistory({ rows, locale, compactFilters }: { rows: readonly WindowsPatchHistoryRow[]; locale: 'en' | 'de'; compactFilters?: boolean }) {
     const c = copy[locale], id = useId(), [filters, setFilters] = useState(initialPatchHistoryFilters);
     const result = patchHistoryPage(rows, filters);
     const change = (patch: Partial<PatchHistoryFilters>) => setFilters(current => ({ ...current, ...patch, page: 0 }));
     const headers = [c.rowTitle, c.occurred, c.operationColumn, c.resultColumn];
-    return <div className="windows-patch-history-review">
+    const controls = <>
         <div className="windows-patch-history-controls" role="group" aria-label={c.controls}>
             <label className="windows-patch-history-search" htmlFor={`${id}-search`}>{c.search}<input id={`${id}-search`} type="search" maxLength={256} autoComplete="off" value={filters.query} placeholder={c.placeholder} onChange={event => change({ query: event.target.value })}/></label>
             <label htmlFor={`${id}-result`}>{c.result}<select id={`${id}-result`} value={filters.result} onChange={event => change({ result: event.target.value as PatchHistoryFilters['result'] })}><option value="all">{c.allResults}</option>{results.map(value => <option key={value} value={value}>{c[value]}</option>)}</select></label>
@@ -46,6 +46,9 @@ export function WindowsPatchHistory({ rows, locale }: { rows: readonly WindowsPa
             <button type="button" className="button" onClick={() => setFilters(initialPatchHistoryFilters())}>{c.clear}</button>
         </div>
         <p id={`${id}-dates`} className="windows-inventory-exclusions">{c.dates}</p>
+    </>;
+    return <div className="windows-patch-history-review">
+        {compactFilters ? <details className="windows-account-result-filters"><summary>{c.filterControls}</summary>{controls}</details> : controls}
         {result.invalidDates ? <p role="alert" className="windows-inventory-caution">{c.invalid}</p> : <>
             <p role="status" className="windows-inventory-count">{c.matches(result.total, rows.length)}</p>
             {result.rows.length ? <>

@@ -25,15 +25,15 @@ function inventory() {
     return { ...windowsView(), updates: { ...windowsUpdates(), ...cache }, patchContext: { ...windowsPatchContext(), history } };
 }
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-const issuedCode = () => json({ token, origin: window.location.origin, deviceId: windowsDeviceId, expiresAt: codeExpiry });
-type Mock = { answer: () => Response; create: () => Response | Promise<Response> };
+const issuedCode = (expiresAt = codeExpiry) => json({ token, origin: window.location.origin, deviceId: windowsDeviceId, expiresAt });
+type Mock = { answer: () => Response; create: () => Response | Promise<Response>; inventory: () => Response };
 function server() {
-    const mock: Mock = { answer: () => json({ report: null, expiresAt: null }), create: issuedCode };
+    const mock: Mock = { answer: () => json({ report: null, expiresAt: null }), create: issuedCode, inventory: () => json(inventory()) };
     const fetch = vi.fn((path: string, _options?: RequestInit) => {
         if (path === route) return mock.answer();
         if (path === `${route}/request`) return mock.create();
         if (path === '/api/session') return json({ csrfToken: 'synthetic-csrf' });
-        if (path === `/api/devices/${windowsDeviceId}/windows-inventory`) return json(inventory());
+        if (path === `/api/devices/${windowsDeviceId}/windows-inventory`) return mock.inventory();
         return json({}, 404);
     });
     vi.stubGlobal('fetch', fetch);
@@ -53,7 +53,7 @@ const select = () => fireEvent.click(screen.getByRole('tab', { name: 'Updates' }
 const accountResponse = () => json({ report: report(), expiresAt: '2026-10-08T12:00:00Z' });
 
 beforeEach(() => { setLocale('en', false); vi.spyOn(Date, 'now').mockReturnValue(Date.parse(now)); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('probes only Updates, copies on demand and displays the report after an independent GET', async () => {
     const { mock, fetch, writes } = server();
@@ -82,6 +82,11 @@ it('probes only Updates, copies on demand and displays the report after an indep
     expect(screen.queryByText('The local caller was denied access.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Request report once' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Copy one-time code' })).toBeNull();
+    expect(within(scope()).getByText('Report received')).toBeVisible();
+    expect(within(scope()).getByText('Filter history', { selector: 'summary' }).parentElement).not.toHaveAttribute('open');
+    expect(within(scope()).getByText('Filter cached updates', { selector: 'summary' }).parentElement).not.toHaveAttribute('open');
+    fireEvent.click(within(scope()).getByRole('button', { name: 'Cached updates' }));
+    expect(within(scope()).getByRole('region', { name: 'Cached updates' })).toHaveFocus();
     expect(writes()).toHaveLength(1);
 });
 
@@ -143,4 +148,57 @@ it('rejects an expired report without rendering its rows', async () => {
     expect(screen.queryByText('Synthetic cumulative update')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Request report once' })).toBeNull();
     expect(writes()).toHaveLength(0);
+});
+
+it('keeps independently observed service history and cache distinct from the account report', async () => {
+    const { mock } = server();
+    const patch = windowsPatchContext(), updates = windowsUpdates(1);
+    mock.inventory = () => json({
+        ...windowsView(),
+        updates: { ...updates, rows: updates.rows.map(row => ({ ...row, title: 'Service cached update' })) },
+        patchContext: { ...patch, history: { ...patch.history, rows: patch.history.rows.map(row => ({ ...row, title: 'Service history update' })) } },
+    });
+    mock.answer = accountResponse;
+    render(<Harness/>);
+    select();
+    expect(await within(await screen.findByRole('region', { name: 'Windows account report' })).findByText('Synthetic cached update 001')).toBeVisible();
+    const service = within(screen.getByRole('region', { name: 'Installed Windows service' }));
+    expect(await service.findByText('Service cached update')).toBeVisible();
+    expect(service.getAllByText('Service history update').length).toBeGreaterThan(0);
+    expect(service.queryByText('Synthetic cached update 001')).toBeNull();
+});
+
+it('clears an accepted report at its known retention deadline and offers a new explicit request', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    const { mock, writes } = server();
+    const expiresAt = '2026-10-07T12:01:02Z';
+    mock.answer = () => json({ report: report(), expiresAt });
+    render(<Harness/>);
+    select();
+    expect(await screen.findByText('Report received')).toBeVisible();
+    mock.answer = () => json({ report: null, expiresAt: null });
+    vi.mocked(Date.now).mockReturnValue(Date.parse(expiresAt));
+    await act(async () => vi.advanceTimersByTime(2000));
+    expect(screen.getByText('The account report expired. Request a new report to see account data again.')).toBeVisible();
+    expect(screen.queryByText('Synthetic cumulative update')).toBeNull();
+    expect(screen.queryByText('Synthetic cached update 001')).toBeNull();
+    expect(await requestButton()).toBeEnabled();
+    expect(writes()).toHaveLength(0);
+});
+
+it('drops an expired code and gives a next step without automatically requesting again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    const { mock, writes } = server();
+    const expiresAt = '2026-10-07T12:01:02Z';
+    mock.create = () => issuedCode(expiresAt);
+    render(<Harness/>);
+    select();
+    fireEvent.click(await requestButton());
+    expect(await copyButton()).toBeVisible();
+    vi.mocked(Date.now).mockReturnValue(Date.parse(expiresAt));
+    await act(async () => vi.advanceTimersByTime(2000));
+    expect(screen.getByText('The one-time code expired. Request a new report to continue.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Copy one-time code' })).toBeNull();
+    expect(await requestButton()).toBeEnabled();
+    expect(writes()).toHaveLength(1);
 });
