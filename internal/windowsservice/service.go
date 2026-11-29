@@ -337,9 +337,20 @@ func installMode(ctx context.Context, b backend, p InstallPlan, staged bool) (Re
 	return r, nil
 }
 func openOwned(ctx context.Context, b backend, r Receipt, a access, verifyBinary bool) (service, Snapshot, error) {
-	return openOwnedMode(ctx, b, r, a, verifyBinary, false)
+	return openOwnedMode(ctx, b, r, a, verifyBinary, activeBinding)
 }
-func openOwnedMode(ctx context.Context, b backend, r Receipt, a access, verifyBinary, staged bool) (service, Snapshot, error) {
+
+type startupBinding uint8
+
+const (
+	activeBinding startupBinding = iota
+	stagedBinding
+	// Only the read-only reconciler accepts the staged receipt and either exact
+	// startup state. Ordinary lifecycle callers must match just one.
+	reconcileStagedBinding
+)
+
+func openOwnedMode(ctx context.Context, b backend, r Receipt, a access, verifyBinary bool, binding startupBinding) (service, Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, Snapshot{}, setupStageError("service_owned_context", "interrupted", err)
 	}
@@ -349,9 +360,18 @@ func openOwnedMode(ctx context.Context, b backend, r Receipt, a access, verifyBi
 	}
 	c := configuration(l, r.InstallationID, r.ExecutableSHA256)
 	version := 1
-	if staged {
+	switch binding {
+	case activeBinding:
+	case reconcileStagedBinding:
+		if a != readAccess || !verifyBinary {
+			return nil, Snapshot{}, setupStageError("service_owned_receipt", "mismatch", ErrMismatch)
+		}
+		fallthrough
+	case stagedBinding:
 		version = 2
 		c.StartType = 4
+	default:
+		return nil, Snapshot{}, setupStageError("service_owned_receipt", "mismatch", ErrMismatch)
 	}
 	if r.Version != version || !r.Complete || r.Layout != l || !validHex(r.InstallationID, 16) || !validHex(r.ExecutableSHA256, 32) || !validServiceSID(r.ServiceSID) || r.ConfigurationSHA256 != digestConfig(c) {
 		return nil, Snapshot{}, setupStageError("service_owned_receipt", "mismatch", ErrMismatch)
@@ -369,6 +389,11 @@ func openOwnedMode(ctx context.Context, b backend, r Receipt, a access, verifyBi
 	snapshot, err := s.Inspect()
 	if err != nil {
 		return nil, Snapshot{}, setupStageError("service_owned_inspect", "failed", err)
+	}
+	// Authenticate the staged receipt above before considering the sole
+	// permitted successor. All other SCM fields must still match exactly.
+	if binding == reconcileStagedBinding && snapshot.Configuration.StartType == 2 {
+		c.StartType = 2
 	}
 	if !snapshot.Exists || snapshot.ServiceSID != r.ServiceSID || !reflect.DeepEqual(snapshot.Configuration, c) {
 		return nil, Snapshot{}, setupStageError("service_owned_binding", "mismatch", ErrMismatch)

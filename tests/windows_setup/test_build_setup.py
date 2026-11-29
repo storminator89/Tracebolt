@@ -103,6 +103,10 @@ class BuilderTests(unittest.TestCase):
             path = self.root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("fixture source\n")
+        self.payload = self.root / "cmd/windows-service/setup_payload"
+        self.payload.mkdir()
+        for name, raw in {"service.exe": b"placeholder", "manifest.json": b"{}", "public-bootstrap.txt": b"none"}.items():
+            (self.payload / name).write_bytes(raw)
         self.calls = []
 
     def fake_run(self, argv, root, **kwargs):
@@ -212,6 +216,37 @@ class BuilderTests(unittest.TestCase):
             image = (self.base / "output" / f"Tracebolt-{VERSION}-windows-{arch}-Setup.exe").read_bytes()
             self.assertIn(b"public fixture", image)
         self.assertFalse((self.base / "output" / "public-bootstrap.txt").exists())
+
+    def test_default_setup_contains_no_unrequested_personalization(self):
+        result = self.invoke()
+        self.assertNotIn("publicBootstrapSHA256", result)
+        self.assertEqual(result["distributionStatus"], "source-candidate-not-released")
+        (self.payload / "public-bootstrap.txt").write_bytes(b"previous public setup fixture")
+        with patch.object(builder, "run") as run, self.assertRaisesRegex(r.Rejected, "--public-bootstrap"):
+            builder.build(self.root, self.base / "second", VERSION, SOURCE, ["amd64"], "fixture-go", snapshot=True)
+        run.assert_not_called()
+        self.assertFalse((self.base / "second").exists())
+
+    def test_stray_payload_files_or_directories_stop_before_build(self):
+        for name, directory in [("old-note.log", False), ("old", True)]:
+            with self.subTest(name=name):
+                extra = self.payload / name
+                if directory:
+                    extra.mkdir()
+                else:
+                    extra.write_text("unrelated fixture")
+                with patch.object(builder, "run") as run, self.assertRaisesRegex(r.Rejected, "three source placeholders"):
+                    builder.build(self.root, self.base / "output", VERSION, SOURCE, ["amd64"], "fixture-go", snapshot=True)
+                run.assert_not_called()
+                self.assertFalse((self.base / "output").exists())
+                extra.rmdir() if directory else extra.unlink()
+
+    def test_missing_public_placeholder_stops_before_build(self):
+        (self.payload / "public-bootstrap.txt").unlink()
+        with self.assertRaisesRegex(r.Rejected, "three source placeholders"):
+            self.invoke()
+        self.assertFalse(self.calls)
+        self.assertFalse((self.base / "output").exists())
 
     def test_invalid_bootstrap_never_produces_output(self):
         with self.assertRaises(subprocess.CalledProcessError):

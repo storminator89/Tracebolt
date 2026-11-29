@@ -17,6 +17,13 @@ project = _reporter.project
 PACKAGES = ("./internal/windowsaction", "./internal/windowsusersoftwarelocal", "./internal/windowspackage", "./internal/windowssetup", "./internal/windowssetupui", "./internal/windowsstate", "./internal/windowsservice", "./internal/windowsconsole",
             "./internal/windowsagentconfig", "./cmd/windows-service", "./internal/windowsvolumes", "./internal/windowsprocessmetrics", "./internal/windowsnetwork", "./internal/windowsmanaged", "./internal/windowshardware", "./internal/windowshardwareworker", "./internal/windowsstorage", "./internal/windowsstorageworker", "./internal/windowssecuritycoverage", "./internal/windowssecuritycoverageworker")
 REQUIRED = {
+    # The historical profile fixtures below cannot stand in for the current
+    # fresh installer, retained receipts, or read-only failed-install recovery.
+    ("localrmm/cmd/windows-service", "TestSetupWizardFreshReadAdminUsesV14AndExactHTTPAcknowledgement"),
+    ("localrmm/cmd/windows-service", "TestEventHistoryFreshReadAdminV14Receipt12ExactSeparateAuthority"),
+    ("localrmm/cmd/windows-service", "TestEventHistoryFreshSetupFailureAndReconcileKeepOriginalReceipt"),
+    ("localrmm/cmd/windows-service", "TestSetupRejectsCancellationAndExistingServiceBeforeIntent"),
+    ("localrmm/cmd/windows-service", "TestReadAdminRecoveryStatusRejectsUnprovedOrChangingEvidence"),
     ("localrmm/internal/windowsaction", "TestProvisionCreatesOnlyAfterExactApprovalAndKeepsStages"),
     ("localrmm/internal/windowsaction", "TestProvisionFailureAndCancellationNeverRetryOrComplete"),
     ("localrmm/internal/windowsaction", "TestProvisionRechecksDriftAndArtifactBeforeAnyFence"),
@@ -182,18 +189,23 @@ REQUIRED = {
 def check_events(raw):
     if len(raw) > 32 * 1024 * 1024:
         raise ValueError("test output bound")
-    passed, skipped = set(), set()
+    passed, skipped, packages = set(), set(), set()
     for line in raw.splitlines():
         value = json.loads(line)
         if not isinstance(value, dict):
             raise ValueError("event shape")
+        action = value.get("Action")
+        if action in ("fail", "build-fail"):
+            raise ValueError("failing source fixture or package")
+        if action == "pass" and "Test" not in value:
+            packages.add(value.get("Package"))
         pair = (value.get("Package"), value.get("Test"))
         if pair in REQUIRED:
             if value.get("Action") == "pass":
                 passed.add(pair)
             if value.get("Action") == "skip":
                 skipped.add(pair)
-    if passed != REQUIRED or skipped:
+    if passed != REQUIRED or skipped or packages != {"localrmm/" + p[2:] for p in PACKAGES}:
         raise ValueError("required source fixtures did not pass")
 
 

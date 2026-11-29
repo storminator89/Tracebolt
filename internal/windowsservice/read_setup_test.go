@@ -3,6 +3,7 @@ package windowsservice
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -13,9 +14,14 @@ type stagedServiceFixture struct {
 	transitionErr     error
 	changeBeforeError bool
 	closeErr          error
+	onClose           func()
 }
 
 func (s *stagedServiceFixture) Close() error {
+	s.closes++
+	if s.onClose != nil {
+		s.onClose()
+	}
 	return s.closeErr
 }
 
@@ -89,7 +95,7 @@ func TestFreshReadSetupStaysDisabledAndOrdinaryLifecycleRejectsReceipt(t *testin
 	if b.staged.starts+b.staged.stops+b.staged.deletes+b.staged.transitions != 0 {
 		t.Fatal("staged service mutated")
 	}
-	s, snapshot, err := openOwnedMode(context.Background(), b, r, readAccess, true, true)
+	s, snapshot, err := openOwnedMode(context.Background(), b, r, readAccess, true, stagedBinding)
 	if err != nil || snapshot.State != Stopped {
 		t.Fatal(err)
 	}
@@ -175,5 +181,78 @@ func TestFreshReadSetupCloseFailureRemainsIndeterminate(t *testing.T) {
 	reconciled, err := reconcileFreshReadSetup(context.Background(), b, r)
 	if err != nil || reconciled != automaticReceipt(r) || b.staged.transitions != 1 || b.staged.starts != 0 {
 		t.Fatal("read-only reconciliation failed or replayed effect", err)
+	}
+}
+
+func TestFreshReconciliationRequiresOneCleanRead(t *testing.T) {
+	for _, start := range []uint32{2, 4} {
+		for _, outcome := range []string{"ok", "close failed", "cancelled on close", "could not inspect", "foreign config", "invalid receipt"} {
+			t.Run(fmt.Sprintf("%d/%s", start, outcome), func(t *testing.T) {
+				b, r := stagedFixture(t)
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				fault := errors.New("fixture fault")
+				b.staged.snapshot.Configuration.StartType = start
+				want := r
+				if start == 2 {
+					want = automaticReceipt(r)
+				}
+				var wantErr error
+				wantReads := 1
+				switch outcome {
+				case "close failed":
+					b.staged.closeErr, wantErr = fault, fault
+				case "cancelled on close":
+					b.staged.onClose, wantErr = cancel, context.Canceled
+				case "could not inspect":
+					b.staged.inspectError, wantErr = fault, fault
+				case "foreign config":
+					b.staged.snapshot.Configuration.DisplayName = "different"
+					wantErr = ErrMismatch
+				case "invalid receipt":
+					r.Version = 1
+					wantErr = ErrMismatch
+					wantReads = 0
+				}
+				opened, closed := len(b.opened), b.staged.closes
+				got, err := reconcileFreshReadSetup(ctx, b, r)
+				if wantErr != nil {
+					want = Receipt{}
+				}
+				if !errors.Is(err, wantErr) || got != want {
+					t.Fatalf("reconcile returned receipt version %d, error %v; want %d, %v", got.Version, err, want.Version, wantErr)
+				}
+				if len(b.opened)-opened != wantReads || b.staged.closes-closed != wantReads {
+					t.Fatalf("opened %d, closed %d; want %d each", len(b.opened)-opened, b.staged.closes-closed, wantReads)
+				}
+				if wantReads > 0 && b.opened[opened] != readAccess {
+					t.Fatal("opened with mutation rights")
+				}
+				if b.staged.transitions+b.staged.starts+b.staged.stops+b.staged.deletes != 0 {
+					t.Fatal("read-only reconciliation mutated service")
+				}
+			})
+		}
+	}
+}
+
+func TestFreshReconciliationNeverWidensLifecycleAccess(t *testing.T) {
+	b, r := stagedFixture(t)
+	for _, tc := range []struct {
+		rights access
+		verify bool
+	}{
+		{configureAccess, true}, {startAccess, true}, {stopAccess, true}, {deleteAccess, true}, {restartAccess, true}, {readAccess, false},
+	} {
+		before := len(b.opened)
+		s, _, err := openOwnedMode(context.Background(), b, r, tc.rights, tc.verify, reconcileStagedBinding)
+		if s != nil || !errors.Is(err, ErrMismatch) || len(b.opened) != before {
+			t.Fatal("reconciliation admitted mutation authority or unchecked image")
+		}
+	}
+	b.staged.snapshot.Configuration.StartType = 3 // manual, not a permitted successor
+	got, err := reconcileFreshReadSetup(context.Background(), b, r)
+	if got != (Receipt{}) || !errors.Is(err, ErrMismatch) {
+		t.Fatal("adopted an unrelated startup configuration")
 	}
 }

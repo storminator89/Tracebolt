@@ -52,7 +52,8 @@ isolated alternative, with plaintext credential/content risks.
 and its [attached installation guide](https://github.com/storminator89/Tracebolt/releases/download/v0.1.0-windows-preview.3/windows-prerelease-install.md).
 Prepare matching reviewed manager/frontend source separately. Native acceptance
 covers a bounded Server 2025 packaged-Setup subset; see [Windows status](windows-status.md).
-Do not use the Linux endpoint command on Windows.
+Do not use the Linux endpoint command on Windows. See the
+[Windows setup checklist](#windows-installation-paths) before creating an invitation.
 
 ## Other supported development paths
 
@@ -694,8 +695,32 @@ and interrupted transport with a loopback TLS fixture manager.
 [Current limits](windows-status.md) include unproved real-manager/dashboard
 interoperability, complete provider coverage, Windows 11 and native restart/reboot.
 
-Installation requires protected resources, hidden invitation entry, deliberate
-fingerprint approval and appropriate host authorization. The service stays staged
-disabled until activation and exact grants are verified. Optional MSI/WUA installs,
-service actions and selected-user helpers are separately gated. For preview.1
-bytes, use the [historical guide](windows-prerelease-historical/windows-prerelease-install.md).
+### Windows setup checklist
+
+1. **Prepare before creating the invitation.** Use an authorized fresh x64
+   endpoint. Check both release hashes and the matching manager source. Have
+   access to the dashboard and use an ordinary local folder such as Downloads
+   for the public bootstrap, not a network share or optical drive.
+2. **Connect the device.** Create the invitation when ready to use it. Select
+   the public bootstrap in Setup, compare the approved manager identity and
+   trust details, and review the local scopes. Enter the invitation only in the
+   hidden Windows prompt. Compare and approve the exact device in the dashboard.
+3. **Verify the result.** The service stays staged disabled until activation
+   and exact grants are verified. After Setup requests Start, confirm the
+   expected service and two advancing authenticated reports on the device's
+   dashboard page. Check which sources actually report usable data; a running
+   service alone does not establish that the connection works.
+
+### If setup stops
+
+| What you see | What to check next |
+| --- | --- |
+| Setup cannot open the public bootstrap | Use a local copy and verify that it is the correct public export. Do not edit the export or copy the invitation into it. |
+| Setup stopped **before installation writes** on manager compatibility | Check the selected manager origin, TLS trust and reachability **from the endpoint**. Compare the manager and Setup contracts before creating another invitation. |
+| Setup stopped after staging, or the phase is unclear | Preserve the state. Note the public diagnostic, time and release version. Follow the [read-only service checks](windows-prerelease-install.md#conflicting-service-inspection-and-security-software-isolation). Do not rerun Setup, manually start or remove the service, or delete state as a repair. |
+| Setup finished but the dashboard has no fresh reports | Check read-only service status and whether the dashboard shows the expected device and advancing reports. Do not interpret a successful Start request as a successful connection. |
+
+Never weaken TLS or endpoint protection to get through Setup. Optional MSI/WUA
+installs, service actions and selected-user helpers are separately gated.
+For preview.1 bytes, use the
+[historical guide](windows-prerelease-historical/windows-prerelease-install.md).

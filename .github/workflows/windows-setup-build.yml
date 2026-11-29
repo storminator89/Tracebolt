@@ -30,6 +30,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Verify the Windows source-check evidence parser with inert fixtures
+        run: |
+          python3 -I -B tests/security/test_windows_service_source.py
+          python3 -I -B tests/security/test_windows_source_diagnostics.py
       - name: Check packaging and resource negative fixtures
         run: python3 -I -B -m unittest discover -s tests/windows_setup -v
       - name: Check portable source fixtures without Windows host operations

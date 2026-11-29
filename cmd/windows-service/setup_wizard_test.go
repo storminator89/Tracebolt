@@ -5,59 +5,77 @@ import (
 	"errors"
 	"localrmm/internal/windowsservice"
 	"localrmm/internal/windowssetup"
-	"reflect"
 	"strings"
 	"testing"
 )
 
 func TestSetupWizardInstallOrderingAndEveryBoundary(t *testing.T) {
-	for _, fail := range []string{"", "validate", "preflight", "compatibility", "console", "provision", "install"} {
-		var calls []string
-		call := func(s string) error {
-			calls = append(calls, s)
-			if s == fail {
-				return errors.New("private error must not be printed")
+	// Assert the whole trace even on error. Checking only the common prefix
+	// would miss skipped checks, extra effects, retries or a missing close.
+	for _, tc := range []struct {
+		fail, calls    string
+		beforeMutation bool
+	}{
+		{"validate", "validate", true},
+		{"preflight", "validate preflight", true},
+		{"compatibility", "validate preflight compatibility", true},
+		{"console", "validate preflight compatibility console", true},
+		{"provision", "validate preflight compatibility console provision pins-close console-close", false},
+		{"install", "validate preflight compatibility console provision install pins-close console-close", false},
+		{"pins-close", "validate preflight compatibility console provision install pins-close console-close", false},
+		{"console-close", "validate preflight compatibility console provision install pins-close console-close", false},
+		{"", "validate preflight compatibility console provision install pins-close console-close", false},
+	} {
+		t.Run("boundary-"+tc.fail, func(t *testing.T) {
+			var calls []string
+			call := func(s string) error {
+				calls = append(calls, s)
+				if s == tc.fail {
+					return errors.New("private error must not be printed")
+				}
+				return nil
 			}
-			return nil
-		}
-		steps := setupWizardInstallSteps{validate: func([]byte) error { return call("validate") }, preflight: func(context.Context) error { return call("preflight") }, compatibility: func(context.Context, []byte) error { return call("compatibility") }, console: func() (func() error, error) {
-			e := call("console")
-			return func() error { return call("console-close") }, e
-		}, provision: func(context.Context, []byte) (string, func() error, error) {
-			e := call("provision")
-			return "fixture", func() error { return call("pins-close") }, e
-		}, install: func(context.Context, string) error { return call("install") }}
-		err := setupWizardInstall(context.Background(), []byte("public-only"), steps, func(s string) {
-			if strings.Contains(s, "private error") {
-				t.Fatal("cause leaked")
+			steps := setupWizardInstallSteps{
+				validate:      func([]byte) error { return call("validate") },
+				preflight:     func(context.Context) error { return call("preflight") },
+				compatibility: func(context.Context, []byte) error { return call("compatibility") },
+				console: func() (func() error, error) {
+					if e := call("console"); e != nil {
+						return nil, e
+					}
+					return func() error { return call("console-close") }, nil
+				},
+				provision: func(context.Context, []byte) (string, func() error, error) {
+					e := call("provision")
+					// Even on partial provisioning a returned handle must be closed.
+					return "fixture", func() error { return call("pins-close") }, e
+				},
+				install: func(context.Context, string) error { return call("install") },
+			}
+			err := setupWizardInstall(context.Background(), []byte("public-only"), steps, func(s string) {
+				if strings.Contains(s, "private error") {
+					t.Error("cause leaked")
+				}
+				if strings.Contains(s, "Service start requested") {
+					t.Error("progress declared completion before final cleanup; the GUI owns the final result")
+				}
+			})
+			if got := strings.Join(calls, " "); got != tc.calls {
+				t.Errorf("steps: got %q; want %q", got, tc.calls)
+			}
+			if (err == nil) != (tc.fail == "") {
+				t.Fatalf("unexpected result: %v", err)
+			}
+			if tc.fail == "compatibility" && !errors.Is(err, windowssetup.ErrCompatibility) {
+				t.Fatal("manager blocker lost")
+			}
+			if err != nil {
+				var outcome *setupWizardOutcomeError
+				if !errors.As(err, &outcome) || outcome.beforeMutation != tc.beforeMutation {
+					t.Error("wrong retained-state outcome")
+				}
 			}
 		})
-		if (err == nil) != (fail == "") {
-			t.Fatalf("wrong result at %s", fail)
-		}
-		if fail == "compatibility" && !errors.Is(err, windowssetup.ErrCompatibility) {
-			t.Fatal("manager blocker lost")
-		}
-		order := []string{"validate", "preflight", "compatibility", "console", "provision", "install"}
-		for i, name := range order {
-			if i >= len(calls) {
-				break
-			}
-			if calls[i] != name {
-				break
-			}
-			if name == fail {
-				for _, later := range calls[i+1:] {
-					if later != "pins-close" && later != "console-close" {
-						t.Fatalf("mutation after %s: %v", fail, calls)
-					}
-				}
-				break
-			}
-		}
-		if fail == "" && !reflect.DeepEqual(calls, append(order, "pins-close", "console-close")) {
-			t.Fatal(calls)
-		}
 	}
 }
 func TestSetupWizardCanceledBeforeApplyIsInert(t *testing.T) {

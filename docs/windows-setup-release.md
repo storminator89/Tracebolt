@@ -32,6 +32,11 @@ Use `--arch amd64` or `--arch arm64` to build one architecture; by default both
 are compiled. `--go` selects the already installed, exact pinned Go executable.
 The source snapshot contains no prebuilt payload: generated embed inputs and
 `.syso` resource objects live only in a temporary source copy.
+The builder rejects missing or unexpected payload files and a prefilled source
+bootstrap, even in snapshot mode. Leave the checked-in placeholders unchanged.
+To personalize Setup, pass the public manager configuration explicitly with
+`--public-bootstrap PATH`; it is validated before embedding and its SHA-256 is
+recorded. Never supply an invitation secret.
 
 For a local uncommitted/no-Git source review only, explicit `--source-snapshot`
 records the supplied commit as the **base**, not the commit of the changed

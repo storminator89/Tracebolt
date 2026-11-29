@@ -33,8 +33,8 @@ def lines(*values):
 
 
 def passes():
-    return [dict(Action="pass", Package=package, Test=root)
-            for package, root in sorted(gate.REQUIRED)]
+    return ([dict(Action="pass", Package="localrmm/" + p[2:]) for p in gate.PACKAGES] +
+            [dict(Action="pass", Package=package, Test=root) for package, root in sorted(gate.REQUIRED)])
 
 
 class SourceDiagnosticTests(unittest.TestCase):
@@ -165,7 +165,7 @@ class SourceDiagnosticTests(unittest.TestCase):
 
     def test_skipped_and_missing_required_roots_still_fail(self):
         for rows in (passes()[:-1], passes() + [event("skip", TEST)],
-                     [dict(row, Action="skip") if row["Test"] == TEST else row for row in passes()]):
+                     [dict(row, Action="skip") if row.get("Test") == TEST else row for row in passes()]):
             with self.subTest(rows=len(rows)):
                 self.assertEqual(self.run_gate(lines(*rows), returncode=0)["category"], "unclassified")
 

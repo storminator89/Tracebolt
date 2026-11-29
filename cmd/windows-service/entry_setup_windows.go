@@ -23,7 +23,7 @@ import (
 // Build tooling injects only reviewed service bytes and nonsecret provenance
 // into its isolated build copy. Checked-in placeholders cannot be installed.
 //
-//go:embed setup_payload/*
+//go:embed setup_payload/service.exe setup_payload/manifest.json setup_payload/public-bootstrap.txt
 var setupPayload embed.FS
 
 func main() {
