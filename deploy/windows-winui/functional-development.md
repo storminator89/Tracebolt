@@ -5,7 +5,33 @@ configuration review. It does not install, remove, or start the agent. This
 is distinct from the sample-only `Tracebolt.Setup` design preview and does
 not replace the existing Windows Setup distribution.
 
-## Compile only
+## Download and verify a development build
+
+The [WinUI integration workflow](../../.github/workflows/windows-winui-installer-dev.yml)
+builds the self-contained Windows UI and its Go review core from the same
+pull-request revision. The final development artifacts are
+`tracebolt-winui-dev-win-x64-unsigned-attempt-N` and
+`tracebolt-winui-dev-win-arm64-unsigned-attempt-N`. The separate
+intermediate Go core artifact is a CI input, not a download for end users.
+
+1. Select the artifact for your architecture. GitHub wraps the package ZIP and
+   its SHA-256 in an outer download. Verify the inner ZIP against that digest,
+   then extract the whole package to a normal local folder.
+2. Check the source commit and architecture in the package manifest. Start
+   `Tracebolt.Installer.Dev.exe` as your current standard user, **not** as
+   administrator. Keep the current production installer and its state untouched.
+3. Cancel the picker once, then select a regular public Tracebolt JSON profile.
+   Review both manager origins and every full fingerprint. Repeat with the full
+   local path, then go back and verify the acknowledgements are reset. Do not
+   supply an invitation secret or publish screenshots containing real trust data.
+4. Check that Install and Remove stay unavailable. This developer build reviews
+   public data only. It does not contact the manager or modify Windows services.
+
+A successful build and assembly verify file identity, architecture and the
+contents of the delivered folder. They do not prove the app launched, rendered
+or successfully installed anything on a Windows desktop.
+
+## Compile locally
 
 - Use the exact Go version in `go.mod`, Python 3, and LLVM-MinGW 23.1.6
   (UCRT). Verify the toolchain archive against its official [release asset
