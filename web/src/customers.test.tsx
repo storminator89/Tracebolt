@@ -19,7 +19,7 @@ describe('customer catalog', () => {
         vi.mocked(request).mockResolvedValue(view);
         render(<Customers sessionExpiresAt={future} readOnly/>);
         expect(await screen.findByText('Acme')).toBeVisible();
-        expect(screen.getByText('Read-only: customer records and assignments cannot be changed.')).toBeVisible();
+        expect(screen.getByText('Read-only')).toBeVisible();
         expect(screen.queryByLabelText('Customer name')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Edit Acme'})).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Create customer'})).not.toBeInTheDocument();
@@ -34,9 +34,9 @@ describe('customer catalog', () => {
     it('loads an empty list and creates one record with explicit revision zero', async () => {
         vi.mocked(request).mockResolvedValue(empty); vi.mocked(mutate).mockResolvedValue(view);
         render(<Customers sessionExpiresAt={future}/>);
-        expect(await screen.findByText('No customers yet.')).toBeVisible();
-        expect(screen.getByText(/do not isolate access or assign devices or installers/)).toBeVisible();
-        expect(screen.getByText('Organization, not tenant isolation')).toBeVisible();
+        expect(await screen.findByLabelText('Customer name')).toBeVisible();
+        expect(screen.queryByText('No customers yet.')).not.toBeInTheDocument();
+        expect(screen.getByText('Customer records do not separate access')).toBeVisible();
         fireEvent.change(screen.getByLabelText('Customer name'), { target: { value: 'Acme' } });
         fireEvent.click(screen.getByRole('button', { name: 'Create customer' }));
         expect(await screen.findByText('Acme')).toBeVisible();
@@ -66,7 +66,7 @@ describe('customer catalog', () => {
     });
     it('marks a missing or invalid write response uncertain and never retries automatically', async () => {
         vi.mocked(request).mockResolvedValue(empty); vi.mocked(mutate).mockResolvedValue(empty);
-        render(<Customers sessionExpiresAt={future}/>); await screen.findByText('No customers yet.');
+        render(<Customers sessionExpiresAt={future}/>); await screen.findByLabelText('Customer name');
         fireEvent.change(screen.getByLabelText('Customer name'), { target: { value: 'Acme' } });
         fireEvent.click(screen.getByRole('button', { name: 'Create customer' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('may have been saved');
@@ -75,7 +75,7 @@ describe('customer catalog', () => {
     });
     it('requires explicit readback and a new user action after an uncertain network failure', async () => {
         vi.mocked(request).mockResolvedValue(empty); vi.mocked(mutate).mockRejectedValue(new Error('connection lost'));
-        render(<Customers sessionExpiresAt={future}/>); await screen.findByText('No customers yet.');
+        render(<Customers sessionExpiresAt={future}/>); await screen.findByLabelText('Customer name');
         fireEvent.change(screen.getByLabelText('Customer name'), { target: { value: 'Acme' } });
         fireEvent.click(screen.getByRole('button', { name: 'Create customer' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('may have been saved');
@@ -91,7 +91,7 @@ describe('customer catalog', () => {
         setLocale('de', false); let finish!: (value: unknown) => void;
         vi.mocked(request).mockResolvedValue(empty);
         vi.mocked(mutate).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-        render(<Customers sessionExpiresAt={future}/>); await screen.findByText('Noch keine Kunden vorhanden.');
+        render(<Customers sessionExpiresAt={future}/>); await screen.findByLabelText('Kundenname');
         fireEvent.change(screen.getByLabelText('Kundenname'), { target: { value: 'Acme' } });
         fireEvent.click(screen.getByRole('button', { name: 'Kunde erstellen' }));
         fireEvent(window, new HashChangeEvent('hashchange'));
@@ -114,8 +114,7 @@ describe('customer catalog', () => {
         setLocale('de', false); vi.mocked(request).mockResolvedValue(empty);
         render(<Customers sessionExpiresAt={future}/>);
         const panel = await screen.findByRole('region', { name: 'Kunden' });
-        expect(within(panel).getByText(/ordnen weder Geräte noch Installer zu/)).toBeVisible();
-        expect(within(panel).getByText('Organisation, keine Mandantentrennung')).toBeVisible();
+        expect(within(panel).getByText('Kundenstammdaten trennen keine Zugriffe')).toBeVisible();
         fireEvent.change(await within(panel).findByLabelText('Kundenname'), { target: { value: '  ' } });
         expect(within(panel).getByRole('button', { name: 'Kunde erstellen' })).toBeDisabled();
     });

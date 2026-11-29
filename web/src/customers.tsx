@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Pencil, RefreshCw } from 'lucide-react';
 import { APIError, AUTH_REQUIRED_EVENT, getProtectedRequestEpoch, mutate, request } from './api';
 import { validFleetGroupName } from './fleet-groups-types';
 import { useLocale } from './i18n';
@@ -13,8 +14,8 @@ export function validCustomerCatalog(v: unknown): v is Catalog {
     return v.customers.every(c => exact(c, ['id', 'name', 'revision']) && typeof c.id === 'string' && /^customer_[a-f0-9]{32}$/.test(c.id) && c.id !== `customer_${'0'.repeat(32)}` && validFleetGroupName(c.name) && Number.isSafeInteger(c.revision) && Number(c.revision) > 0) && new Set(v.customers.map(c => c.id)).size === v.customers.length;
 }
 const copy = {
-    en: { title: 'Customers', scope: 'Organizational customer records only. They do not isolate access or assign devices or installers.', loading: 'Loading customers…', empty: 'No customers yet.', error: 'Customers are unavailable. Refresh before making changes.', conflict: 'The customer changed. Refresh and review before editing again.', uncertain: 'The change could not be confirmed and may have been saved. Refresh before another change; it will not be retried automatically.', refresh: 'Refresh customers', name: 'Customer name', create: 'Create customer', edit: 'Edit', save: 'Save name', cancel: 'Cancel', saving: 'Saving…', limit: 'The 25-customer limit has been reached.', invalid: 'Enter a name of 1–80 UTF-8 bytes without leading or trailing spaces or control characters.', expired: 'Customer data is no longer available in this session. Refresh after access is confirmed.' },
-    de: { title: 'Kunden', scope: 'Nur organisatorische Kundenstammdaten. Sie trennen keine Zugriffe und ordnen weder Geräte noch Installer zu.', loading: 'Kunden werden geladen …', empty: 'Noch keine Kunden vorhanden.', error: 'Kunden sind nicht verfügbar. Vor Änderungen aktualisieren.', conflict: 'Der Kunde wurde geändert. Vor einer weiteren Bearbeitung aktualisieren und erneut prüfen.', uncertain: 'Die Änderung konnte nicht bestätigt werden und wurde möglicherweise gespeichert. Vor einer weiteren Änderung aktualisieren; sie wird nicht automatisch wiederholt.', refresh: 'Kunden aktualisieren', name: 'Kundenname', create: 'Kunde erstellen', edit: 'Bearbeiten', save: 'Name speichern', cancel: 'Abbrechen', saving: 'Wird gespeichert …', limit: 'Das Limit von 25 Kunden ist erreicht.', invalid: 'Einen Namen mit 1–80 UTF-8-Bytes ohne äußere Leerzeichen oder Steuerzeichen eingeben.', expired: 'Kundendaten sind in dieser Sitzung nicht mehr verfügbar. Nach bestätigtem Zugriff aktualisieren.' },
+    en: { title: 'Customers', readOnly: 'Read-only', loading: 'Loading customers…', empty: 'No customers yet.', error: 'Customers are unavailable. Refresh before making changes.', conflict: 'The customer changed. Refresh and review before editing again.', uncertain: 'The change could not be confirmed and may have been saved. Refresh before another change; it will not be retried automatically.', refresh: 'Refresh customers', name: 'Customer name', create: 'Create customer', edit: 'Edit', save: 'Save name', cancel: 'Cancel', saving: 'Saving…', limit: 'The 25-customer limit has been reached.', invalid: 'Enter a name of 1–80 UTF-8 bytes without leading or trailing spaces or control characters.', expired: 'Customer data is no longer available in this session. Refresh after access is confirmed.' },
+    de: { title: 'Kunden', readOnly: 'Nur lesen', loading: 'Kunden werden geladen …', empty: 'Noch keine Kunden vorhanden.', error: 'Kunden sind nicht verfügbar. Vor Änderungen aktualisieren.', conflict: 'Der Kunde wurde geändert. Vor einer weiteren Bearbeitung aktualisieren und erneut prüfen.', uncertain: 'Die Änderung konnte nicht bestätigt werden und wurde möglicherweise gespeichert. Vor einer weiteren Änderung aktualisieren; sie wird nicht automatisch wiederholt.', refresh: 'Kunden aktualisieren', name: 'Kundenname', create: 'Kunde erstellen', edit: 'Bearbeiten', save: 'Name speichern', cancel: 'Abbrechen', saving: 'Wird gespeichert …', limit: 'Das Limit von 25 Kunden ist erreicht.', invalid: 'Einen Namen mit 1–80 UTF-8-Bytes ohne äußere Leerzeichen oder Steuerzeichen eingeben.', expired: 'Kundendaten sind in dieser Sitzung nicht mehr verfügbar. Nach bestätigtem Zugriff aktualisieren.' },
 } as const;
 
 /** Shared writes or explicitly granted named reads; never authorizes enrollment. */
@@ -77,12 +78,11 @@ export function Customers({ sessionExpiresAt, readOnly = false }: { sessionExpir
         } finally { if (active.current === controller) { active.current = null; writing.current = false; setBusy(false); } }
     };
     return <section className="panel customers-panel" aria-label={c.title}>
-        <div className="customers-heading"><h3>{c.title}</h3><button className="button" type="button" disabled={busy} onClick={() => void refresh()}>{c.refresh}</button></div>
-        <p>{c.scope}</p><CustomerOrganizationNotice/>{readOnly && <p>{locale === 'de' ? 'Nur lesend: Kunden und Zuordnungen können nicht geändert werden.' : 'Read-only: customer records and assignments cannot be changed.'}</p>}
+        <div className="customers-heading"><h3>{c.title}</h3>{readOnly && <span className="count">{c.readOnly}</span>}<button className="icon-button" type="button" aria-label={c.refresh} title={c.refresh} disabled={busy} onClick={() => void refresh()}><RefreshCw size={16} aria-hidden="true"/></button></div>
         {state === 'loading' && <p role="status">{c.loading}</p>}
         {state !== 'loading' && state !== 'ready' && <p role="alert">{c[state]}</p>}
         {state === 'ready' && catalog && <>
-            {catalog.customers.length === 0 ? <p>{c.empty}</p> : <ul className="customers-list">{catalog.customers.map(customer => <li key={customer.id}><span>{customer.name}</span>{!readOnly && <button className="button" type="button" disabled={busy} onClick={() => { setEditing(customer); setName(customer.name); }}>{c.edit} {customer.name}</button>}</li>)}</ul>}
+            {catalog.customers.length === 0 ? (readOnly && <p>{c.empty}</p>) : <ul className="customers-list">{catalog.customers.map(customer => <li key={customer.id}><span>{customer.name}</span>{!readOnly && <button className="icon-button" type="button" aria-label={`${c.edit} ${customer.name}`} title={`${c.edit} ${customer.name}`} disabled={busy} onClick={() => { setEditing(customer); setName(customer.name); }}><Pencil size={15} aria-hidden="true"/></button>}</li>)}</ul>}
             {!readOnly && !editing && catalog.customers.length >= 25 && <p role="status">{c.limit}</p>}
             {!readOnly && (editing || catalog.customers.length < 25) && <form className="customers-form" onSubmit={event => void save(event)}>
                 <label><span>{c.name}</span><input value={name} onChange={event => setName(event.target.value)} disabled={busy} maxLength={80}/></label>
@@ -91,5 +91,6 @@ export function Customers({ sessionExpiresAt, readOnly = false }: { sessionExpir
                 {editing && <button className="button" type="button" disabled={busy} onClick={() => { setEditing(null); setName(''); }}>{c.cancel}</button>}
             </form>}
         </>}
+        <CustomerOrganizationNotice/>
     </section>;
 }

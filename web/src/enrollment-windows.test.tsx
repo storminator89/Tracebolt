@@ -133,7 +133,7 @@ describe('Windows enrollment contract and creation consent', () => {
   await screen.findByText(de ? 'Windows · Einzelne Einladung · Manuelle Freigabe' : 'Windows · Single invitation · Manual approval');
   fireEvent.click(screen.getByRole('button', { name: addLabel })); const dialog = screen.getByRole('dialog', { name: addLabel });
   for (const text of unchangedScope) expect(within(dialog).getByText(text, { exact: true })).toBeVisible();
-  expect(dialog).toHaveTextContent(de ? 'Lokale Installation, dauerhafte Identität und die 21 Read-admin-Bereiche benötigen eine separate Zustimmung am Gerät.' : 'Local installation, persistent identity and the 21 Read admin scopes require separate approval on the device.');
+  expect(within(dialog).getByText(de ? 'Installation, dauerhafte Identität und die 21 Read-admin-Bereiche separat am Gerät freigeben.' : 'Approve installation, persistent identity and the 21 Read admin scopes separately on the device.')).toBeVisible();
   expect(dialog).toHaveTextContent(de ? 'Der veröffentlichte Preview.3 unterstützt nur TLS.' : 'Published preview.3 is TLS-only.');
   const collection = within(dialog).getByRole('checkbox', { name: consentLabel }), http = within(dialog).getByRole('checkbox', { name: httpLabel }), button = within(dialog).getByRole('button', { name: createLabel });
   expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2); expect(collection).not.toBeChecked(); expect(http).not.toBeChecked(); expect(button).toBeDisabled();
@@ -216,6 +216,7 @@ describe('Windows preparation before the invitation deadline', () => {
   const digest = Uint8Array.from(WINDOWS_SETUP_RELEASE.sha256.match(/../g)!, byte => parseInt(byte, 16)).buffer;
   vi.stubGlobal('crypto', { subtle: { digest: vi.fn().mockResolvedValue(digest) } });
   const dialog = await add();
+  fireEvent.click(within(dialog).getByText('Check file & release details', { selector: 'summary' }));
   fireEvent.change(within(dialog).getByLabelText('Check downloaded Setup (optional)'), { target: { files: [{ name: WINDOWS_SETUP_RELEASE.name, size: WINDOWS_SETUP_RELEASE.size, arrayBuffer: async () => new ArrayBuffer(WINDOWS_SETUP_RELEASE.size) }] } });
   expect(await within(dialog).findByRole('status')).toHaveTextContent('File matches');
   expect(within(dialog).getByRole('checkbox', { name: collectionConsent })).not.toBeChecked();
@@ -226,8 +227,10 @@ describe('Windows preparation before the invitation deadline', () => {
   const dialog = await add();
   expect(within(dialog).getByRole('link', { name: 'Download Setup · preview.3' })).toHaveAttribute('href', 'https://github.com/storminator89/Tracebolt/releases/download/v0.1.0-windows-preview.3/Tracebolt-v0.0.0-setup-candidate-windows-amd64-Setup.exe');
   expect(within(dialog).getByText(/before creating the 10-minute invitation/)).toBeVisible();
+  expect(within(dialog).getByText(/Windows 11 unverified/)).toBeVisible();
+  fireEvent.click(within(dialog).getByText('Check file & release details', { selector: 'summary' }));
   expect(within(dialog).getByRole('link', { name: 'Matching manager source' })).toHaveAttribute('href', 'https://github.com/storminator89/Tracebolt/tree/992b8d8c9d9693a97bd63301a3c147e1b2681357');
-  expect(within(dialog).getByText(/Native evidence covers three Server 2025/)).toHaveTextContent('Windows 11');
+  expect(within(dialog).getByText(/Native evidence covers three Server 2025/)).toBeVisible();
   expect(within(dialog).getByRole('checkbox', { name: collectionConsent })).not.toBeChecked();
   expect(within(dialog).getByRole('button', { name: 'Create invitation' })).toBeDisabled();
   expect(mutate).not.toHaveBeenCalled();
@@ -247,6 +250,7 @@ describe('Windows preparation before the invitation deadline', () => {
   select('windows'); await screen.findByText('Windows · Einzelne Einladung · Manuelle Freigabe');
   fireEvent.click(screen.getByRole('button', { name: 'Gerät hinzufügen' })); const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByRole('link', { name: 'Setup herunterladen · Preview.3' })).toBeVisible();
+  fireEvent.click(within(dialog).getByText('Datei prüfen & Release-Details', { selector: 'summary' }));
   expect(within(dialog).getByLabelText('Heruntergeladenes Setup prüfen (optional)')).toBeVisible();
   expect(dialog.textContent).not.toMatch(/fünf lokalen|Installer oder Download-Befehl ist nicht verfügbar/);
   expect(within(dialog).getByRole('checkbox')).not.toBeChecked(); expect(mutate).not.toHaveBeenCalled();
@@ -344,7 +348,7 @@ describe('Windows tokenless Rust registration', () => {
   expect(within(dialog).getByText(/automatic registration without an invitation token/)).toBeVisible();
   expect(within(dialog).getByRole('button',{name:'Approve device'})).toBeDisabled();
   expect(within(dialog).getByRole('checkbox')).not.toBeChecked();
-  expect(screen.getByText(/Invitation tokens remain optional/)).toBeVisible();
+  expect(screen.getByText('Automatic registration · Manual approval')).toBeVisible();
  });
 });
 
@@ -355,7 +359,12 @@ describe('automatic setup default', () => {
   const dialog=await add();
   const button=within(dialog).getByRole('button',{name:'Set up without token'});
   expect(button).toBeDisabled();
-  expect(within(dialog).getByRole('checkbox',{name:'Optional: use an invitation token'})).not.toBeChecked();
+  const useToken=within(dialog).getByRole('checkbox',{name:'Optional: use an invitation token'});
+  expect(useToken).not.toBeChecked();
+  expect(within(dialog).queryByRole('link',{name:/Download Setup/})).not.toBeInTheDocument();
+  fireEvent.click(useToken); expect(within(dialog).getByRole('link',{name:/Download Setup/})).toBeVisible();
+  fireEvent.click(useToken); expect(within(dialog).queryByRole('link',{name:/Download Setup/})).not.toBeInTheDocument();
+  expect(mutate).not.toHaveBeenCalled();
   acknowledge(dialog);fireEvent.click(button);
   await within(dialog).findByRole('button',{name:'Download configuration'});
   expect(mutate).toHaveBeenCalledWith('/windows/enrollment/automatic-bootstrap',expect.objectContaining({platform:'windows',collectionAcknowledged:true}),expect.any(AbortSignal));

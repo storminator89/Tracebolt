@@ -21,14 +21,16 @@ async function selectBoth() {
 describe('customer assignment for activated Windows identities', () => {
     it('shows read-only identity/customer bindings without an assignment form or POST', async () => {
         render(<CustomerDevices sessionExpiresAt="2098-01-01T00:00:00Z" readOnly/>);
-        expect(await screen.findByText(device.identity)).toBeVisible();
+        fireEvent.click(await screen.findByText(device.deviceId));
+        expect(screen.getByText(device.identity)).toBeVisible();
         expect(screen.getByRole('region', {name:'Customer Windows assignments'})).toBeVisible();
-        expect(screen.getByText('Read-only: customer records and assignments cannot be changed.')).toBeVisible();
+        expect(screen.getByText('Read-only')).toBeVisible();
         expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name:'Assign reviewed identity'})).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', {name:'Refresh assignments'}));
-        expect(await screen.findByText(device.identity)).toBeVisible();
+        fireEvent.click(await screen.findByText(device.deviceId));
+        expect(screen.getByText(device.identity)).toBeVisible();
         expect(mutate).not.toHaveBeenCalled();
     });
     it('rejects malformed, duplicate, unbound or oversized projections', () => {
@@ -40,8 +42,9 @@ describe('customer assignment for activated Windows identities', () => {
         vi.mocked(mutate).mockResolvedValue(assigned);
         render(<CustomerDevices sessionExpiresAt={future}/>);
         await selectBoth();
-        expect(screen.getByText('Organization, not tenant isolation')).toBeVisible();
-        expect(screen.getAllByText(device.identity).length).toBeGreaterThan(0);
+        expect(screen.getByText('Permanent assignment · no extra access')).toBeVisible();
+        expect(screen.getAllByText(device.identity).filter(el => !el.closest('details'))).toHaveLength(1);
+        expect(screen.getByRole('checkbox')).toHaveAccessibleName('I reviewed this exact customer and Windows identity for this permanent organizational assignment.');
         const confirm = screen.getByRole('checkbox');
         expect(confirm).not.toBeChecked();
         expect(screen.getByRole('button', {name:'Assign reviewed identity'})).toBeDisabled();
@@ -111,9 +114,30 @@ describe('customer assignment for activated Windows identities', () => {
         setLocale('de',false); vi.mocked(request).mockResolvedValue({...view,devices:[],unavailableAssignments:2});
         render(<CustomerDevices sessionExpiresAt={future}/>);
         const panel = await screen.findByRole('region',{name:'Windows-Geräte Kunden zuordnen'});
-        expect(await within(panel).findByText('Keine aktuell zugelassenen Windows-Identitäten.')).toBeVisible();
+        expect(await within(panel).findByText('Keine aktivierten Windows-Geräte verfügbar.')).toBeVisible();
         expect(within(panel).getByText(/Zuvor gespeicherte Zuordnungen nicht verfügbar: 2/)).toBeVisible();
-        expect(within(panel).getByText(/Eine ausstehende Gerätefreigabe wird dadurch nicht erteilt/)).toBeVisible();
+        const disclosure = within(panel).getByText('Dauerhafte Zuordnung · keine zusätzlichen Rechte');
+        const timestamp = within(panel).getByText(/Manager-Abfrage/);
+        expect(timestamp).not.toBeVisible();
+        fireEvent.click(disclosure);
+        expect(timestamp).toBeVisible();
+        expect(within(panel).getByText(/kein Gerät freigegeben/)).toBeVisible();
+    });
+    it.each(['en', 'de'] as const)('gives one next step if both prerequisites are missing (%s)', async locale => {
+        setLocale(locale, false);
+        vi.mocked(request).mockResolvedValue({...view, customers:[], devices:[]});
+        render(<CustomerDevices sessionExpiresAt="2088-01-01T00:00:00Z"/>);
+        expect(await screen.findByText(locale === 'de' ? 'Kunden anlegen, dann Zuordnungen aktualisieren.' : 'Create a customer, then refresh assignments.')).toBeVisible();
+        expect(screen.queryByText(/Keine aktivierten Windows-Geräte|No activated Windows devices/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+        expect(mutate).not.toHaveBeenCalled();
+    });
+    it('does not suggest a create action or deny the existence of unavailable records in read-only mode', async () => {
+        vi.mocked(request).mockResolvedValue({...view, customers:[], devices:[], unavailableAssignments:1});
+        render(<CustomerDevices sessionExpiresAt="2088-01-01T00:00:00Z" readOnly/>);
+        expect(await screen.findByText('No assignments to show.')).toBeVisible();
+        expect(screen.getByRole('status')).toHaveTextContent('1');
+        expect(screen.queryByText('Create a customer, then refresh assignments.')).not.toBeInTheDocument();
     });
     it('withholds the projection and blocks a POST once server-bound source authority expires', async () => {
         render(<CustomerDevices sessionExpiresAt="2097-01-01T00:00:00Z"/>); await selectBoth(); fireEvent.click(screen.getByRole('checkbox'));

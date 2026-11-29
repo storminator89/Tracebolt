@@ -1,0 +1,12 @@
+.enrollment-panel .enrollment-toolbar { flex-wrap: wrap; }
+.enrollment-pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.enrollment-pickers .enrollment-platform-picker { padding: 0; }
+.enrollment-platform-name { display: inline-block; margin-inline-start: .65em; color: var(--secondary); font-size: .65em; font-weight: 500; }
+.enrollment-capacity summary { width: fit-content; max-width: 100%; cursor: pointer; }
+.enrollment-capacity details[open] > p,
+.enrollment-capacity details + [role="status"] { margin-top: 5px; }
+@media (max-width: 760px) {
+ .enrollment-pickers { flex-basis: 100%; }
+ .enrollment-pickers select { min-height: 40px; }
+ .enrollment-capacity summary { padding-block: 6px; }
+}
