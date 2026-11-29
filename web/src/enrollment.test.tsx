@@ -25,17 +25,19 @@ async function create(){vi.mocked(mutate).mockResolvedValue(creation());const di
 describe('explicit enrollment availability and public exports',()=>{
  it('does not enable creation before explicit supported capability',async()=>{current=listing([],false);render(section());await screen.findByText('Enrollment is not configured on this manager.');expect(screen.getByRole('button',{name:'Add device'})).toBeDisabled();expect(mutate).not.toHaveBeenCalled();expect(validEnrollmentList({...listing(),items:[record(),record()]})).toBe(false);});
  it('shows an unavailable state on API failure, with no invented records',async()=>{vi.mocked(request).mockRejectedValue(new Error(secret));render(section());await screen.findByRole('alert');expect(screen.getByRole('button',{name:'Add device'})).toBeDisabled();expect(document.body.textContent).not.toContain(secret);expect(document.querySelector('.enrollment-row')).toBeNull();});
- it('describes the selected Linux platform without fake installer links when download is explicitly disabled',async()=>{vi.spyOn(downloadCommands,'verifiedLinuxDownloadAvailable').mockReturnValue(false);const dialog=await add();expect(within(dialog).getByText('Linux selected. Close this dialog to switch operating systems.')).toBeVisible();expect(dialog.querySelector('.enrollment-platforms')).toBeNull();expect(within(dialog).getByText('Public bootstrap file. No installer is included in this build.')).toBeVisible();expect(dialog.querySelector('a')).toBeNull();expect(mutate).not.toHaveBeenCalled();});
+ it('describes the selected Linux platform without fake installer links when download is explicitly disabled',async()=>{vi.spyOn(downloadCommands,'verifiedLinuxDownloadAvailable').mockReturnValue(false);const dialog=await add();expect(within(dialog).getByRole('heading',{name:'Add device Linux'})).toBeVisible();expect(dialog.querySelector('.enrollment-platforms')).toBeNull();expect(within(dialog).getByText('Public bootstrap file. No installer is included in this build.')).toBeVisible();expect(dialog.querySelector('a')).toBeNull();expect(mutate).not.toHaveBeenCalled();});
  it('keeps the hosted basic Linux HTTP dialog scoped and Escape-only without mutation',async()=>{
   vi.stubGlobal('location',new URL('http://localhost/#/devices'));
+  current.selfRegistrationEnabled=true;
   const session={mode:'lan',transport:'http',insecureTestMode:true,transportWarning:'unencrypted_lan_test',authenticationRequired:true,authenticated:true,csrfToken:'synthetic-session',serverNow:current.serverNow,expiresAt:new Date(Date.parse(current.serverNow)+1800000).toISOString(),expiresInSeconds:1800};
   vi.mocked(request).mockImplementation(async path=>path==='/auth/session'?session:structuredClone(current));
   render(<AuthBoundary>{section()}</AuthBoundary>);await waitFor(()=>expect(screen.getByRole('button',{name:'Add device'})).toBeEnabled());
   expect(current.platforms).toEqual(['linux']);expect(current.collectionProfile??'basic-readonly-v1').toBe('basic-readonly-v1');
   expect(screen.getByRole('combobox',{name:'Operating system'})).toHaveValue('linux');
+  expect(screen.queryByText('Automatic registration · Manual approval')).not.toBeInTheDocument();
   const addButton=screen.getByRole('button',{name:'Add device'});addButton.focus();fireEvent.click(addButton);
   const dialog=screen.getByRole('dialog',{name:'Add device'});
-  expect(within(dialog).getByText('Linux selected. Close this dialog to switch operating systems.')).toBeVisible();
+  expect(within(dialog).getByRole('heading',{name:'Add device Linux'})).toBeVisible();
   expect(within(dialog).getByRole('note')).toHaveTextContent('Unencrypted LAN test');expect(dialog).not.toHaveTextContent('Windows and macOS not yet available');
   expect(mutate).not.toHaveBeenCalled();expect(current.items).toHaveLength(0);
   fireEvent.keyDown(document,{key:'Escape'});await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
@@ -51,24 +53,30 @@ describe('enrollment-domain capacity',()=>{
   const states:EnrollmentState[]=['created','claimed_pending','approved','issuance_intent','issued','activated','expired','canceled','rejected','revoked'];
   current={...listing(states.map((state,i)=>({...record(state),invitationID:'invite_'+i.toString(16).padStart(32,'0')}))),recordLimit:12};render(section());
   const capacity=await screen.findByRole('region',{name:'Enrollment capacity'});
-  expect(capacity).toHaveTextContent('10 of 12 retained records · 2 record slots available');
-  expect(capacity).toHaveTextContent('Activated records: 1 · Pre-activation records: 5 · Ended, retained: 4');
-  expect(capacity).toHaveTextContent('an activated identity does not confirm a fresh report');
+  const summary=within(capacity).getByText('Records: 10/12 · 2 free');
+  expect(summary).toBeVisible();
+  const breakdown=within(capacity).getByText('Activated: 1 · Before activation: 5 · Ended: 4');
+  expect(breakdown).not.toBeVisible();
+  expect(within(capacity).getByRole('status')).toBeVisible();
+  fireEvent.click(summary.closest('summary')!);
+  expect(breakdown).toBeVisible();
+  expect(capacity).toHaveTextContent('Activated: 1 · Before activation: 5 · Ended: 4');
+  expect(capacity).toHaveTextContent('Activation does not confirm a fresh report');
   expect(capacity).toHaveTextContent('Nearing the record limit');
   expect(capacity).toHaveTextContent('Canceling or revoking does not free slots');
   expect(capacity).toHaveTextContent('Do not delete enrollment state or replay ledgers');
   expect(screen.getByRole('button',{name:'Add device'})).toBeEnabled();
   fireEvent.click(screen.getByRole('button',{name:/Invitations/}));
   fireEvent.click(screen.getByRole('checkbox',{name:'Show ended'}));
-  expect(capacity).toHaveTextContent('10 of 12 retained records');expect(mutate).not.toHaveBeenCalled();
+  expect(capacity).toHaveTextContent('Records: 10/12');expect(mutate).not.toHaveBeenCalled();
  });
  it('labels elapsed pre-activation phases as stored records, not live progress',async()=>{
   const expired=record('claimed_pending');expired.deadlineAt=1791046799;
   current=listing([expired]);render(section());
   const capacity=await screen.findByRole('region',{name:'Enrollment capacity'});
-  expect(capacity).toHaveTextContent('Pre-activation records: 1');
-  expect(capacity).toHaveTextContent('Counts reflect stored phases, not current validity');
-  expect(capacity).toHaveTextContent('do not reserve admission or override invitation/pending limits');
+  expect(capacity).toHaveTextContent('Before activation: 1');
+  expect(capacity).toHaveTextContent('Stored records in this enrollment domain, not live status');
+  expect(capacity).toHaveTextContent('do not reserve admission or override invitation or pending limits');
   expect(capacity).not.toHaveTextContent('In progress');
   fireEvent.click(screen.getByRole('button',{name:/Invitations/}));
   expect(screen.getByText('Deadline passed')).toBeVisible();expect(mutate).not.toHaveBeenCalled();
@@ -76,7 +84,7 @@ describe('enrollment-domain capacity',()=>{
  it('uses a smaller configured limit and warns before it is exhausted',async()=>{
   current={...listing([record('canceled')]),recordLimit:2};render(section());
   const capacity=await screen.findByRole('region',{name:'Enrollment capacity'});
-  expect(capacity).toHaveTextContent('1 of 2 retained records · 1 record slots available');
+  expect(capacity).toHaveTextContent('Records: 1/2 · 1 free');
   expect(capacity).toHaveTextContent('Nearing the record limit');expect(screen.getByRole('button',{name:'Add device'})).toBeEnabled();
   expect(mutate).not.toHaveBeenCalled();
  });
@@ -84,23 +92,23 @@ describe('enrollment-domain capacity',()=>{
   const items=Array.from({length:20},(_,i)=>({...record('canceled'),invitationID:'invite_'+i.toString(16).padStart(32,'0')}));
   current=listing(items.slice(0,19));render(section());
   let capacity=await screen.findByRole('region',{name:'Enrollment capacity'});
-  expect(capacity).toHaveTextContent('19 of 25 retained records');expect(within(capacity).queryByRole('status')).toBeNull();
+  expect(capacity).toHaveTextContent('Records: 19/25');expect(within(capacity).queryByRole('status')).toBeNull();
   current=listing(items);fireEvent.click(screen.getByRole('button',{name:'Refresh enrollment status'}));
   capacity=await screen.findByRole('region',{name:'Enrollment capacity'});
-  expect(capacity).toHaveTextContent('20 of 25 retained records');expect(within(capacity).getByRole('status')).toHaveTextContent('Nearing the record limit');
+  expect(capacity).toHaveTextContent('Records: 20/25');expect(within(capacity).getByRole('status')).toHaveTextContent('Nearing the record limit');
   expect(mutate).not.toHaveBeenCalled();
  });
  it('never carries capacity from Linux into a newly selected Windows domain',async()=>{
   current={...listing([record('canceled')]),recordLimit:2};
   let finish!:(value:EnrollmentList)=>void;
   vi.mocked(request).mockImplementation(async path=>path==='/windows/enrollment'?new Promise<EnrollmentList>(resolve=>{finish=resolve;}):structuredClone(current));
-  render(section());expect(await screen.findByRole('region',{name:'Enrollment capacity'})).toHaveTextContent('1 of 2 retained records');
+  render(section());expect(await screen.findByRole('region',{name:'Enrollment capacity'})).toHaveTextContent('Records: 1/2');
   fireEvent.change(screen.getByRole('combobox',{name:'Operating system'}),{target:{value:'windows'}});
   expect(screen.queryByRole('region',{name:'Enrollment capacity'})).toBeNull();
   const windows:EnrollmentList={...listing(),platforms:['windows'],recordLimit:7,collectionProfile:'windows-inventory-v1',collectionPrivacy:'windows_inventory_metadata_may_be_sensitive'};
   await act(async()=>finish(windows));
   const capacity=await screen.findByRole('region',{name:'Enrollment capacity'});
-  expect(capacity).toHaveTextContent('0 of 7 retained records');expect(capacity).not.toHaveTextContent('1 of 2');expect(mutate).not.toHaveBeenCalled();
+  expect(capacity).toHaveTextContent('Records: 0/7');expect(capacity).not.toHaveTextContent('Records: 1/2');expect(mutate).not.toHaveBeenCalled();
  });
  it('does not present the supported maximum as enabled capacity for an unavailable domain',async()=>{
   current=listing([],false);render(section());await screen.findByText('Enrollment is not configured on this manager.');
@@ -127,8 +135,9 @@ describe('enrollment-domain capacity',()=>{
  it('shows German capacity and retained-state guidance at the configured limit',async()=>{
   setLocale('de',false);current={...listing([record('revoked')]),recordLimit:1};render(section());
   const capacity=await screen.findByRole('region',{name:'Enrollment-Kapazität'});
-  expect(capacity).toHaveTextContent('1 von 1 gespeicherten Einträgen · 0 freie Eintragsplätze');
-  expect(capacity).toHaveTextContent('Beendet, aufbewahrt: 1');expect(capacity).toHaveTextContent('Eintragslimit erreicht');
+  expect(capacity).toHaveTextContent('Einträge: 1/1 · 0 frei');
+  expect(within(capacity).getByRole('status')).toBeVisible();expect(capacity.querySelector('details')).not.toHaveAttribute('open');
+  expect(capacity).toHaveTextContent('Beendet: 1');expect(capacity).toHaveTextContent('Eintragslimit erreicht');
   expect(capacity).toHaveTextContent('Enrollment-Zustand und Replay-Ledger nicht löschen');
   expect(screen.getByRole('button',{name:'Gerät hinzufügen'})).toBeDisabled();expect(mutate).not.toHaveBeenCalled();
  });

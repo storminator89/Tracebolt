@@ -1,5 +1,5 @@
 import type {} from 'vitest/jsdom';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WindowsSetupInstructions, WindowsSetupPreparation } from './enrollment-windows-setup';
 import { checkWindowsSetupFile, WINDOWS_SETUP_LINKS, WINDOWS_SETUP_RELEASE as pin } from './windows-setup-release';
@@ -8,26 +8,53 @@ import { setLocale } from './i18n';
 const matchedDigest = Uint8Array.from(pin.sha256.match(/../g)!, byte => parseInt(byte, 16)).buffer;
 const bytes = new ArrayBuffer(pin.size);
 function file(overrides = {}) { return { name: pin.name, size: pin.size, arrayBuffer: vi.fn().mockResolvedValue(bytes), ...overrides }; }
-function choose(value: ReturnType<typeof file>) { fireEvent.change(screen.getByLabelText('Check downloaded Setup (optional)'), { target: { files: [value] } }); }
+function choose(value: ReturnType<typeof file>) {
+ const input = screen.getByLabelText('Check downloaded Setup (optional)');
+ const details = input.closest('details')!;
+ if (!details.open) fireEvent.click(within(details).getByText('Check file & release details'));
+ fireEvent.change(input, { target: { files: [value] } });
+}
 beforeEach(() => { setLocale('en', false); localStorage.clear(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('Pinned local Windows Setup file check', () => {
- it.each(['en', 'de'] as const)('shows the exact expected file in labeled preparation sections (%s)', locale => {
+ it.each(['en', 'de'] as const)('leads with the pinned download and opens file checks and metadata with one native disclosure (%s)', async locale => {
   setLocale(locale, false); const network = vi.fn(); vi.stubGlobal('fetch', network);
-  render(<WindowsSetupPreparation insecureTest={false}/>);
-  const download = screen.getByRole('region', { name: locale === 'de' ? '1. Windows-Setup herunterladen' : '1. Download Windows Setup' });
-  const check = screen.getByRole('region', { name: locale === 'de' ? '2. Lokale Datei prüfen' : '2. Check the local file' });
-  expect(within(download).getByText(pin.name)).toBeVisible();
-  expect(within(download).getByText(`${pin.size.toLocaleString(locale)} ${locale === 'de' ? 'Bytes' : 'bytes'}`)).toBeVisible();
-  const link = within(download).getByRole('link', { name: locale === 'de' ? 'Setup herunterladen · Preview.3' : 'Download Setup · preview.3' });
+  render(<WindowsSetupPreparation withToken insecureTest={false}/>);
+  const de = locale === 'de';
+  const region = screen.getByRole('region', { name: de ? 'Windows-Setup' : 'Windows Setup' });
+  const link = within(region).getByRole('link', { name: de ? 'Setup herunterladen · Preview.3' : 'Download Setup · preview.3' });
   expect(link).toHaveAttribute('href', WINDOWS_SETUP_LINKS.setup); expect(link).toHaveAttribute('rel', 'noopener noreferrer'); expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
-  const input = within(check).getByLabelText(locale === 'de' ? 'Heruntergeladenes Setup prüfen (optional)' : 'Check downloaded Setup (optional)');
+  const caveats = within(region).getByText(de ? /Unsignierte Vorschau/ : /Unsigned preview/);
+  for (const phrase of de ? ['frische x64-Geräte', 'Lokale Adminfreigabe', 'Windows 11 ungeprüft', 'Endgeräteschutz eingeschaltet lassen'] : ['fresh x64 devices', 'Local admin approval', 'Windows 11 unverified', 'endpoint protection on']) expect(caveats).toHaveTextContent(phrase);
+  expect(caveats).toBeVisible(); expect(link.compareDocumentPosition(caveats) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  expect(within(region).getByText(de ? /10-Minuten-Einladung/ : /10-minute invitation/)).toBeVisible();
+  const summary = within(region).getByText(de ? 'Datei prüfen & Release-Details' : 'Check file & release details', {selector: 'summary'});
+  const details = summary.closest('details')!;
+  const input = within(details).getByLabelText(de ? 'Heruntergeladenes Setup prüfen (optional)' : 'Check downloaded Setup (optional)');
+  const hidden = [input, ...[pin.name, `${pin.size.toLocaleString(locale)} ${de ? 'Bytes' : 'bytes'}`, pin.sha256, pin.sourceCommit, de ? /Drei Setup-Fälle/ : /Native evidence covers/].map(text => within(details).getByText(text))];
+  expect(details).not.toHaveAttribute('open'); hidden.forEach(node => expect(node).not.toBeVisible());
+  // A first-child summary gives keyboard and pointer users the native details control.
+  expect(details.firstElementChild).toBe(summary); fireEvent.click(summary); expect(details).toHaveAttribute('open'); hidden.forEach(node => expect(node).toBeVisible());
   expect(input).toHaveAttribute('accept', '.exe'); expect(input).toHaveAccessibleDescription(expect.stringContaining(pin.name));
-  expect(input).toHaveAccessibleDescription(expect.stringContaining(locale === 'de' ? 'weder hochgeladen noch ausgeführt' : 'never uploaded or run'));
-  expect(screen.getByText(locale === 'de' ? /Unsignierter x64-Preview/ : /Unsigned x64 preview/)).toBeVisible();
+  expect(input).toHaveAccessibleDescription(expect.stringContaining(de ? 'weder hochgeladen noch ausgeführt' : 'never uploaded or run'));
+  for (const url of [WINDOWS_SETUP_LINKS.guide, WINDOWS_SETUP_LINKS.source, WINDOWS_SETUP_LINKS.manifest, WINDOWS_SETUP_LINKS.release]) {
+   expect(within(details).getAllByRole('link').some(link => link.getAttribute('href') === url)).toBe(true);
+  }
+  fireEvent.click(summary); expect(details).not.toHaveAttribute('open');
   expect(document.querySelectorAll('svg:not([aria-hidden="true"])')).toHaveLength(0);
   expect(network).not.toHaveBeenCalled(); expect(localStorage.length).toBe(0); expect(sessionStorage.length).toBe(0);
+ });
+ it.each(['en', 'de'] as const)('never offers the pinned invitation-only installer for automatic setup (%s)', locale => {
+  setLocale(locale, false); const de = locale === 'de';
+  const view = render(<WindowsSetupPreparation withToken={false} insecureTest={false}/>);
+  expect(screen.getByText(de ? /Konfiguration für einen passenden Installer ohne Token/ : /configuration below for a matching installer/)).toBeVisible();
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  expect(screen.queryByText(de ? /10-Minuten-Einladung/ : /10-minute invitation/)).not.toBeInTheDocument();
+  expect(screen.queryByText(pin.name)).not.toBeInTheDocument();
+  view.rerender(<WindowsSetupPreparation withToken insecureTest={false}/>);
+  expect(screen.getByRole('link', {name: de ? /Setup herunterladen/ : /Download Setup/})).toHaveAttribute('href', WINDOWS_SETUP_LINKS.setup);
+  expect(screen.getByText(de ? /10-Minuten-Einladung/ : /10-minute invitation/)).toBeVisible();
  });
  it('checks exact size and name before reading any contents', async () => {
   for (const value of [file({ name: 'invitation.json' }), file({ size: pin.size + 1 }), file({ size: 0 })]) {
@@ -51,14 +78,14 @@ describe('Pinned local Windows Setup file check', () => {
  it('shows byte identity without granting publisher trust or persisting the result', async () => {
   vi.stubGlobal('crypto', { subtle: { digest: vi.fn().mockResolvedValue(matchedDigest) } });
   const network = vi.fn(); vi.stubGlobal('fetch', network);
-  render(<WindowsSetupPreparation insecureTest={false}/>); choose(file());
-  expect(await screen.findByRole('status')).toHaveTextContent('It remains unsigned'); expect(screen.getByRole('status')).toHaveTextContent('not publisher trust or permission to install');
+  render(<WindowsSetupPreparation withToken insecureTest={false}/>); choose(file());
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('It remains unsigned')); expect(screen.getByRole('status')).toHaveTextContent('not publisher trust or permission to install');
   expect(network).not.toHaveBeenCalled(); expect(localStorage.length).toBe(0); expect(sessionStorage.length).toBe(0);
  });
  it('never lets an older success replace a newer failed selection', async () => {
   let finish!: (value: ArrayBuffer) => void;
   vi.stubGlobal('crypto', { subtle: { digest: vi.fn().mockResolvedValue(matchedDigest) } });
-  render(<WindowsSetupPreparation insecureTest={false}/>);
+  render(<WindowsSetupPreparation withToken insecureTest={false}/>);
   choose(file({ arrayBuffer: () => new Promise<ArrayBuffer>(resolve => { finish = resolve; }) }));
   expect(screen.getByRole('status')).toHaveTextContent('Checking'); choose(file({ name: 'other.exe' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('does not match');
@@ -67,33 +94,33 @@ describe('Pinned local Windows Setup file check', () => {
  });
  it('allows a deliberate recheck after a file read failure and discards work after closing', async () => {
   vi.stubGlobal('crypto', { subtle: { digest: vi.fn().mockResolvedValue(matchedDigest) } });
-  const view = render(<WindowsSetupPreparation insecureTest={false}/>);
+  const view = render(<WindowsSetupPreparation withToken insecureTest={false}/>);
   choose(file({ arrayBuffer: async () => { throw new Error('private-file-path'); } }));
   expect(await screen.findByRole('alert')).toHaveTextContent('could not be checked'); expect(document.body.textContent).not.toContain('private-file-path');
-  choose(file()); expect(await screen.findByRole('status')).toHaveTextContent('File matches');
+  choose(file()); await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('File matches'));
   let finish!: (value: ArrayBuffer) => void;
   choose(file({ arrayBuffer: () => new Promise<ArrayBuffer>(resolve => { finish = resolve; }) })); view.unmount();
   await act(async () => { finish(bytes); }); expect(screen.queryByRole('status')).not.toBeInTheDocument();
  });
  it('clears a previous match when switching transport and requires a fresh deliberate file check', async () => {
   vi.stubGlobal('crypto', { subtle: { digest: vi.fn().mockResolvedValue(matchedDigest) } });
-  const view = render(<WindowsSetupPreparation insecureTest={false}/>); choose(file());
-  expect(await screen.findByRole('status')).toHaveTextContent('File matches');
-  view.rerender(<WindowsSetupPreparation insecureTest/>);
+  const view = render(<WindowsSetupPreparation withToken insecureTest={false}/>); choose(file());
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('File matches'));
+  view.rerender(<WindowsSetupPreparation withToken insecureTest/>);
   expect(screen.getByText(/Published preview.3 is TLS-only/)).toBeVisible();
   expect(screen.queryByRole('status')).not.toBeInTheDocument(); expect(screen.queryByRole('link')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Check downloaded Setup (optional)')).not.toBeInTheDocument();
-  view.rerender(<WindowsSetupPreparation insecureTest={false}/>);
+  view.rerender(<WindowsSetupPreparation withToken insecureTest={false}/>);
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
-  choose(file()); expect(await screen.findByRole('status')).toHaveTextContent('File matches');
+  choose(file()); await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('File matches'));
  });
  it('ignores a late check across a transport switch even after a new TLS check starts', async () => {
   let finish!: (value: ArrayBuffer) => void;
   vi.stubGlobal('crypto', { subtle: { digest: vi.fn().mockResolvedValue(matchedDigest) } });
-  const view = render(<WindowsSetupPreparation insecureTest={false}/>);
+  const view = render(<WindowsSetupPreparation withToken insecureTest={false}/>);
   choose(file({ arrayBuffer: () => new Promise<ArrayBuffer>(resolve => { finish = resolve; }) }));
   expect(screen.getByRole('status')).toHaveTextContent('Checking');
-  view.rerender(<WindowsSetupPreparation insecureTest/>); view.rerender(<WindowsSetupPreparation insecureTest={false}/>);
+  view.rerender(<WindowsSetupPreparation withToken insecureTest/>); view.rerender(<WindowsSetupPreparation withToken insecureTest={false}/>);
   choose(file({ name: 'different.exe' })); expect(await screen.findByRole('alert')).toHaveTextContent('does not match');
   await act(async () => { finish(bytes); });
   expect(screen.getByRole('alert')).toHaveTextContent('does not match'); expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -101,16 +128,16 @@ describe('Pinned local Windows Setup file check', () => {
  it('does not restore a check that completed while the TLS preparation was hidden', async () => {
   let finish!: (value: ArrayBuffer) => void;
   vi.stubGlobal('crypto', { subtle: { digest: vi.fn().mockResolvedValue(matchedDigest) } });
-  const view = render(<WindowsSetupPreparation insecureTest={false}/>);
+  const view = render(<WindowsSetupPreparation withToken insecureTest={false}/>);
   choose(file({ arrayBuffer: () => new Promise<ArrayBuffer>(resolve => { finish = resolve; }) }));
-  view.rerender(<WindowsSetupPreparation insecureTest/>);
+  view.rerender(<WindowsSetupPreparation withToken insecureTest/>);
   await act(async () => { finish(bytes); }); expect(screen.queryByRole('status')).not.toBeInTheDocument();
-  view.rerender(<WindowsSetupPreparation insecureTest={false}/>);
+  view.rerender(<WindowsSetupPreparation withToken insecureTest={false}/>);
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
  });
  it('clears the result when a file selection is empty', async () => {
   vi.stubGlobal('crypto', { subtle: { digest: vi.fn().mockResolvedValue(matchedDigest) } });
-  render(<WindowsSetupPreparation insecureTest={false}/>); choose(file()); await screen.findByRole('status');
+  render(<WindowsSetupPreparation withToken insecureTest={false}/>); choose(file()); await screen.findByRole('status');
   fireEvent.change(screen.getByLabelText('Check downloaded Setup (optional)'), { target: { files: [] } });
   expect(screen.queryByRole('status')).not.toBeInTheDocument(); expect(screen.queryByRole('alert')).not.toBeInTheDocument();
  });

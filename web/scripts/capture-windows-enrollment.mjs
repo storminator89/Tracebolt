@@ -193,15 +193,21 @@ export async function assertWindowsInstructions(dialog, expect, de) {
 export async function assertWindowsReleasePreparation(dialog, expect, de) {
  const preparation = dialog.locator('.enrollment-windows-prepare');
  await expect(preparation).toBeVisible();
- const limits = preparation.locator(':scope > p').nth(1);
- await expect(limits).toContainText(de ? 'Unsignierter x64-Preview.' : 'Unsigned x64 preview.');
- await expect(limits).toContainText(de ? 'drei Server-2025-Setup-Fälle' : 'three Server 2025 Setup cases');
- await expect(limits).toContainText(de ? 'bleiben ungeprüft' : 'remain unverified');
- await expect(preparation).toContainText(de ? 'Setup prüft sie vor Installationsschreibzugriffen.' : 'Setup checks it before installation writes.');
- await expect(preparation).toContainText(de ? 'Ein manipuliertes Dashboard kann beides ersetzen.' : 'A modified dashboard can replace both.');
- await expect(preparation.locator('a')).toHaveCount(5);
+ const download = preparation.getByRole('link', { name: de ? 'Setup herunterladen · Preview.3' : 'Download Setup · preview.3', exact: true });
+ const details = preparation.locator('details'), summary = details.locator(':scope > summary');
+ await expect(download).toBeVisible();
+ await expect(preparation.getByText(de ? /Unsignierte Vorschau für frische x64-Geräte/ : /Unsigned preview for fresh x64 devices/)).toBeVisible();
+ await expect(preparation.getByText(de ? /Windows 11 ungeprüft/ : /Windows 11 unverified/)).toBeVisible();
+ await expect(details).not.toHaveAttribute('open', '');
+ await expect(summary).toBeVisible(); await summary.click();
+ await expect(details.getByText(de ? /Drei Setup-Fälle sind unter Server 2025 geprüft/ : /Native evidence covers three Server 2025 Setup cases/)).toBeVisible();
+ await expect(details.getByText(de ? /Setup prüft die Kompatibilität vor Änderungen/ : /Setup checks compatibility before writing changes/)).toBeVisible();
+ await expect(details.getByText(de ? /Ein manipuliertes Dashboard kann beides ersetzen/ : /A modified dashboard can replace both/)).toBeVisible();
+ await expect(details.getByText('97fc385e513363e50e1a4adc56bda55f0b5e6c5270c2c794dd2a8b8ca8f87f5e', { exact: true })).toBeVisible();
+ await expect(preparation.getByRole('link')).toHaveCount(5);
+ await summary.click(); await expect(preparation.getByRole('link')).toHaveCount(1);
  await expect(dialog.locator('.enrollment-secret')).toHaveCount(0);
- return limits;
+ return download;
 }
 export async function capture({ browser, expect, output, onStage = () => {} }) {
  requireHosted(); const mark = (stage, index = null) => onStage(diagnostic(stage, index));

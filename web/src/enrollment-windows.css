@@ -3,8 +3,10 @@
 .enrollment-windows-install p, .enrollment-windows-http p { line-height: 1.55; }
 .enrollment-windows-prepare { margin: 16px 0; padding: 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel-soft); }
 .enrollment-windows-prepare p, .enrollment-windows-install li { line-height: 1.55; }
-.enrollment-windows-prepare h3 { margin-top: 0; }
-.enrollment-windows-downloads { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+.enrollment-windows-prepare h3 { margin: 0; }
+.enrollment-windows-prepare > p { margin: 8px 0 0; }
+.enrollment-windows-prepare .enrollment-context { margin-top: 12px; }
+.enrollment-windows-downloads { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; }
 .enrollment-windows-file { display: grid; gap: 6px; margin: 12px 0 6px; }
 .enrollment-windows-file input { font: inherit; max-width: 100%; }
 .enrollment-windows-prepare small { color: var(--secondary); }
@@ -12,9 +14,8 @@
 .enrollment-windows-digest { display: block; user-select: all; }
 .enrollment-windows-install ol { padding-left: 22px; }
 .enrollment-windows-install li + li { margin-top: 8px; }
-.enrollment-windows-preparation-step { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
-.enrollment-windows-preparation-step h4, .enrollment-windows-install h4 { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 12px; line-height: 1.5; }
-.enrollment-windows-preparation-step h4 svg, .enrollment-windows-install h4 svg { flex-shrink: 0; margin-top: 1px; }
+.enrollment-windows-install h4 { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 12px; line-height: 1.5; }
+.enrollment-windows-install h4 svg { flex-shrink: 0; margin-top: 1px; }
 .enrollment-windows-expected-file { display: grid; gap: 6px; margin: 8px 0 0; font-size: 11px; line-height: 1.55; }
 .enrollment-windows-expected-file dt { color: var(--secondary); }
 .enrollment-windows-expected-file dd { margin: 0; min-width: 0; }
