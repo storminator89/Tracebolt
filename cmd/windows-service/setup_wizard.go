@@ -112,16 +112,32 @@ func setupWizardInstall(ctx context.Context, raw []byte, s setupWizardInstallSte
 	if err = s.validate(raw); err != nil {
 		return err
 	}
-	progress("Checking this package and the fresh-host installation boundary.")
+	// Progress delivery can overlap a Cancel from the UI. Do not start the
+	// advertised step if cancellation was already observed on either side.
+	begin := func(message string) error {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		progress(message)
+		return ctx.Err()
+	}
+	if err = begin("Checking this package and the fresh-host installation boundary."); err != nil {
+		return err
+	}
 	if err = s.preflight(ctx); err != nil {
 		return err
 	}
-	progress("Checking the selected manager's Windows Setup compatibility.")
-	if err = s.compatibility(ctx, raw); err != nil {
-		return windowssetup.ErrCompatibility
+	if err = begin("Checking the selected manager's Windows Setup compatibility."); err != nil {
+		return err
 	}
-	if ctx.Err() != nil {
-		return ctx.Err()
+	err = s.compatibility(ctx, raw)
+	// The transport intentionally maps request failures to a public sentinel;
+	// a locally canceled request is not evidence of manager incompatibility.
+	if e := ctx.Err(); e != nil {
+		return e
+	}
+	if err != nil {
+		return windowssetup.ErrCompatibility
 	}
 	closeConsole, err := s.console()
 	if err != nil || closeConsole == nil {
@@ -132,10 +148,9 @@ func setupWizardInstall(ctx context.Context, raw []byte, s setupWizardInstallSte
 			err = e
 		}
 	}()
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if err = begin("Creating fresh protected application files. Cancellation after this point retains partial state and cannot be retried automatically."); err != nil {
+		return err
 	}
-	progress("Creating fresh protected application files. Cancellation after this point retains partial state and cannot be retried automatically.")
 	mutationAttempted = true
 	path, closePackage, err := s.provision(ctx, raw)
 	if closePackage != nil {

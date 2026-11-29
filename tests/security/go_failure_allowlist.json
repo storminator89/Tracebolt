@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "7ae508e5df68a77f53f5422e4162812a621c682f69b7ac2730d552ab2c3dcc23",
+  "goSourceSha256": "887af5f92bf385ce7f1c35830c60f3e583a412e148e5e46abcafc13ba5c530cf",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -575,10 +575,12 @@
       "TestSetupRuntimeReadPreflightStopsBeforeJournalOrClaim",
       "TestSetupWindowsPermissionCauseHasFiniteStartupCode",
       "TestSetupWizardCanceledBeforeApplyIsInert",
+      "TestSetupWizardCancellationAdviceRequiresPreMutationEvidence",
       "TestSetupWizardCompatibilityDiagnosticFollowsActualMutationBoundary",
       "TestSetupWizardDeletionPendingIsObservedNotRetried",
       "TestSetupWizardFailureOnlyClaimsNoWritesWithProvenOutcome",
       "TestSetupWizardFreshReadAdminUsesV14AndExactHTTPAcknowledgement",
+      "TestSetupWizardInstallCancellationBoundaries",
       "TestSetupWizardInstallOrderingAndEveryBoundary",
       "TestSetupWizardPublicBootstrapPreviewAndExplicitTransportConsent",
       "TestSetupWizardRejectsSecretAndHTTPBootstrap",
@@ -6034,6 +6036,7 @@
     ],
     "localrmm/internal/windowssetup": [
       "TestCompatibilityExactAndNoExtensions",
+      "TestPreflightAdviceMatchesKnownCauseWithoutEcho",
       "TestReadAdminContractCannotUseFiveScopeAdvertisement",
       "TestReadAdminV10HistoryRequiresDistinctAdvertisement",
       "TestReadAdminV2ContractNeverPromotesHistoricalAdvertisements",

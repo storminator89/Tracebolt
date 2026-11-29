@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+
 	"localrmm/internal/windowspackage"
 	"localrmm/internal/windowsservice"
 	"localrmm/internal/windowssetup"
@@ -16,7 +18,11 @@ func setupWizardFailure(err error, progress func(string)) {
 			progress("Manager compatibility check failed before installation: the manager could not be reached, TLS could not be verified, or its response did not match this Setup contract. Check connectivity from this computer, the selected origin and approved HTTPS CA; compare manager/Setup versions. No new service, identity or scope grants were created. Never bypass TLS or silently change transport.")
 			return
 		}
-		progress("Setup stopped before installation writes. No new service, identity or scope grants were created. Review the package, platform, public export and existing-installation boundary; existing state is never overwritten or repaired. Package diagnostic: " + windowspackage.Code(outcome.cause))
+		code := windowspackage.Code(outcome.cause)
+		if errors.Is(outcome.cause, context.Canceled) {
+			code = "cancelled"
+		}
+		progress(windowssetup.PreflightFailurePrefix + windowssetup.PreflightAdvice(code) + " Package diagnostic: " + code)
 		return
 	}
 	if outcome, ok := err.(*setupWizardOutcomeError); ok {
@@ -24,5 +30,5 @@ func setupWizardFailure(err error, progress func(string)) {
 	}
 	code := windowspackage.Code(err)
 	d := windowsservice.Diagnostic(err)
-	progress(fmt.Sprintf("Setup stopped. Package diagnostic: %s; service phase: %s; reason: %s. Retained state may be incomplete or startup indeterminate. Do not rerun installation or delete state. An administrator can use the installed tracebolt-windows-service.exe --inspect for read-only SCM status; retain the displayed public diagnostic for review.", code, d.Phase, d.Reason))
+	progress(fmt.Sprintf("Setup stopped. Package diagnostic: %s; service phase: %s; reason: %s", code, d.Phase, d.Reason) + windowssetup.RetainedStateAdvice)
 }

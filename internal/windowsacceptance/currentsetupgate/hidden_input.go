@@ -1,8 +1,10 @@
 package currentsetupgate
 
 import (
-	"localrmm/internal/windowsservice"
 	"strings"
+
+	"localrmm/internal/windowsservice"
+	"localrmm/internal/windowssetup"
 )
 
 // HiddenInputFailureStages describe only observations before invitation entry.
@@ -90,8 +92,6 @@ func ProbeHiddenInput(stage func(string), s HiddenInputSteps) (screen string, re
 // are admitted; optional MSI/update domains and arbitrary native strings are not.
 var hiddenInputPackageCodes = []string{"absence-unverified", "ancestor-ace", "ancestor-dacl", "ancestor-descriptor", "ancestor-open", "ancestor-owner", "ancestor-writer", "architecture-invalid", "architecture-mismatch", "bootstrap-size", "cancelled", "close-failed", "created-descriptor", "descriptor-create", "descriptor-query", "directory-case", "directory-create", "elevation-required", "elevation-unverified", "existing-resource", "existing-service", "file-create", "file-digest", "file-duplicate", "file-flush", "file-handle", "file-pin", "file-read", "file-size", "file-streams", "file-write", "filesystem-unsupported", "layout-invalid", "manifest-invalid", "object-kind", "object-metadata", "object-reparse", "object-role", "package-failed", "package-incomplete", "path-binding", "payload-digest", "payload-machine", "payload-pe", "payload-size", "service-inspection", "unsupported-platform"}
 
-const hiddenInputBeforeMutation = "Setup stopped before installation writes. No new service, identity or scope grants were created. Review the package, platform, public export and existing-installation boundary; existing state is never overwritten or repaired. Package diagnostic: "
-const hiddenInputStoppedSuffix = ". Retained state may be incomplete or startup indeterminate. Do not rerun installation or delete state. An administrator can use the installed tracebolt-windows-service.exe --inspect for read-only SCM status; retain the displayed public diagnostic for review."
 const hiddenInputInterrupted = "The operation did not complete. Review the reported phase before any further action. Existing files, identity and state are retained. This wizard will not retry or reset it."
 
 // HiddenInputFailureReason validates finite values without using free-form text.
@@ -119,16 +119,17 @@ func hiddenInputDiagnostic(stage, text string) string {
 	reason := ""
 	switch stage {
 	case "hidden-input-installer-before-mutation":
-		if !strings.HasPrefix(text, hiddenInputBeforeMutation) {
+		advice, code, ok := strings.Cut(text, " Package diagnostic: ")
+		if !ok || !Contains(hiddenInputPackageCodes, code) || advice != windowssetup.PreflightFailurePrefix+windowssetup.PreflightAdvice(code) {
 			return ""
 		}
-		reason = "setup_package:" + strings.TrimPrefix(text, hiddenInputBeforeMutation)
+		reason = "setup_package:" + code
 	case "hidden-input-installer-failed":
 		const prefix = "Setup stopped. Package diagnostic: "
-		if !strings.HasPrefix(text, prefix) || !strings.HasSuffix(text, hiddenInputStoppedSuffix) {
+		if !strings.HasPrefix(text, prefix) || !strings.HasSuffix(text, windowssetup.RetainedStateAdvice) {
 			return ""
 		}
-		body := strings.TrimSuffix(strings.TrimPrefix(text, prefix), hiddenInputStoppedSuffix)
+		body := strings.TrimSuffix(strings.TrimPrefix(text, prefix), windowssetup.RetainedStateAdvice)
 		parts := strings.Split(body, "; ")
 		if len(parts) != 3 || !strings.HasPrefix(parts[1], "service phase: ") || !strings.HasPrefix(parts[2], "reason: ") {
 			return ""

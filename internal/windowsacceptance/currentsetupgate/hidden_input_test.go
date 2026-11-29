@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"localrmm/internal/windowssetup"
 )
 
 func TestHiddenInputProbeDistinguishesTerminalAndConsoleFailures(t *testing.T) {
@@ -105,8 +107,11 @@ func TestHiddenInputFailureReportNeverBecomesAcceptance(t *testing.T) {
 
 func TestHiddenInputInstallerDiagnosticExactFiniteEnvelope(t *testing.T) {
 	suffix := "\r\n\r\n" + hiddenInputInterrupted
-	before := hiddenInputBeforeMutation + "elevation-required" + suffix
-	stopped := "Setup stopped. Package diagnostic: package-failed; service phase: enrollment; reason: input_rejected" + hiddenInputStoppedSuffix + suffix
+	before := "Setup stopped before installation writes. No new service, identity or scope grants were created. Ask an authorized administrator to run the reviewed Setup as administrator. Package diagnostic: elevation-required" + suffix
+	if hiddenInputDiagnostic("hidden-input-installer-before-mutation", strings.Replace(before, "elevation-required", "existing-service", 1)) != "" {
+		t.Fatal("advice for a different failure was admitted")
+	}
+	stopped := "Setup stopped. Package diagnostic: package-failed; service phase: enrollment; reason: input_rejected" + windowssetup.RetainedStateAdvice + suffix
 	for _, test := range []struct{ stage, text, reason string }{
 		{"hidden-input-installer-before-mutation", before, "setup_package:elevation-required"},
 		{"hidden-input-installer-failed", stopped, "setup_service:package-failed:enrollment:input_rejected"},
