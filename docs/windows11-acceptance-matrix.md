@@ -14,6 +14,12 @@ For the published binaries the filenames are `Tracebolt-v0.0.0-setup-candidate-w
 
 ## Installation gates
 
+### Installer appearance and keyboard (candidate only; pending)
+
+- At launch, verify the compact three-step window at 100%, 150% and 200% scaling, including a small work area or switching monitors. The title, **Choose file**, file status and **Review** should be visible without scrolling; **Remove service** must remain secondary.
+- In a Windows contrast theme, verify text, surfaces, focus and buttons remain distinct. Use Tab and Shift+Tab to reach **Package details**, file selection, all approval checkboxes and navigation. Closing details must leave the selected file and any approvals unchanged.
+- Verify the full manager ID, both origins and all trust fingerprints remain readable before approval. Verify all approvals start unchecked, including any transport or renewal approval, and that **Back** clears them. This is a separate visual and accessibility check, not evidence of an installation or reboot.
+
 ### Keep the two prompts separate
 
 Windows can ask for **consent** from an administrator or **credentials** from a standard user, depending on policy. Setup uses `requireAdministrator` with `uiAccess="false"`; it does not implement its own credential prompt. The installer starts only if Windows allows it. The later invitation input and scope acknowledgements belong to Tracebolt, not Windows UAC. See [Microsoft's UAC behavior](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/how-it-works) and [policy options](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration).

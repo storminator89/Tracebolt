@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "f8538e315d46d2d0c5e19151b19ef07f76301614af3b66c4b7a4f356c283c870",
+  "goSourceSha256": "f0772483af5a61d5f36e7aa722bfd67e3fa3223a2e27647c5789cf45490cb79d",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -6069,14 +6069,18 @@
       "TestCancelBeforeApplyIsInert",
       "TestCancelRetainsOperationUntilHookReturned",
       "TestClampWindowPreservesOrBoundsPlacementAcrossMonitorOrigins",
+      "TestCompactReviewKeepsExactTrustAndSeparateRiskDisclosures",
       "TestConfigRequiresCompleteDisclosureAndHooks",
+      "TestDetailsDialogIgnoresQueuedOwnerCommands",
       "TestDisplayLayoutFailuresInvalidatePreviouslyReadyActions",
       "TestEmbeddedPublicBootstrapRejectsInvalidAndOversized",
       "TestEmbeddedPublicBootstrapRequiresPreviewAndConsent",
       "TestExplicitHTTPNeedsSeparateRiskApprovalAndMatchingTransport",
+      "TestFileRowDistinguishesEmptyAndValidSelection",
       "TestHTTPDisclosureShownOnlyForHTTP",
       "TestInitialAndBackConsentAreOff",
       "TestInitialWindowFitsSmallWorkAreasIncluding125PercentRegression",
+      "TestInputStartsCompactAndPrioritizesFileChoice",
       "TestLateCancelDoesNotOverrideAuthoritativeCompletion",
       "TestLayoutControlsStayReachableAcrossClientSizesAndDPI",
       "TestLayoutRejectsInvalidParameters",
@@ -6089,6 +6093,7 @@
       "TestReadAdminFreshProfileKeepsConsentUncheckedAcrossNavigation",
       "TestReadAdminResourceContextHTTPConsentStartsUncheckedAndClears",
       "TestReadAdminReviewUsesSummaryWithOptionalExactDetails",
+      "TestReviewDensityAdaptsBeforeConsentCanClip",
       "TestReviewIncludesFullDisclosureAndTruthfulLimitations",
       "TestSelectedInputAndTrustAreFrozen",
       "TestSessionEndDuringOperation",

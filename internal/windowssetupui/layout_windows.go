@@ -56,26 +56,55 @@ func nonclientFrame(dpi int) (int, int, bool) {
 	return int(r.Right - r.Left), int(r.Bottom - r.Top), true
 }
 
+// Native fonts preserve high-contrast theme colors and system text rendering.
+// Keep the body compact enough for the dense consent page; title and step have
+// separate weights so emphasis does not rely on color.
+func (w *wizard) fontForControl(id int) uintptr {
+	switch id {
+	case idHeading:
+		return w.headingFont
+	case idStep:
+		return w.stepFont
+	default:
+		return w.font
+	}
+}
+
+func deleteFonts(fonts ...uintptr) {
+	for _, font := range fonts {
+		if font != 0 {
+			deleteObject.Call(font)
+		}
+	}
+}
+
+func (w *wizard) releaseFonts() {
+	deleteFonts(w.font, w.headingFont, w.stepFont)
+	w.font, w.headingFont, w.stepFont = 0, 0, 0
+}
+
 func (w *wizard) updateFont() bool {
 	if w.dpi < 96 || w.dpi > 768 {
 		return false
 	}
-	// Nine-point Segoe UI; both control geometry and font are scaled from the
-	// same 96-DPI design units. This thread was made per-monitor-V2 before any
-	// window or coordinate query; there is no DPI-virtualized/physical mix.
-	font, _, _ := createFont.Call(uintptr(-scale(12, w.dpi)), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0,
-		uintptr(unsafe.Pointer(utf16("Segoe UI"))))
-	if font == 0 {
+	newFont := func(size, weight int) uintptr {
+		font, _, _ := createFont.Call(uintptr(-scale(size, w.dpi)), 0, 0, 0, uintptr(weight), 0, 0, 0, 1, 0, 0, 5, 0,
+			uintptr(unsafe.Pointer(utf16("Segoe UI"))))
+		return font
+	}
+	// Create replacements before touching any control. On allocation failure
+	// the existing fonts remain valid, including during a monitor/DPI change.
+	body, heading, step := newFont(13, 400), newFont(24, 600), newFont(12, 600)
+	if body == 0 || heading == 0 || step == 0 {
+		deleteFonts(body, heading, step)
 		return false
 	}
-	previous := w.font
-	w.font = font
-	for _, control := range w.controls {
-		sendMessage.Call(control, wmSetFont, font, 1)
+	old := [...]uintptr{w.font, w.headingFont, w.stepFont}
+	w.font, w.headingFont, w.stepFont = body, heading, step
+	for id, control := range w.controls {
+		sendMessage.Call(control, wmSetFont, w.fontForControl(id), 1)
 	}
-	if previous != 0 {
-		deleteObject.Call(previous)
-	}
+	deleteFonts(old[:]...)
 	return true
 }
 

@@ -48,6 +48,12 @@ var (
 	adjustWindowRect      = user32.NewProc("AdjustWindowRectExForDpi")
 	getClientRect         = user32.NewProc("GetClientRect")
 	getWindowRect         = user32.NewProc("GetWindowRect")
+	getSysColor           = user32.NewProc("GetSysColor")
+	getSysColorBrush      = user32.NewProc("GetSysColorBrush")
+	fillRect              = user32.NewProc("FillRect")
+	invalidateRect        = user32.NewProc("InvalidateRect")
+	setTextColor          = gdi32.NewProc("SetTextColor")
+	setBkColor            = gdi32.NewProc("SetBkColor")
 	moveWindow            = user32.NewProc("MoveWindow")
 	setWindowPos          = user32.NewProc("SetWindowPos")
 	monitorFromWindow     = user32.NewProc("MonitorFromWindow")
@@ -79,6 +85,17 @@ const (
 	wmQueryEndSession       = 0x0011
 	wmCommand               = 0x0111
 	wmTimer                 = 0x0113
+	wmEraseBackground       = 0x0014
+	wmCtlColorStatic        = 0x0138
+	colorWindow             = 5
+	colorWindowText         = 8
+	colorHighlight          = 13
+	colorButtonFace         = 15
+	colorButtonText         = 18
+	ssNoPrefix              = 0x0080
+	ssEndEllipsis           = 0x4000
+	ssCenterImage           = 0x0200
+	ssEtchedHorz            = 0x0010
 	wmSetFont               = 0x0030
 	wmUpdate                = 0x8001
 	bmGetCheck              = 0x00f0
@@ -142,6 +159,8 @@ type wizard struct {
 	hooks                            Hooks
 	flow                             flow
 	window, instance, font           uintptr
+	headingFont, stepFont            uintptr
+	showingDialog                    bool
 	dpi                              int
 	layoutOK                         bool
 	controls                         map[int]uintptr
@@ -170,7 +189,7 @@ func Run(c Config, h Hooks) error {
 		return ErrConfiguration
 	}
 	if len(w.flow.bootstrap) != 0 {
-		w.fileName = "Embedded public configuration (review required)"
+		w.fileName = "Configuration included with Setup"
 	}
 	if !activeWizard.CompareAndSwap(nil, w) {
 		return ErrUI
@@ -182,7 +201,7 @@ func Run(c Config, h Hooks) error {
 		destroyWindow, getMessage, translateMessage, dispatchMessage, isDialogMessage, postMessage,
 		postQuitMessage, sendMessage, setWindowText, showWindow, updateWindow, enableWindow, setFocus,
 		messageBox, loadCursor, adjustWindowRect, getOpenFileName, commDlgExtendedError, setTimer, killTimer,
-		getModuleHandle, getDriveType, getClientRect, getWindowRect, moveWindow, setWindowPos, monitorFromWindow, monitorFromRect, getMonitorInfo, getDpiForWindow, getDpiForSystem, setThreadDpiAwareness, createFont, deleteObject} {
+		getModuleHandle, getDriveType, getClientRect, getWindowRect, moveWindow, setWindowPos, monitorFromWindow, monitorFromRect, getMonitorInfo, getDpiForWindow, getDpiForSystem, setThreadDpiAwareness, createFont, deleteObject, getSysColor, getSysColorBrush, fillRect, invalidateRect, setTextColor, setBkColor} {
 		if p.Find() != nil {
 			return ErrUI
 		}
@@ -204,7 +223,7 @@ func Run(c Config, h Hooks) error {
 	cursor, _, _ := loadCursor.Call(0, 32512) // IDC_ARROW
 	className := utf16("TraceboltFreshSetupWizard")
 	class := winClass{WndProc: windowCallback, Instance: w.instance, Cursor: cursor,
-		Background: 16, ClassName: className} // COLOR_BTNFACE + 1
+		Background: colorWindow + 1, ClassName: className}
 	class.Size = uint32(unsafe.Sizeof(class))
 	if atom, _, _ := registerClass.Call(uintptr(unsafe.Pointer(&class))); atom == 0 {
 		return ErrUI
@@ -235,9 +254,7 @@ func Run(c Config, h Hooks) error {
 			w.flow.complete(<-w.done)
 		}
 		destroyWindow.Call(w.window)
-		if w.font != 0 {
-			deleteObject.Call(w.font)
-		}
+		w.releaseFonts()
 	}()
 	dpi, _, _ = getDpiForWindow.Call(w.window)
 	w.dpi = int(dpi)
@@ -249,7 +266,7 @@ func Run(c Config, h Hooks) error {
 	}
 	showWindow.Call(w.window, 1)
 	updateWindow.Call(w.window)
-	setFocus.Call(w.controls[idChoose])
+	w.focusInput()
 	var message winMessage
 	for {
 		ok, _, _ := getMessage.Call(uintptr(unsafe.Pointer(&message)), 0, 0, 0)
@@ -340,7 +357,7 @@ func (w *wizard) selectAdjacentBootstrap(executable func() (string, error), list
 	if err != nil || json.Unmarshal(data, &bootstrap) != nil || bootstrap.InvitationID != id || !previewAllowed(w.config, preview) || w.flow.selectBootstrap(data, preview) != nil {
 		return false
 	}
-	w.fileName = name + " (automatically selected; review required)"
+	w.fileName = name + " (automatically selected)"
 	return true
 }
 
@@ -355,10 +372,32 @@ func windowProcedure(hwnd uintptr, message uint32, wp, lp uintptr) uintptr {
 	w := activeWizard.Load()
 	if w != nil && w.window == hwnd {
 		switch message {
+		case wmEraseBackground:
+			r, _, _ := defWindowProc.Call(hwnd, uintptr(message), wp, lp)
+			w.paintFileSurface(wp)
+			return r
+		case wmCtlColorStatic:
+			// STATIC labels and read-only EDITs use the active Windows palette,
+			// not a fixed light theme. Refresh the colors on every paint so
+			// switching to a contrast theme doesn't leave mismatched text.
+			fg, bg := uintptr(colorWindowText), uintptr(colorWindow)
+			if lp != 0 && lp == w.controls[idSelectedFile] {
+				fg, bg = colorButtonText, colorButtonFace
+			}
+			foreground, _, _ := getSysColor.Call(fg)
+			background, _, _ := getSysColor.Call(bg)
+			setTextColor.Call(wp, foreground)
+			setBkColor.Call(wp, background)
+			brush, _, _ := getSysColorBrush.Call(bg)
+			return brush // system-owned; never delete
 		case wmSize:
 			// SIZE_MINIMIZED has a zero client area and is not a failure.
-			if wp != 1 && !w.applyLayout() {
-				w.layoutUnavailable()
+			if wp != 1 {
+				if !w.applyLayout() {
+					w.layoutUnavailable()
+				} else {
+					invalidateRect.Call(hwnd, 0, 1)
+				}
 			}
 			return 0
 		case wmGetMinMaxInfo:
@@ -385,7 +424,7 @@ func windowProcedure(hwnd uintptr, message uint32, wp, lp uintptr) uintptr {
 			}
 			return 0
 		case wmClose:
-			if !w.flow.choosing {
+			if !w.flow.choosing && !w.showingDialog {
 				w.close()
 			}
 			return 0
@@ -412,12 +451,38 @@ func windowProcedure(hwnd uintptr, message uint32, wp, lp uintptr) uintptr {
 	return r
 }
 
+// Draw decoration only, behind the native file-picker and accessible status.
+// Theme brushes are system-owned, read on each paint, and need no cleanup.
+// If a paint/measurement fails the standard window and controls still work.
+func (w *wizard) paintFileSurface(dc uintptr) {
+	if dc == 0 || w.flow.page != pageInput || w.controls[idChoose] == 0 {
+		return
+	}
+	var client rect
+	if ok, _, _ := getClientRect.Call(w.window, uintptr(unsafe.Pointer(&client))); ok == 0 {
+		return
+	}
+	l, ok := layoutForClient(int(client.Right-client.Left), int(client.Bottom-client.Top), w.dpi, pageInput, false)
+	if !ok {
+		return
+	}
+	choose, file := l[idChoose], l[idSelectedFile]
+	pad := scale(8, w.dpi)
+	card := rect{int32(choose.X - pad), int32(choose.Y - pad),
+		int32(file.X + file.Width + pad), int32(choose.Y + choose.Height + pad)}
+	face, _, _ := getSysColorBrush.Call(colorButtonFace)
+	fillRect.Call(dc, uintptr(unsafe.Pointer(&card)), face)
+	card.Right = card.Left + int32(scale(3, w.dpi))
+	accent, _, _ := getSysColorBrush.Call(colorHighlight)
+	fillRect.Call(dc, uintptr(unsafe.Pointer(&card)), accent)
+}
+
 func (w *wizard) control(class, title string, style uintptr, id int, perPage bool) uintptr {
 	h, _, _ := createWindow.Call(0, uintptr(unsafe.Pointer(utf16(class))), uintptr(unsafe.Pointer(utf16(title))),
 		style|wsChild|wsVisible, 0, 0, 1, 1,
 		w.window, uintptr(id), w.instance, 0)
 	if h != 0 {
-		sendMessage.Call(h, wmSetFont, w.font, 1)
+		sendMessage.Call(h, wmSetFont, w.fontForControl(id), 1)
 		if id != 0 {
 			w.controls[id] = h
 		}
@@ -429,13 +494,37 @@ func (w *wizard) control(class, title string, style uintptr, id int, perPage boo
 }
 
 func (w *wizard) makeCommonControls() bool {
-	w.heading = w.control("STATIC", "", 0, idHeading, false)
-	provenanceControl := w.control("EDIT", provenance(w.config), esMultiline|esReadOnly|esAutoVScroll|wsVScroll|wsTabStop, idProvenance, false)
-	w.note = w.control("STATIC", "", 0, idNote, false)
-	back := w.control("BUTTON", "< &Back", wsTabStop, idBack, false)
-	next := w.control("BUTTON", "&Next >", wsTabStop|1, idNext, false)
+	step := w.control("STATIC", "", ssNoPrefix, idStep, false)
+	w.heading = w.control("STATIC", "", ssNoPrefix, idHeading, false)
+	packageDetails := w.control("BUTTON", "&Package details", wsTabStop, idProvenance, false)
+	divider := w.control("STATIC", "", ssEtchedHorz, idDivider, false)
+	w.note = w.control("STATIC", "", ssNoPrefix, idNote, false)
+	back := w.control("BUTTON", "&Back", wsTabStop, idBack, false)
+	next := w.control("BUTTON", "&Review", wsTabStop|1, idNext, false)
 	cancel := w.control("BUTTON", "&Cancel", wsTabStop, idCancel, false)
-	return w.heading != 0 && provenanceControl != 0 && w.note != 0 && back != 0 && next != 0 && cancel != 0
+	return step != 0 && w.heading != 0 && packageDetails != 0 && divider != 0 && w.note != 0 && back != 0 && next != 0 && cancel != 0
+}
+
+func (w *wizard) focusInput() {
+	if len(w.flow.bootstrap) == 0 {
+		setFocus.Call(w.controls[idChoose])
+	} else {
+		setFocus.Call(w.controls[idNext])
+	}
+}
+
+func (w *wizard) selectedFileText() string {
+	if w.fileName == "" {
+		return "No file selected"
+	}
+	return "Ready: " + w.fileName
+}
+
+func (w *wizard) chooseLabel() string {
+	if len(w.flow.bootstrap) == 0 {
+		return "Choose &file…"
+	}
+	return "Change &file…"
 }
 
 func (w *wizard) render() bool {
@@ -446,42 +535,41 @@ func (w *wizard) render() bool {
 	for _, id := range []int{idChoose, idUninstall, idScope, idService, idIdentity, idCompared, idHTTPRisk, idAutomaticRenewal, idReadAdmin, idDetails, idSelectedFile, idReviewText, idOperationText, idInputText} {
 		delete(w.controls, id)
 	}
+	visible(w.controls[idBack], w.flow.page == pageReview)
+	visible(w.controls[idNext], w.flow.page != pageOperation)
+	visible(w.controls[idProvenance], w.flow.page != pageOperation)
 	enable(w.controls[idBack], w.flow.page == pageReview)
 	enable(w.controls[idNext], false)
 	enable(w.controls[idCancel], true)
 	setText(w.controls[idCancel], "&Cancel")
+	var tabOrder []int
 	switch w.flow.page {
 	case pageInput:
-		setText(w.heading, "Step 1 of 3: Choose the public bootstrap")
-		setText(w.controls[idNext], "&Next >")
-		intro := "Choose the public bootstrap JSON supplied by your manager operator. If exactly one matching tracebolt-bootstrap-invite_*.json filename is next to Setup and its contents are valid, it is selected automatically. " + publicFileLocation + "\r\n\r\nThis is public manager identity and trust material only. Do not choose a file containing an invitation, password, private key or other secret. The invitation is entered later in a separate console with input hidden.\r\n\r\nThis setup is for a fresh endpoint only. Existing service, enrollment, grants or setup state are never adopted or reset. HTTPS is the default. Explicit isolated HTTP-test bootstraps require a separate plaintext-risk approval.\r\n\r\nAfter choosing a valid bootstrap, review the full data scope and compare all public trust values independently. Installation only begins after you explicitly approve the read scopes, service, persistent identity and trust comparison.\r\n\r\nNo browser is opened and nothing is downloaded by this wizard."
-		if w.flow.readAdmin {
-			intro = "Read admin includes manufacturer/model, identifying physical chassis and BIOS serials, firmware vendor/version/date, power/battery, device and activity, services and software, network, updates and security, personal users/session metadata, local drive letters and volume GUIDs, and storage-provider device identifiers/friendly labels and health/status. Bounded Application/System event history and selected historical messages are included; messages may contain credentials, personal data and secrets. Service control is separate.\r\n\r\nIf exactly one matching tracebolt-bootstrap-invite_*.json filename is next to Setup and its contents are valid, it is selected automatically; otherwise choose the manager's public bootstrap JSON. " + publicFileLocation + " Never put an invitation, password or private key in this file. Enter the invitation later in the hidden-input console.\r\n\r\nNext, review the grouped data scope and public trust values. All consent boxes start unchecked. Nothing is installed until you explicitly approve and choose Install."
-		}
-		if w.control("EDIT", intro, esMultiline|esReadOnly|esAutoVScroll|wsVScroll|wsTabStop|wsBorder, idInputText, true) == 0 {
+		setText(w.controls[idStep], "STEP 1 OF 3   ·   PREVIEW")
+		setText(w.heading, "Connect this PC")
+		setText(w.controls[idNext], "&Review")
+		if w.control("STATIC", "Choose the public JSON file from your Tracebolt manager. Keep the secret invitation separate.", ssNoPrefix, idInputText, true) == 0 {
 			return false
 		}
-		if w.flow.readAdmin {
-			setText(w.heading, "Step 1 of 3: Read admin setup")
-			if w.control("STATIC", "Read admin: 21 read scopes. Review and explicitly approve on the next page.", 0, idReadAdmin, true) == 0 {
-				return false
-			}
+		if w.flow.readAdmin && w.control("STATIC", "Read admin  ·  21 read scopes", ssNoPrefix, idReadAdmin, true) == 0 {
+			return false
 		}
-		w.selected = w.control("EDIT", w.fileName, esReadOnly|wsTabStop|wsBorder, idSelectedFile, true)
-		choose := w.control("BUTTON", "Choose &file...", wsTabStop, idChoose, true)
-		uninstall := w.control("BUTTON", "&Uninstall service...", wsTabStop, idUninstall, true)
+		w.selected = w.control("STATIC", w.selectedFileText(), ssNoPrefix|ssEndEllipsis|ssCenterImage, idSelectedFile, true)
+		choose := w.control("BUTTON", w.chooseLabel(), wsTabStop, idChoose, true)
+		uninstall := w.control("BUTTON", "Remove &service…", wsTabStop, idUninstall, true)
 		if w.selected == 0 || choose == 0 || uninstall == 0 {
 			return false
 		}
-		enable(w.controls[idNext], len(w.flow.bootstrap) != 0)
-		setText(w.note, "Cancel now leaves installation state unchanged. Uninstall is a separate, explicitly confirmed service-only action.")
+		setText(w.note, "Installation and restart on Windows are not yet verified.")
+		tabOrder = []int{idChoose, idNext, idCancel, idProvenance, idUninstall}
 	case pageReview:
-		setText(w.heading, "Step 2 of 3: Review scope, service, identity and trust")
+		setText(w.controls[idStep], "STEP 2 OF 3   ·   PREVIEW")
+		setText(w.heading, "Review and approve")
 		setText(w.controls[idNext], "&Install")
-		w.content = w.control("EDIT", reviewText(reviewPresentation(w.config, w.flow.readAdmin, w.flow.details), w.flow.trust), esMultiline|esReadOnly|esAutoVScroll|wsVScroll|wsTabStop|wsBorder, idReviewText, true)
-		scopeText := "I approve the exact five READ scopes and the full privacy disclosure above."
+		w.content = w.control("EDIT", reviewScreenText(w.config, w.flow.trust, w.flow.readAdmin, w.flow.details), esMultiline|esReadOnly|esAutoVScroll|wsVScroll|wsTabStop|wsBorder, idReviewText, true)
+		scopeText := "Allow the five read scopes and data access described above."
 		if w.flow.readAdmin {
-			scopeText = "I approve all 21 Read admin scopes, including identifying/personal metadata, bounded Application/System history and selected messages that may contain credentials or other secrets."
+			scopeText = "Allow all 21 read scopes, including personal data and event messages that may contain credentials or secrets."
 			if w.control("BUTTON", "Scope &details", wsTabStop, idDetails, true) == 0 {
 				return false
 			}
@@ -491,60 +579,90 @@ func (w *wizard) render() bool {
 			text string
 		}{
 			{idScope, scopeText},
-			{idService, "I approve a LocalService Windows service and automatic startup after verified activation and grants."},
-			{idIdentity, "I approve creation and protected storage of a persistent device identity on this computer."},
-			{idCompared, "I independently compared the manager ID, both origins and every full trust fingerprint above."},
+			{idService, "Allow a LocalService Windows service to start automatically after activation and scope verification."},
+			{idIdentity, "Store a protected, persistent device identity on this PC."},
+			{idCompared, "I independently verified the manager ID, both origins, and every full trust fingerprint."},
 		}
 		if w.flow.trust.HTTPTest {
 			checks = append(checks, struct {
 				id   int
 				text string
-			}{idHTTPRisk, "I accept plaintext invitation and selected-scope telemetry, and forged manager-response risks for this HTTP test."})
+			}{idHTTPRisk, "Accept this HTTP test: the invitation and telemetry travel in plaintext, and manager replies can be forged."})
 		}
 		if w.flow.trust.AutomaticRenewal {
 			checks = append(checks, struct {
 				id   int
 				text string
-			}{idAutomaticRenewal, "I approve recurring seven-day certificates for this same identity/key until revocation or issuer/scope expiry."})
+			}{idAutomaticRenewal, "Allow seven-day certificate renewals for this identity and key until revocation or issuer/scope expiry."})
 		}
+		tabOrder = []int{idReviewText, idDetails}
 		for _, c := range checks {
 			h := w.control("BUTTON", c.text, bsAutoCheckbox|bsMultiline|wsTabStop, c.id, true)
 			if h == 0 {
 				return false
 			}
 			sendMessage.Call(h, bmSetCheck, 0, 0)
+			tabOrder = append(tabOrder, c.id)
 		}
 		if w.content == 0 {
 			return false
 		}
-		setText(w.note, "Install opens a separate hidden-input console. Manager device-fingerprint approval is still required. Back clears all checkboxes.")
+		tabOrder = append(tabOrder, idNext, idBack, idCancel, idProvenance)
+		setText(w.note, "Install opens a private invitation prompt. You’ll also approve the device in your manager.")
 	case pageOperation:
-		setText(w.heading, "Step 3 of 3: Installation status")
+		setText(w.controls[idStep], "STEP 3 OF 3   ·   PREVIEW")
+		setText(w.heading, "Connecting this PC")
+		setText(w.note, "Keep both windows open. Cancel requests a stop. Completed work is retained.")
 		if w.flow.operation == opUninstall {
-			setText(w.heading, "Service-only uninstall status")
+			setText(w.controls[idStep], "SERVICE REMOVAL   ·   PREVIEW")
+			setText(w.heading, "Removing the service")
+			setText(w.note, "Files, identity and grants stay on this PC.")
 		}
-		w.content = w.control("EDIT", w.progress, esMultiline|esReadOnly|esAutoVScroll|wsVScroll|wsTabStop|wsBorder, idOperationText, true)
+		w.content = w.control("EDIT", w.progress, esMultiline|esReadOnly|esAutoVScroll|wsVScroll|wsTabStop, idOperationText, true)
 		if w.content == 0 {
 			return false
 		}
-		setText(w.note, "Keep the wizard and its invitation console open. Cancel requests a safe stop and waits for console cleanup; retained state is not rolled back.")
+		tabOrder = []int{idOperationText, idCancel}
 	}
-	return w.applyLayout()
+	if !w.orderTabStops(tabOrder) || !w.applyLayout() {
+		return false
+	}
+	invalidateRect.Call(w.window, 0, 1)
+	return true
+}
+
+// IsDialogMessage follows child Z order. Page controls are rebuilt between
+// steps, so creation order alone would tab from Choose directly to Remove.
+func (w *wizard) orderTabStops(ids []int) bool {
+	const keepGeometryAndFocus = 0x0001 | 0x0002 | 0x0010 // NOSIZE | NOMOVE | NOACTIVATE
+	for i := len(ids) - 1; i >= 0; i-- {
+		if h := w.controls[ids[i]]; h != 0 {
+			if ok, _, _ := setWindowPos.Call(h, 0, 0, 0, 0, 0, keepGeometryAndFocus); ok == 0 {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (w *wizard) command(id int) {
 	// Also reject synthetic/queued WM_COMMAND messages for disabled controls.
 	// A geometry failure must not permit a hook or consent change through them.
-	if w.flow.choosing || (!w.layoutOK && id != idCancel) {
+	if w.flow.choosing || w.showingDialog || (!w.layoutOK && id != idCancel) {
 		return
 	}
 	switch id {
+	case idProvenance:
+		if w.flow.page == pageOperation || w.flow.attempted || w.flow.busy {
+			return
+		}
+		w.dialog("Package details", provenance(w.config), 0)
 	case idCancel:
 		w.close()
 	case idBack:
 		if w.flow.back() {
 			w.renderOrClose()
-			setFocus.Call(w.controls[idChoose])
+			w.focusInput()
 		}
 	case idChoose:
 		if !w.flow.beginChoosing() {
@@ -553,6 +671,9 @@ func (w *wizard) command(id int) {
 		path, canceled, err := chooseFile(w.window)
 		replacing := w.flow.finishChoosing(!canceled && err == nil && w.layoutOK)
 		if canceled {
+			if len(w.flow.bootstrap) == 0 {
+				setText(w.note, "Different Downloads folder after UAC? Enter the full local path in the file picker.")
+			}
 			return
 		}
 		if err != nil {
@@ -563,7 +684,8 @@ func (w *wizard) command(id int) {
 			return
 		}
 		w.fileName = ""
-		setText(w.selected, "")
+		setText(w.selected, w.selectedFileText())
+		setText(w.controls[idChoose], w.chooseLabel())
 		enable(w.controls[idNext], false)
 		data, err := readPublicBootstrap(path)
 		if err != nil {
@@ -572,16 +694,17 @@ func (w *wizard) command(id int) {
 		}
 		preview, err := w.hooks.Preview(append([]byte(nil), data...))
 		if err != nil || !previewAllowed(w.config, preview) || w.flow.selectBootstrap(data, preview) != nil {
-			w.alert("The public bootstrap is invalid or unsupported. Use the manager's validated public bootstrap, without invitation or private material. HTTPS is the default; HTTP-test requires its full separate risk disclosure. Nothing was installed.")
+			w.alert("This is not a supported public setup file. Choose the public JSON from your Tracebolt manager, not an invitation or private key. Nothing was installed.")
 			return
 		}
 		w.fileName = filepath.Base(path)
-		setText(w.selected, w.fileName+" (public bootstrap validated)")
+		setText(w.selected, w.selectedFileText())
+		setText(w.controls[idChoose], w.chooseLabel())
 		w.updateActions()
 		setFocus.Call(w.controls[idNext])
 	case idDetails:
 		if w.flow.toggleDetails() {
-			setText(w.content, reviewText(reviewPresentation(w.config, w.flow.readAdmin, w.flow.details), w.flow.trust))
+			setText(w.content, reviewScreenText(w.config, w.flow.trust, w.flow.readAdmin, w.flow.details))
 			label := "Scope &details"
 			if w.flow.details {
 				label = "Scope &summary"
@@ -616,7 +739,7 @@ func (w *wizard) command(id int) {
 			return
 		}
 		body := "Remove the owned Tracebolt Windows service?\r\n\r\nThis may stop the service and removes its service registration. Installed files, persistent device identity, grants and setup state are retained. It does not revoke the identity in the manager.\r\n\r\nNo files or identity are deleted. A later fresh installation may still be blocked by the retained state. This action is separate from installation consent."
-		answer, _, _ := messageBox.Call(w.window, uintptr(unsafe.Pointer(utf16(body))), uintptr(unsafe.Pointer(utf16("Confirm service-only uninstall"))), 0x00000004|0x00000030|0x00000100) // YESNO, warning, default No
+		answer := w.dialog("Confirm service-only uninstall", body, 0x00000004|0x00000030|0x00000100) // YESNO, warning, default No
 		if answer == 6 {
 			w.start(opUninstall, true)
 		}
@@ -723,10 +846,13 @@ func (w *wizard) receiveUpdates() {
 		}
 		w.flow.complete(err)
 		if err != nil {
+			setText(w.heading, "Setup needs attention")
 			w.progress += "\r\n\r\n" + interruptedMessage
 		} else if w.flow.operation == opInstall {
+			setText(w.heading, "Service start requested")
 			w.progress += "\r\n\r\n" + installCompleted
 		} else {
+			setText(w.heading, "Service removed")
 			w.progress += "\r\n\r\n" + uninstallCompleted
 		}
 		setText(w.controls[idCancel], "&Close")
@@ -753,13 +879,28 @@ func (w *wizard) stopWorker() {
 	enable(w.controls[idCancel], false)
 }
 
-func (w *wizard) alert(s string) {
-	messageBox.Call(w.window, uintptr(unsafe.Pointer(utf16(s))), uintptr(unsafe.Pointer(utf16("Tracebolt Setup"))), 0x30)
+// Native message boxes pump messages. No queued owner action may submit
+// installation, change consent, or start removal while a dialog is open.
+func (w *wizard) dialog(title, body string, flags uintptr) uintptr {
+	w.showingDialog = true
+	defer func() { w.showingDialog = false }()
+	answer, _, _ := messageBox.Call(w.window, uintptr(unsafe.Pointer(utf16(body))), uintptr(unsafe.Pointer(utf16(title))), flags)
+	return answer
 }
+func (w *wizard) alert(s string) { w.dialog("Tracebolt Setup", s, 0x30) }
 
 func setText(h uintptr, s string) {
 	if h != 0 {
 		setWindowText.Call(h, uintptr(unsafe.Pointer(utf16(s))))
+	}
+}
+func visible(h uintptr, on bool) {
+	if h != 0 {
+		var cmd uintptr // SW_HIDE
+		if on {
+			cmd = 5 // SW_SHOW (child window)
+		}
+		showWindow.Call(h, cmd)
 	}
 }
 func enable(h uintptr, on bool) {

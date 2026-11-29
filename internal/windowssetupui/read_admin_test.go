@@ -99,6 +99,38 @@ func TestReadAdminReviewUsesSummaryWithOptionalExactDetails(t *testing.T) {
 	}
 }
 
+func TestCompactReviewKeepsExactTrustAndSeparateRiskDisclosures(t *testing.T) {
+	c, _ := readAdminUIFixture()
+	c.AutomaticRenewalDisclosure = "complete certificate renewal disclosure"
+	c.ReadAdminDisclosure = strings.Repeat("Exact collection details. ", 30)
+	trust := fixtureTrust()
+	compact := reviewScreenText(c, trust, true, false)
+	details := reviewScreenText(c, trust, true, true)
+	for _, value := range append([]string{trust.ManagerID, trust.EnrollmentOrigin, trust.AgentOrigin}, trust.Fingerprints...) {
+		if !strings.Contains(compact, value) || !strings.Contains(details, value) {
+			t.Fatal("trust value hidden")
+		}
+	}
+	if !strings.Contains(compact, "21 read scopes") || !strings.Contains(compact, "personal data or secrets") ||
+		strings.Contains(compact, "plaintext") || strings.Contains(compact, "Optional renewal") ||
+		strings.Contains(compact, c.ReadAdminDisclosure) || !strings.Contains(details, c.ReadAdminDisclosure) ||
+		len(compact)*2 >= len(details) {
+		t.Fatal("unexpected compact review")
+	}
+	trust.HTTPTest = true
+	if got := reviewScreenText(c, trust, true, false); !strings.Contains(got, "plaintext") || !strings.Contains(got, "can be forged") {
+		t.Fatal("HTTP risk hidden")
+	}
+	if !strings.Contains(reviewScreenText(c, trust, true, true), c.ReadAdminHTTPDisclosure) {
+		t.Fatal("full HTTP disclosure inaccessible")
+	}
+	trust.HTTPTest, trust.AutomaticRenewal = false, true
+	if !strings.Contains(reviewScreenText(c, trust, true, false), "same identity and key") ||
+		!strings.Contains(reviewScreenText(c, trust, true, true), c.AutomaticRenewalDisclosure) {
+		t.Fatal("renewal scope hidden")
+	}
+}
+
 func TestReadAdminResourceContextHTTPConsentStartsUncheckedAndClears(t *testing.T) {
 	f := selectedReadAdminFlow(t)
 	f.trust.HTTPTest = true

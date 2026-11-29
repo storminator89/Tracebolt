@@ -10,8 +10,8 @@ import (
 // These tests establish deterministic geometry/state ordering only. They do
 // not create HWNDs or establish native text rendering, DPI or desktop acceptance.
 func TestLayoutControlsStayReachableAcrossClientSizesAndDPI(t *testing.T) {
-	for _, dpi := range []int{96, 106, 120, 137, 144, 168, 192, 240, 288, 384, 768} {
-		for _, size := range [][2]int{{600, 440}, {601, 441}, {640, 480}, {800, 480}, {840, 543}, {840, 680}, {1024, 720}, {1200, 900}} {
+	for _, dpi := range []int{96, 106, 120, 137, 144, 168, 192, 216, 240, 288, 384, 768} {
+		for _, size := range [][2]int{{600, 440}, {601, 441}, {640, 480}, {680, 479}, {720, 464}, {800, 480}, {840, 543}, {840, 680}, {1024, 720}, {1200, 900}} {
 			for _, p := range []page{pageInput, pageReview, pageOperation} {
 				for _, httpTest := range []bool{false, true} {
 					t.Run(fmt.Sprintf("dpi%d/%dx%d/page%d/http%v", dpi, size[0], size[1], p, httpTest), func(t *testing.T) {
@@ -30,7 +30,7 @@ func TestLayoutControlsStayReachableAcrossClientSizesAndDPI(t *testing.T) {
 
 func assertReachableLayout(t *testing.T, l map[int]box, width, height, dpi int, p page, httpTest bool) {
 	t.Helper()
-	ids := []int{idHeading, idProvenance, idNote, idCancel, idNext, idBack}
+	ids := []int{idStep, idHeading, idProvenance, idDivider, idNote, idCancel, idNext, idBack}
 	switch p {
 	case pageInput:
 		ids = append(ids, idInputText, idReadAdmin, idSelectedFile, idChoose, idUninstall)
@@ -117,6 +117,53 @@ func TestInitialWindowFitsSmallWorkAreasIncluding125PercentRegression(t *testing
 				t.Fatal("regressed to fixed 680-DIP client that exceeds desktop work area")
 			}
 		})
+	}
+}
+
+// Prevent a return to the full-height instruction EDIT with the only useful
+// choice at the bottom. These are design invariants; they do not assert how
+// Windows renders glyphs at runtime.
+func TestInputStartsCompactAndPrioritizesFileChoice(t *testing.T) {
+	work := box{0, 0, 1920, 1040}
+	window, ok := fitWindow(work, 96, 16, 39)
+	if !ok || window.Width-16 > 760 || window.Height-39 > 480 {
+		t.Fatalf("first page does not open compactly: %+v", window)
+	}
+	for _, size := range [][2]int{{600, 440}, {window.Width - 16, window.Height - 39}, {1600, 900}} {
+		l, ok := layoutForClient(size[0], size[1], 96, pageInput, false)
+		if !ok {
+			t.Fatal("unsupported input")
+		}
+		title, intro, choose, file, note := l[idHeading], l[idInputText], l[idChoose], l[idSelectedFile], l[idNote]
+		if title.X != intro.X || intro.X != choose.X || choose.X != note.X || file.X <= choose.X+choose.Width ||
+			intro.Y < title.Y+title.Height || intro.Height > 40 || choose.Y < intro.Y+intro.Height ||
+			choose.Y+choose.Height > size[1]/2 || file.Y < choose.Y || file.Y+file.Height > choose.Y+choose.Height {
+			t.Fatalf("file choice detached from title, instruction or filename: %+v", l)
+		}
+		if title.Width > 880 || file.X+file.Width != title.X+title.Width {
+			t.Fatalf("unbounded or misaligned content rail: %+v", l)
+		}
+	}
+}
+
+func TestReviewDensityAdaptsBeforeConsentCanClip(t *testing.T) {
+	for _, dpi := range []int{96, 120, 144, 192, 216} {
+		var firstHeight int
+		for _, h := range []int{440, 600, 840} {
+			l, ok := layoutForClient(scaleUp(600, dpi), scaleUp(h, dpi), dpi, pageReview, false, true)
+			if !ok {
+				t.Fatal("expected layout")
+			}
+			if l[idScope].Height < scale(48, dpi)-1 || l[idAutomaticRenewal].Height < scale(32, dpi)-1 ||
+				l[idAutomaticRenewal].Y+l[idAutomaticRenewal].Height > l[idDivider].Y {
+				t.Fatalf("scope/renewal label clipped at height %d dpi %d", h, dpi)
+			}
+			reviewHeight := l[idReviewText].Height
+			if firstHeight != 0 && reviewHeight <= firstHeight {
+				t.Fatalf("extra height not assigned to readable review at height %d dpi %d", h, dpi)
+			}
+			firstHeight = reviewHeight
+		}
 	}
 }
 
@@ -265,8 +312,8 @@ func TestUnavailableDisplayRetainsBusyOperationUntilCancellationCompletes(t *tes
 }
 
 func TestAutomationControlIDsStayStable(t *testing.T) {
-	got := []int{idNext, idCancel, idBack, idChoose, idUninstall, idScope, idService, idIdentity, idCompared, idHTTPRisk, idHeading, idProvenance, idNote, idSelectedFile, idReviewText, idOperationText, idInputText}
-	want := []int{1, 2, 101, 102, 103, 104, 105, 106, 107, 108, 200, 201, 202, 203, 204, 205, 206}
+	got := []int{idNext, idCancel, idBack, idChoose, idUninstall, idScope, idService, idIdentity, idCompared, idHTTPRisk, idHeading, idProvenance, idNote, idSelectedFile, idReviewText, idOperationText, idInputText, idStep, idDivider}
+	want := []int{1, 2, 101, 102, 103, 104, 105, 106, 107, 108, 200, 201, 202, 203, 204, 205, 206, 207, 208}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("automation control IDs changed: %v", got)
 	}

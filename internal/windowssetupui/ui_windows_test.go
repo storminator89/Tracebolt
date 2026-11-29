@@ -184,3 +184,34 @@ func TestNativeLayoutMessagePointerDecoding(t *testing.T) {
 		t.Fatal("null LPARAM became non-null")
 	}
 }
+
+// These tests exercise only the controller guard and display state. They do not
+// create a window, enter setup, or count as native Windows acceptance.
+func TestDetailsDialogIgnoresQueuedOwnerCommands(t *testing.T) {
+	f := selectedReadAdminFlow(t)
+	if !f.next() {
+		t.Fatal("review fixture")
+	}
+	f.scope, f.service, f.identity, f.compared = true, true, true, true
+	w := wizard{flow: *f, layoutOK: true, showingDialog: true}
+	for _, id := range []int{idProvenance, idNext, idBack, idScope, idUninstall, idChoose, idDetails, idCancel} {
+		w.command(id)
+	}
+	if w.flow.page != pageReview || !w.flow.canInstall() || w.flow.busy || w.flow.attempted || w.flow.details {
+		t.Fatal("viewing package information changed the installation flow")
+	}
+}
+
+func TestFileRowDistinguishesEmptyAndValidSelection(t *testing.T) {
+	w := wizard{}
+	if got := w.selectedFileText(); got != "No file selected" || w.chooseLabel() != "Choose &file…" {
+		t.Fatalf("empty file row: %q / %q", got, w.chooseLabel())
+	}
+	if err := w.flow.selectBootstrap([]byte("public"), fixtureTrust()); err != nil {
+		t.Fatal(err)
+	}
+	w.fileName = "Lab & QA.json"
+	if got := w.selectedFileText(); got != "Ready: Lab & QA.json" || w.chooseLabel() != "Change &file…" {
+		t.Fatalf("selected file row: %q / %q", got, w.chooseLabel())
+	}
+}
