@@ -36,7 +36,7 @@ export function DeviceInventoryWorkspace({ deviceId, initialSource, onSelectSect
                     if (next !== null) { event.preventDefault(); select(tabs[next].key); document.getElementById(`${id}-${tabs[next].key}`)?.focus(); }
                 }}>{tab.text}</button>)}</div>
             {authorized && <details className="device-legacy-sources inventory-legacy-source" onToggle={event => { if (!event.currentTarget.open && selected === 'preview') select('packages'); }} open={selected === 'preview' ? true : undefined}>
-                <summary>{locale === 'de' ? 'Ältere Inventarquelle' : 'Legacy inventory source'}</summary><button type="button" id={`${id}-open-preview`} className="button small" aria-pressed={selected === 'preview'} onClick={() => select('preview')}>{locale === 'de' ? 'Begrenzte Vorschau öffnen' : 'Open bounded preview'}</button>
+                <summary>{locale === 'de' ? 'Ältere Inventarquelle' : 'Legacy inventory source'}</summary><button type="button" id={`${id}-open-preview`} className="button small" aria-pressed={selected === 'preview'} aria-label={locale === 'de' ? 'Begrenzte Vorschau öffnen' : 'Open bounded preview'} onClick={() => select('preview')}>{locale === 'de' ? 'Vorschau öffnen' : 'Open preview'}</button>
             </details>}
         </div>
         <div className="inventory-panel" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${selected}`}>

@@ -188,7 +188,7 @@ describe('interruptions, auth and uncertain writes', () => {
         fireEvent.click(refresh()); await flush(); expect(screen.queryByRole('alert')).toBeNull(); expect(mutateRaw).toHaveBeenCalledTimes(1);
     });
     it('cancels pending reads on dismiss and does not allow old snapshots to return', async () => {
-        const held = deferred<ApplicationCheckSettings>(); vi.mocked(request).mockReturnValue(held.promise); render(<ApplicationCheckSettingsPanel/>); open(); fireEvent.click(button('Cancel')); expect(vi.mocked(request).mock.calls[0][1]!.signal!.aborted).toBe(true); await act(async () => held.resolve(configured())); expect(panel()).not.toHaveTextContent('fixture.example.test'); expect(panel()).toHaveTextContent('Status unknown');
+        const held = deferred<ApplicationCheckSettings>(); vi.mocked(request).mockReturnValue(held.promise); render(<ApplicationCheckSettingsPanel/>); open(); fireEvent.click(button('Cancel')); expect(vi.mocked(request).mock.calls[0][1]!.signal!.aborted).toBe(true); await act(async () => held.resolve(configured())); expect(panel()).not.toHaveTextContent('fixture.example.test'); expect(within(panel()).getByRole('status')).toHaveTextContent('Check settings need refresh');
     });
     it('locks on authorization events, access loss and cross-tab logout', async () => {
         await enable(); act(() => window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))); expect(refresh()).toBeDisabled(); expect(panel()).not.toHaveTextContent('fixture.example.test'); expect(mutateRaw).not.toHaveBeenCalled();
@@ -212,7 +212,15 @@ describe('interruptions, auth and uncertain writes', () => {
         await edit(); vi.mocked(mutateRaw).mockResolvedValue({ ...on(), revision: nextRevision }); fireEvent.click(button('Save draft')); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('may have taken effect'); expect(panel()).not.toHaveTextContent('fixture.example.test');
         for (const value of [{ ...on(), revision }, { ...on(), revision: nextRevision, targets: [dns()] }]) { fireEvent.click(refresh()); await flush(); fireEvent.click(button('Enable checks')); fireEvent.click(manager()); fireEvent.click(destinations()); vi.mocked(mutateRaw).mockResolvedValue(value); fireEvent.click(button('Confirm enable')); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('may have taken effect'); }
     });
-    it('failed refresh removes saved destinations and permits only an explicit retry', async () => { await enable(); vi.mocked(request).mockRejectedValue(new Error('PRIVATE')); fireEvent.click(refresh()); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('could not be confirmed'); expect(panel()).not.toHaveTextContent('fixture.example.test'); expect(panel().querySelector('input')).toBeNull(); await advance(60000); expect(request).toHaveBeenCalledTimes(2); });
+    it('failed refresh removes saved destinations and permits only an explicit retry', async () => {
+        await enable(); vi.mocked(request).mockRejectedValue(new Error('PRIVATE')); fireEvent.click(refresh()); await flush();
+        expect(screen.getByRole('alert')).toHaveTextContent(/^Check settings unavailable$/);
+        const error = 'Check settings could not be confirmed. Refresh to try again.';
+        expect(within(panel()).getByText(error)).toBeVisible();
+        expect(panel()).not.toHaveTextContent('fixture.example.test'); expect(panel().querySelector('input')).toBeNull();
+        fireEvent.click(button('Close')); expect(within(panel()).queryByText(error)).toBeNull();
+        expect(refresh()).toBeEnabled(); await advance(60000); expect(request).toHaveBeenCalledTimes(2);
+    });
 });
 
 describe('bounded same-origin transport and source layout', () => {

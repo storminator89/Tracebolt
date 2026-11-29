@@ -44,8 +44,14 @@
 @media (max-width: 860px) {
     .inventory-workspace { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
     .inventory-navigation { border-inline-end: none; padding-inline-end: 0; }
-    .inventory-workspace .inventory-source-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; padding: 2px 2px var(--space-xs); border-bottom: 1px solid var(--line); }
+    .inventory-workspace .inventory-source-tabs { display: flex; flex-wrap: wrap; padding-block-end: var(--space-xs); border-bottom: 1px solid var(--line); }
+    .inventory-workspace .inventory-source-tabs button { min-height: 44px; }
     .inventory-navigation .inventory-legacy-source { border-top: 0; padding-top: 0; }
     .inventory-navigation .inventory-legacy-source button { width: auto; }
+}
+@media (max-width: 520px) {
+    .inventory-workspace .inventory-source-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .inventory-workspace .inventory-source-tabs button { padding-inline: var(--space-2xs); white-space: normal; overflow-wrap: anywhere; }
+    .inventory-workspace .inventory-source-tabs button[id$="-preview"] { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) { .complete-overview .overview-totals { grid-template-columns: 1fr; } .overview-coverage { gap: var(--space-sm); } }

@@ -10,7 +10,7 @@ import './alarm-settings.css';
 
 const copy = {
     en: {
-        title: 'Alarm setup', refresh: 'Refresh alarm setup', loading: 'Loading alarm setup…', unknown: 'Status unknown', unconfigured: 'No destination', on: 'On', off: 'Off', close: 'Close', cancel: 'Cancel', reset: 'Reset form',
+        title: 'Alarm setup', refresh: 'Refresh alarm setup', loading: 'Checking alarm setup…', unknown: 'Status unknown', unconfigured: 'No destination', on: 'On', off: 'Off', close: 'Close', cancel: 'Cancel', reset: 'Reset form',
         intro: 'Tracebolt webhook: public HTTPS, port 443. No Slack/Teams adapter or bearer-token field.',
         replace: 'Replace destination', configure: 'Add destination', enable: 'Enable alarms', disable: 'Disable alarms', test: 'Test destination',
         readonly: 'Your account can read these settings. Changing settings and sending tests requires alarm-management permission.',
@@ -29,6 +29,7 @@ const copy = {
         testLimit: 'Wait at least one minute after the last test, then refresh before sending another.', testPending: 'A test is already queued or in flight. Refresh to check its recorded result.',
         acceptance: 'Provider acceptance does not confirm receipt by a person. Uncertain tests are never automatically replayed.',
         testResult: 'Last test', testEvent: 'Test event ID', testTime: 'Test created', queued: 'Queued', in_flight: 'In flight', provider_accepted: 'Provider accepted', failed: 'Failed', uncertain: 'Uncertain', suppressed: 'Suppressed',
+        readState: { error: 'Alarm setup unavailable', invalid: 'Unsupported alarm settings', timeout: 'Alarm setup timed out', paused: 'Alarm setup needs refresh' },
         error: 'Alarm setup could not be confirmed. Refresh to try again.', invalid: 'The manager returned unsupported alarm settings. Refresh before making changes.', timeout: 'The manager did not respond in time. Refresh to try again.',
         session: 'Your session or permissions changed. Sign in again.', paused: 'Refresh alarm setup to load a new snapshot.', conflict: 'These settings changed. Refresh and review the current destination before trying again.',
         writeUncertain: 'The change or test could not be confirmed. It may have taken effect. Refresh before making another request; nothing will be replayed automatically.',
@@ -36,7 +37,7 @@ const copy = {
         saved: 'Settings saved. No test was sent.', testQueued: 'Test request recorded. Refresh to read its saved result.', working: 'Confirming with the manager…',
     },
     de: {
-        title: 'Alarme einrichten', refresh: 'Alarmeinrichtung aktualisieren', loading: 'Alarmeinrichtung wird geladen…', unknown: 'Status unbekannt', unconfigured: 'Kein Ziel', on: 'Ein', off: 'Aus', close: 'Schließen', cancel: 'Abbrechen', reset: 'Formular zurücksetzen',
+        title: 'Alarme einrichten', refresh: 'Alarmeinrichtung aktualisieren', loading: 'Alarmeinrichtung wird geprüft…', unknown: 'Status unbekannt', unconfigured: 'Kein Ziel', on: 'Ein', off: 'Aus', close: 'Schließen', cancel: 'Abbrechen', reset: 'Formular zurücksetzen',
         intro: 'Tracebolt-Webhook: öffentliches HTTPS, Port 443. Keine Slack-/Teams-Adapter oder Bearer-Token-Felder.',
         replace: 'Ziel ersetzen', configure: 'Ziel hinzufügen', enable: 'Alarme aktivieren', disable: 'Alarme deaktivieren', test: 'Ziel testen',
         readonly: 'Dieses Konto kann die Einstellungen lesen. Änderungen und Testversand erfordern die Berechtigung zur Alarmverwaltung.',
@@ -55,6 +56,7 @@ const copy = {
         testLimit: 'Nach dem letzten Test mindestens eine Minute warten und vor einem weiteren Test aktualisieren.', testPending: 'Ein Test wartet oder wird übertragen. Aktualisieren, um das gespeicherte Ergebnis zu prüfen.',
         acceptance: 'Die Annahme durch den Anbieter bestätigt keinen Empfang durch eine Person. Ungewisse Tests werden nie automatisch wiederholt.',
         testResult: 'Letzter Test', testEvent: 'Test-Ereignis-ID', testTime: 'Test erstellt', queued: 'Warteschlange', in_flight: 'In Übertragung', provider_accepted: 'Vom Anbieter angenommen', failed: 'Fehlgeschlagen', uncertain: 'Ungewiss', suppressed: 'Unterdrückt',
+        readState: { error: 'Alarmeinrichtung nicht abrufbar', invalid: 'Alarmeinstellungen nicht unterstützt', timeout: 'Zeitlimit für Alarmeinrichtung', paused: 'Alarmeinrichtung aktualisieren' },
         error: 'Die Alarmeinrichtung konnte nicht bestätigt werden. Zum Wiederholen aktualisieren.', invalid: 'Der Manager lieferte nicht unterstützte Alarmeinstellungen. Vor Änderungen aktualisieren.', timeout: 'Der Manager hat nicht rechtzeitig geantwortet. Zum Wiederholen aktualisieren.',
         session: 'Die Sitzung oder Berechtigungen wurden geändert. Erneut anmelden.', paused: 'Alarmeinrichtung aktualisieren, um einen neuen Stand zu laden.', conflict: 'Diese Einstellungen wurden geändert. Aktualisieren und das aktuelle Ziel vor einem neuen Versuch prüfen.',
         writeUncertain: 'Die Änderung oder der Test konnte nicht bestätigt werden. Sie können bereits wirksam sein. Vor einer weiteren Anfrage aktualisieren; es wird nichts automatisch wiederholt.',
@@ -146,6 +148,8 @@ function AlarmSettingsContent({ canManage, insecureTestMode }: { canManage: bool
     const [payloadAck, setPayloadAck] = useState(false), [plaintextAck, setPlaintextAck] = useState(false), [testAck, setTestAck] = useState(false);
     const clearForm = () => { setEditor(null); setEndpoint(''); setPayloadAck(false); setPlaintextAck(false); setTestAck(false); };
     const { view, busy, locked, failure, notice, refresh, write, dismiss, invalidate } = useAlarmSettings(canManage, clearForm, () => setExpanded(false));
+    const readFailure = failure === 'error' || failure === 'invalid' || failure === 'timeout' || failure === 'paused' ? failure : null;
+    const readback = view?.configured ? `${view.destinationHost} · ${view.enabled ? labels.on : labels.off}` : view ? labels.unconfigured : labels.unknown;
     const editable = !!view && canManage && view.mode === 'managed' && !view.blocked && !busy && !locked;
     const enabling = editor === 'replace' || editor === 'enable';
     const testPending = view?.test?.state === 'queued' || view?.test?.state === 'in_flight';
@@ -165,13 +169,16 @@ function AlarmSettingsContent({ canManage, insecureTestMode }: { canManage: bool
     return <section className="panel alarm-settings" aria-labelledby={heading} onKeyDown={event => { if (event.key === 'Escape' && expanded) { event.preventDefault(); close(); } }}>
         <div className="alarm-settings-heading">
             <h2 id={heading}><button ref={toggle} className="alarm-settings-toggle" aria-expanded={expanded} aria-controls={body} onClick={() => expanded ? close() : setExpanded(true)}><BellRing size={16} aria-hidden="true"/>{labels.title}<ChevronDown size={14} aria-hidden="true"/></button></h2>
-            <span className="alarm-settings-readback">{view ? view.configured ? `${view.destinationHost} · ${view.enabled ? labels.on : labels.off}` : labels.unconfigured : labels.unknown}</span>
+            <span className="alarm-settings-readback settings-monitor-state" role={readFailure && readFailure !== 'paused' ? 'alert' : readFailure || busy === 'read' ? 'status' : undefined}>
+                {readFailure ? labels.readState[readFailure] : busy === 'read' ? labels.loading : failure || busy === 'write' ? null : readback}
+            </span>
             <button className="icon-button" onClick={refresh} disabled={!!busy || locked} aria-label={labels.refresh} title={labels.refresh}><RefreshCw size={15} aria-hidden="true" className={busy === 'read' ? 'spin' : ''}/></button>
         </div>
-        {failure && <p className="alarm-settings-notice" role={failure === 'paused' ? 'status' : 'alert'}>{labels[failure]}</p>}
-        {busy && <p className="alarm-settings-notice" role="status">{busy === 'write' ? labels.working : labels.loading}</p>}
+        {failure && !readFailure && <p className="alarm-settings-notice" role="alert">{labels[failure]}</p>}
+        {busy === 'write' && <p className="alarm-settings-notice" role="status">{labels.working}</p>}
         {notice && <p className="alarm-settings-notice" role="status">{labels[notice]}</p>}
         {expanded && <div id={body} className="alarm-settings-body">
+            {readFailure && <p>{labels[readFailure]}</p>}
             {editor === null && <p>{labels.intro}</p>}
             {view?.mode === 'external' && <p>{labels.external}</p>}
             {view?.mode === 'unavailable' && <p>{labels.unavailable}</p>}

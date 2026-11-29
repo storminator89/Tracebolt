@@ -78,7 +78,7 @@ describe('snapshot and access lifecycle', () => {
     it('never polls, retries failure, or overlaps repeated manual refresh clicks', async () => {
         await start(); await advance(180000); expect(request).toHaveBeenCalledTimes(1);
         const held = deferred<AlarmStatus>(); vi.mocked(request).mockReturnValueOnce(held.promise); fireEvent.click(refresh()); fireEvent.click(refresh());
-        expect(request).toHaveBeenCalledTimes(2); expect(refresh()).toBeDisabled(); expect(panel()).toHaveTextContent('Previous snapshot'); expect(panel().querySelector('.alarm-mode')).toHaveTextContent('Unknown');
+        expect(request).toHaveBeenCalledTimes(2); expect(refresh()).toBeDisabled(); expect(panel()).toHaveTextContent('Previous snapshot'); expect(within(panel()).getByRole('status')).toHaveTextContent(/^Checking delivery…$/);
         await act(async () => held.resolve(populated())); expect(refresh()).toBeEnabled();
         vi.mocked(request).mockRejectedValue(new APIError('PRIVATE RAW ERROR', 503)); fireEvent.click(refresh()); await flush(); await advance(180000);
         expect(request).toHaveBeenCalledTimes(3); expect(panel()).not.toHaveTextContent('PRIVATE RAW ERROR');
@@ -90,14 +90,15 @@ describe('snapshot and access lifecycle', () => {
         if (kind === 'invalid') vi.mocked(request).mockResolvedValueOnce({ ...populated(), providerAccepted: 'secret-invalid' });
         if (kind === 'timeout') vi.mocked(request).mockReturnValueOnce(new Promise(() => {}));
         fireEvent.click(refresh()); await flush(); if (kind === 'timeout') await advance(10000);
-        expect(screen.getByRole('alert')).toBeInTheDocument(); expect(panel()).toHaveTextContent('Previous snapshot'); expect(panel().querySelector('time')).toHaveAttribute('datetime', original);
-        expect(panel().querySelector('.alarm-mode')).toHaveTextContent('Unknown'); expect(count('Provider accepted')).toHaveTextContent('7'); expect(panel()).not.toHaveTextContent('secret-invalid');
+        const summary = { failure: 'Delivery status unavailable', invalid: 'Unsupported delivery status', timeout: 'Delivery status timed out' };
+        expect(screen.getByRole('alert')).toHaveTextContent(summary[kind]); expect(panel()).toHaveTextContent('Previous snapshot'); expect(panel().querySelector('time')).toHaveAttribute('datetime', original);
+        expect(count('Provider accepted')).toHaveTextContent('7'); expect(panel()).not.toHaveTextContent('secret-invalid');
         vi.mocked(request).mockResolvedValueOnce({ ...populated(), providerAccepted: 8 }); fireEvent.click(refresh()); await flush();
         expect(panel()).not.toHaveTextContent('Previous snapshot'); expect(count('Provider accepted')).toHaveTextContent('8'); expect(panel().querySelector('time')!.dateTime).not.toBe(original);
     });
     it('does not invent zero counts when the initial read fails', async () => {
         vi.mocked(request).mockRejectedValue(new Error('unavailable')); render(<AlarmStatusPanel/>); await flush();
-        expect(panel().querySelector('time,dd,.alarm-counts')).toBeNull(); expect(panel().querySelector('.alarm-mode')).toHaveTextContent('Unknown');
+        expect(panel().querySelector('time,dd,.alarm-counts')).toBeNull(); expect(screen.getByRole('alert')).toHaveTextContent(/^Delivery status unavailable$/);
     });
     it.each(['pagehide', 'visibility', 'navigation', 'unmount'] as const)('clears and cancels on %s; late replies cannot restore a snapshot', async kind => {
         const mounted = await start(); const held = deferred<AlarmStatus>(); vi.mocked(request).mockReturnValueOnce(held.promise); fireEvent.click(refresh()); const signal = vi.mocked(request).mock.calls[1][1]!.signal!;
@@ -131,7 +132,7 @@ describe('snapshot and access lifecycle', () => {
     it('rejects a response after a browser clock discontinuity without rewriting the snapshot time', async () => {
         await start(); const original = panel().querySelector('time')!.dateTime; const held = deferred<AlarmStatus>(); vi.mocked(request).mockReturnValueOnce(held.promise); fireEvent.click(refresh());
         vi.setSystemTime('2026-10-06T15:00:00Z'); await act(async () => held.resolve({ ...populated(), providerAccepted: 99 }));
-        expect(screen.getByRole('alert')).toHaveTextContent('did not respond in time'); expect(count('Provider accepted')).toHaveTextContent(/^7$/); expect(panel().querySelector('time')).toHaveAttribute('datetime', original);
+        expect(screen.getByRole('alert')).toHaveTextContent(/^Delivery status timed out$/); expect(count('Provider accepted')).toHaveTextContent(/^7$/); expect(panel().querySelector('time')).toHaveAttribute('datetime', original);
     });
     it('does not accept a late timed-out reply over a newer manually loaded snapshot', async () => {
         await start(); const held = deferred<AlarmStatus>(); vi.mocked(request).mockReturnValueOnce(held.promise); fireEvent.click(refresh()); await advance(10000);
@@ -146,7 +147,7 @@ describe('snapshot and access lifecycle', () => {
     it('rejects an oversized actual GET body without rendering any private error or fields', async () => {
         const real = await vi.importActual<typeof import('./api')>('./api'); vi.mocked(request).mockImplementation(real.request);
         const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...populated(), private: 'PRIVATE'.repeat(1000) }), { status: 200 })); vi.stubGlobal('fetch', fetch);
-        render(<AlarmStatusPanel/>); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('could not be confirmed');
+        render(<AlarmStatusPanel/>); await flush(); expect(screen.getByRole('alert')).toHaveTextContent(/^Delivery status unavailable$/);
         expect(panel().querySelector('.alarm-counts')).toBeNull(); expect(panel()).not.toHaveTextContent('PRIVATE'); expect(fetch).toHaveBeenCalledTimes(1);
     });
     it('uses the real same-origin bounded GET wrapper without credentials or mutation requests', async () => {

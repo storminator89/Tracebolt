@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { abortProtectedRequests, APIError, AUTH_REQUIRED_EVENT, mutateRaw, request } from './api';
 import { LOGOUT_INTENT_KEY, useOperator } from './auth';
@@ -186,10 +186,14 @@ describe('interruption, uncertainty and lifecycle safety', () => {
         expect(panel()).toHaveTextContent('new.example.com'); expect(panel()).not.toHaveTextContent('hooks.example.com');
     });
     it('fails closed on a malformed settings response without showing its URL', async () => {
-        await start({ ...configured(), destinationHost: destination }); expect(screen.getByRole('alert')).toHaveTextContent('unsupported alarm settings'); open(); expect(panel()).not.toHaveTextContent('private-secret'); expect(panel().querySelector('input')).toBeNull();
+        await start({ ...configured(), destinationHost: destination }); expect(screen.getByRole('alert')).toHaveTextContent(/^Unsupported alarm settings$/); open(); expect(panel()).not.toHaveTextContent('private-secret'); expect(panel().querySelector('input')).toBeNull();
     });
     it('allows manual recovery from a failed GET without auto-retry', async () => {
-        vi.mocked(request).mockRejectedValue(new Error('private')); render(<AlarmSettingsPanel/>); await flush(); await advance(30000); expect(request).toHaveBeenCalledTimes(1); expect(screen.getByRole('alert')).toHaveTextContent('could not be confirmed');
+        vi.mocked(request).mockRejectedValue(new Error('private')); render(<AlarmSettingsPanel/>); await flush(); await advance(30000);
+        expect(request).toHaveBeenCalledTimes(1); expect(screen.getByRole('alert')).toHaveTextContent(/^Alarm setup unavailable$/);
+        const error = 'Alarm setup could not be confirmed. Refresh to try again.';
+        expect(within(panel()).queryByText(error)).toBeNull();
+        open(); expect(within(panel()).getByText(error)).toBeVisible();
         vi.mocked(request).mockResolvedValue(empty()); fireEvent.click(refresh()); await flush(); expect(panel()).toHaveTextContent('No destination');
     });
 });
@@ -229,7 +233,7 @@ describe('composed alarm panels after confirmed local mutations', () => {
         vi.mocked(request).mockImplementation(async path => path === '/alerts/settings' ? empty() : ++reads === 1 ? status() : fresh.promise);
         vi.mocked(mutateRaw).mockReturnValue(saved.promise); await compose(); expect(mode()).toHaveTextContent('Off'); fillNew();
         fireEvent.click(button('Save and enable')); await flush(); expect(statusReads()).toHaveLength(1); expect(mode()).toHaveTextContent('Off'); expect(mutateRaw).toHaveBeenCalledTimes(1);
-        await act(async () => saved.resolve({ ...configured(), revision: nextRevision })); expect(statusReads()).toHaveLength(2); expect(mode()).toHaveTextContent('Unknown'); expect(delivery()).toHaveTextContent('Previous snapshot');
+        await act(async () => saved.resolve({ ...configured(), revision: nextRevision })); expect(statusReads()).toHaveLength(2); expect(mode()).toHaveTextContent('Checking delivery…'); expect(delivery()).toHaveTextContent('Previous snapshot');
         expect(mutateRaw).toHaveBeenCalledTimes(1); expect(vi.mocked(mutateRaw).mock.calls[0][0]).toBe('/alerts/settings');
         await act(async () => fresh.resolve(status(true, 2))); expect(mode()).toHaveTextContent('On'); expect(delivery().querySelector('.alarm-counts div:nth-child(2) dd')).toHaveTextContent('2');
         await advance(1000); expect(statusReads()).toHaveLength(2); expect(mutateRaw).toHaveBeenCalledTimes(1); expect(panel().querySelector('input')).toBeNull();
@@ -238,7 +242,7 @@ describe('composed alarm panels after confirmed local mutations', () => {
         let reads = 0;
         vi.mocked(request).mockImplementation(async path => { if (path === '/alerts/settings') return empty(); reads++; if (reads === 2) throw new APIError('Synthetic status failure', 503); return status(reads > 1, 0, 7); });
         vi.mocked(mutateRaw).mockResolvedValue({ ...configured(), revision: nextRevision }); await compose(); fillNew(); fireEvent.click(button('Save and enable')); await flush();
-        expect(mode()).toHaveTextContent('Unknown'); expect(delivery()).toHaveTextContent('Previous snapshot'); expect(delivery()).toHaveTextContent('Alarm status could not be confirmed'); expect(delivery().querySelector('.alarm-counts dd')).toHaveTextContent('7');
+        expect(mode()).toHaveTextContent('Delivery status unavailable'); expect(delivery()).toHaveTextContent('Previous snapshot'); expect(delivery().querySelector('.alarm-counts dd')).toHaveTextContent('7');
         await advance(1000); expect(statusReads()).toHaveLength(2); expect(mutateRaw).toHaveBeenCalledTimes(1);
         fireEvent.click(button('Refresh alarm status')); await flush(); expect(statusReads()).toHaveLength(3); expect(mode()).toHaveTextContent('On'); expect(mutateRaw).toHaveBeenCalledTimes(1);
     });

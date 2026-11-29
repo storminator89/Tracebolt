@@ -51,7 +51,7 @@ it('shows live progress instead of the previous expired request while a new sear
     expect(screen.queryByText('Original request window expired.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Close / new search' })).toBeEnabled();
     await act(async () => resolveCreate!()); await flush();
-    expect(screen.getByText('Query exhausted · 23 headers')).toBeVisible();
+    expect(screen.getByText('23 events found')).toBeVisible();
     expect(calls.filter(call => call.path.endsWith('/create'))).toHaveLength(1);
 });
 it.each([
@@ -93,14 +93,42 @@ it('validates bounded windows, exact original expiry and empty exhausted results
     expect(validHistorySearch({ channel: 'Application', start: at, end: '2026-10-15T12:00:00Z' })).toBe(false);
     p.report.quality = 'bounded'; p.report.complete = false; p.report.truncated = true; p.report.reason = 'windows_event_history_result_limit'; expect(validEventHistoryResult(p, r, expires)).toBe(false);
 });
+it('sets bounded UTC presets without searching and submits the exact custom bounds', async () => {
+    await setup();
+    const start = screen.getByLabelText('From (UTC)'), end = screen.getByLabelText('Until (UTC)');
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    expect(start).toHaveValue('2026-09-30T12:00');
+    expect(end).toHaveValue('2026-10-07T12:00');
+    fireEvent.click(screen.getByRole('button', { name: 'Last hour' }));
+    expect(start).toHaveValue('2026-10-07T11:00');
+    expect(calls.filter(call => call.path.endsWith('/create'))).toHaveLength(0);
+    fireEvent.change(start, { target: { value: '2026-10-07T11:13' } });
+    fireEvent.change(end, { target: { value: '2026-10-07T11:59' } });
+    expect(screen.getByRole('button', { name: 'Last hour' })).toHaveAttribute('aria-pressed', 'false');
+    await search();
+    expect(calls.find(call => call.path.endsWith('/create'))?.body.search).toEqual({ channel: 'Application', start: '2026-10-07T11:13:00Z', end: '2026-10-07T11:59:00Z' });
+});
+it('distinguishes absent device contact from locally disabled history', async () => {
+    view = { ...view, localStatus: 'stale', capability: undefined };
+    await setup();
+    expect(screen.getByRole('status')).toHaveTextContent('Check its connection.');
+    expect(screen.queryByRole('button', { name: 'Search once' })).toBeNull();
+    view = { ...view, localStatus: 'disabled' };
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    await flush();
+    expect(screen.getByRole('status')).toHaveTextContent('Event history is disabled on this device.');
+    expect(calls.filter(call => call.path.endsWith('/create'))).toHaveLength(0);
+});
 it('searches once, pages captured rows locally, and reads only deliberately selected messages', async () => {
-    await setup(); expect(calls.filter(c => c.path.endsWith('/create'))).toHaveLength(0); await search(); expect(document.querySelector('.windows-event-history')?.getAttribute('data-failure')).toBeNull(); expect(validEventHistoryView(view, windowsDeviceId, expires), 'accepted view').toBe(true); expect(validEventHistoryResult(result, view.request!, expires), 'accepted result').toBe(true); expect(screen.getByText('Query exhausted · 23 headers')).toBeVisible();
+    await setup(); expect(calls.filter(c => c.path.endsWith('/create'))).toHaveLength(0); await search(); expect(document.querySelector('.windows-event-history')?.getAttribute('data-failure')).toBeNull(); expect(validEventHistoryView(view, windowsDeviceId, expires), 'accepted view').toBe(true); expect(validEventHistoryResult(result, view.request!, expires), 'accepted result').toBe(true); expect(screen.getByText('23 events found')).toBeVisible();
     expect(calls.filter(c => c.path.endsWith('/create'))).toHaveLength(1); const count = calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Next' })); fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Synthetic Provider 1' } }); await flush(); expect(calls).toHaveLength(count);
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
     expect(calls.filter(c => c.path.endsWith('/messages'))).toHaveLength(0);
     const receipt = view.request!.receipt;
-    fireEvent.click(screen.getByRole('button', { name: 'Read message · Application 18446744073709551615' })); await flush();
+    const open = screen.getByRole('button', { name: 'Open message · Application 18446744073709551615' });
+    expect(open).toHaveTextContent('Open');
+    fireEvent.click(open); await flush();
     expect(calls.find(c => c.path.endsWith('/messages'))?.body).toMatchObject({ receipt, selections: [{channel:'Application', recordId:'18446744073709551615'}], acknowledgeContent:true, acknowledgePlaintext:false });
     expect(calls.filter(c => c.path.endsWith('/messages'))).toHaveLength(1); expect(document.querySelector('.history-messages pre')?.textContent).toContain('<img src=x onerror=alert(1)>'); expect(document.querySelector('.history-messages img')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Event message' })).toHaveFocus();
@@ -108,7 +136,7 @@ it('searches once, pages captured rows locally, and reads only deliberately sele
 });
 it('clears the accepted predecessor when navigation interrupts message creation', async () => {
     await setup(); await search(); const predecessor = view.request!.description.identity; holdMessages = true;
-    fireEvent.click(screen.getByRole('button', { name: 'Read message · Application 18446744073709551615' })); await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Open message · Application 18446744073709551615' })); await flush();
     const viewer = screen.getByRole('region', { name: 'Event message' });
     expect(viewer).toHaveTextContent('Creating one-time request…');
     expect(viewer).toHaveTextContent('Application');
@@ -125,10 +153,16 @@ it('requires separate HTTP acknowledgements for search and the exact chosen mess
     await setup(true);
     await search();
     expect(calls.filter(c => c.path.endsWith('/create'))).toHaveLength(0);
-    fireEvent.click(screen.getByLabelText('I acknowledge plaintext transmission for this search.'));
+    const searchPlaintext = screen.getByLabelText('I acknowledge plaintext transmission for this search.');
+    fireEvent.click(searchPlaintext);
+    fireEvent.click(screen.getByRole('button', { name: 'Last hour' }));
+    expect(searchPlaintext).not.toBeChecked();
+    await search();
+    expect(calls.filter(c => c.path.endsWith('/create'))).toHaveLength(0);
+    fireEvent.click(searchPlaintext);
     await search();
     expect(calls.find(c => c.path.endsWith('/create'))?.body).toMatchObject({acknowledgeHistory:true, acknowledgePlaintext:true});
-    const row = screen.getByRole('button', { name: 'Read message · Application 18446744073709551615' });
+    const row = screen.getByRole('button', { name: 'Open message · Application 18446744073709551615' });
     fireEvent.click(row);
     const plaintext = screen.getByLabelText('I acknowledge plaintext transmission of this message.');
     const confirm = screen.getByRole('button', {name:'Read message over HTTP'});
@@ -148,7 +182,7 @@ it('uses clear German event counts and localized levels', async () => {
     expect(screen.getByRole('option', { name: 'Fehler' })).toHaveValue('2');
     expect(screen.getByRole('option', { name: 'Warnung' })).toHaveValue('3');
     fireEvent.click(screen.getByRole('button', { name: 'Einmal suchen' })); await flush();
-    expect(screen.getByText('Suche beendet · 23 Ereignisse')).toBeVisible();
+    expect(screen.getByText('23 Ereignisse gefunden')).toBeVisible();
     expect(screen.getByLabelText('Erfasste Ereignisse filtern')).toBeVisible();
 });
 

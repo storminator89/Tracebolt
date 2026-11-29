@@ -1,5 +1,6 @@
 import { ReportTime } from './report-time';
 import { FleetIdentityName } from './fleet-identity';
+import { shortDeviceId } from './device-id-label';
 import { emptyFleetIdentity } from './fleet-identity-types';
 import type { FleetIdentityMap } from './fleet-identity-types';
 import { t, useLocale } from './i18n';
@@ -48,8 +49,9 @@ export function MetricValue({ metric, compact = false, precision = 0 }: {
     const valid = metric.value !== null && Number.isFinite(metric.value);
     return <div className={`metric ${compact ? 'compact' : ''}`} title={`${qualityLabels[metric.quality]} · ${metric.source} · ${fullDate(metric.collectedAt)}`}><div className="metric-value">{valid ? <>{new Intl.NumberFormat(locale, { maximumFractionDigits: precision }).format(metric.value!)}<span>{metric.unit}</span></> : <span className="unavailable" aria-hidden="true">{missingMetricValue}</span>}{!compact && <span className={`metric-quality quality-${metric.quality}`}>{qualityLabels[metric.quality]}</span>}</div>{valid && <div className="meter-track"><span className={metric.quality !== 'healthy' ? 'muted' : metric.value! >= 90 ? 'danger' : metric.value! >= 75 ? 'warning' : ''} style={{ width: `${Math.max(0, Math.min(100, metric.value!))}%` }}/></div>}{compact && metric.quality !== 'healthy' && <small className="metric-note">{qualityLabels[metric.quality]}</small>}</div>;
 }
-export function DeviceTable({ devices, onSelect, overview = false, compactRows = false, identities = emptyFleetIdentity, reportsAvailable = true }: {
+export function DeviceTable({ devices, allDevices = devices, onSelect, overview = false, compactRows = false, identities = emptyFleetIdentity, reportsAvailable = true }: {
     devices: Device[];
+    allDevices?: readonly Device[];
     onSelect: (device: Device) => void;
     overview?: boolean;
     compactRows?: boolean;
@@ -58,6 +60,8 @@ export function DeviceTable({ devices, onSelect, overview = false, compactRows =
 }) {
     const [locale] = useLocale();
     const lan = devices.some(device => device.source === 'lan' && !device.synthetic);
+    const lanDeviceIds = allDevices.filter(device => device.source === 'lan' && !device.synthetic).map(device => device.id);
+    const deviceIdLabel = locale === 'de' ? 'Geräte-ID' : 'Device ID';
     return <div className="table-scroll">
         <table className={`device-table ${overview ? 'overview-table' : ''}`}>
             <thead><tr>
@@ -72,9 +76,11 @@ export function DeviceTable({ devices, onSelect, overview = false, compactRows =
             </tr></thead>
             <tbody>{devices.map(device => {
                 const identity = identities.get(device.id);
+                const lanDevice = device.source === 'lan' && !device.synthetic;
+                const reference = lanDevice && !identity?.hostname ? `${deviceIdLabel} ${shortDeviceId(device.id, lanDeviceIds)}` : undefined;
                 return <tr key={device.id}>
-                    <td>{device.source === 'lan' && !device.synthetic
-                        ? <div className="fleet-device-cell"><OSIcon platform={device.platform}/><FleetIdentityName identity={identity} deviceId={device.id} group={device.group}/></div>
+                    <td>{lanDevice
+                        ? <div className="fleet-device-cell"><OSIcon platform={device.platform}/><FleetIdentityName identity={identity} deviceId={device.id} reference={reference} group={device.group}/></div>
                         : <button className="device-name-button" onClick={() => onSelect(device)}><OSIcon platform={device.platform}/><span><strong>{device.name}</strong>{device.ip && <span className="fleet-identity-addresses mono">{device.ip}</span>}<span className="device-subline"><span>{device.group}</span><Source synthetic={device.synthetic} source={device.source} compact/></span></span></button>}
                         {(compactRows || overview) && <div className={overview ? 'overview-device-report device-row-report' : 'device-row-report'}>
                             {overview && device.source === 'lan' && !device.synthetic && <Source synthetic={false} source="lan" compact/>}
@@ -87,7 +93,7 @@ export function DeviceTable({ devices, onSelect, overview = false, compactRows =
                     {!overview && <td className="hide-medium"><MetricValue metric={device.cpu} compact/></td>}
                     <td className="hide-small"><MetricValue metric={device.memory} compact/></td>
                     <td className="hide-small"><MetricValue metric={device.disk} compact/></td>
-                    <td className="row-arrow"><button className={`icon-button row-open ${overview ? '' : 'fleet-open-device'}`} aria-label={t("{0}: Details öffnen", { "0": identity?.hostname ?? device.name })} onClick={() => onSelect(device)}>
+                    <td className="row-arrow"><button className={`icon-button row-open ${overview ? '' : 'fleet-open-device'}`} aria-label={t("{0}: Details öffnen", { "0": identity?.hostname || reference || device.name })} onClick={() => onSelect(device)}>
                         {!overview && <span>{locale === 'de' ? 'Öffnen' : 'Open'}</span>}<ChevronRight size={17}/>
                     </button></td>
                 </tr>;

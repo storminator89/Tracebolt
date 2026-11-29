@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Bell, BellOff, Check, ChevronDown, CircleHelp, Clock3, RefreshCw, TriangleAlert, XCircle } from 'lucide-react';
+import { Bell, Check, ChevronDown, CircleHelp, Clock3, RefreshCw, TriangleAlert, XCircle } from 'lucide-react';
 import { APIError, AUTH_REQUIRED_EVENT, getProtectedRequestEpoch, request } from './api';
 import { hasLogoutIntent, LOGOUT_INTENT_KEY, useOperator } from './auth';
 import { useLocale } from './i18n';
@@ -10,8 +10,9 @@ import './alarm-status.css';
 
 const copy = {
     en: {
-        title: 'Alarm delivery', on: 'On', off: 'Off', unknown: 'Unknown', refresh: 'Refresh alarm status', loading: 'Loading alarm status…', details: 'Details',
+        title: 'Alarm delivery', on: 'On', off: 'Off', unknown: 'Unknown', refresh: 'Refresh alarm status', loading: 'Checking delivery…', details: 'Details',
         accepted: 'Provider accepted', pending: 'Pending', failed: 'Failed', uncertain: 'Uncertain', dropped: 'Dropped', queued: 'Queued', inFlight: 'In flight', suppressed: 'Suppressed',
+        readState: { error: 'Delivery status unavailable', invalid: 'Unsupported delivery status', timeout: 'Delivery status timed out', paused: 'Delivery status needs refresh' },
         error: 'Alarm status could not be confirmed. Refresh to try again.', invalid: 'The manager returned an unsupported alarm status. Refresh to try again.', timeout: 'The manager did not respond in time. Refresh to try again.',
         session: 'Your session has ended. Sign in again.', paused: 'Refresh alarm status to load a new snapshot.', previous: 'Previous snapshot', loaded: 'Loaded', configuration: 'Delivery in this snapshot',
         acceptance: 'Provider acceptance does not confirm receipt by a person.',
@@ -23,8 +24,9 @@ const copy = {
         snapshot: 'Loaded time is this browser’s time, not an event or server observation. Refresh reads saved counts.',
     },
     de: {
-        title: 'Alarmversand', on: 'Ein', off: 'Aus', unknown: 'Unbekannt', refresh: 'Alarmstatus aktualisieren', loading: 'Alarmstatus wird geladen…', details: 'Details',
+        title: 'Alarmversand', on: 'Ein', off: 'Aus', unknown: 'Unbekannt', refresh: 'Alarmstatus aktualisieren', loading: 'Versandstatus wird geprüft…', details: 'Details',
         accepted: 'Vom Anbieter angenommen', pending: 'Ausstehend', failed: 'Fehlgeschlagen', uncertain: 'Ungewiss', dropped: 'Verworfen', queued: 'Warteschlange', inFlight: 'In Übertragung', suppressed: 'Unterdrückt',
+        readState: { error: 'Versandstatus nicht abrufbar', invalid: 'Versandstatus nicht unterstützt', timeout: 'Zeitlimit für Versandstatus', paused: 'Versandstatus aktualisieren' },
         error: 'Der Alarmstatus konnte nicht bestätigt werden. Zum Wiederholen aktualisieren.', invalid: 'Der Manager lieferte einen nicht unterstützten Alarmstatus. Zum Wiederholen aktualisieren.', timeout: 'Der Manager hat nicht rechtzeitig geantwortet. Zum Wiederholen aktualisieren.',
         session: 'Die Sitzung ist beendet. Erneut anmelden.', paused: 'Alarmstatus aktualisieren, um einen neuen Stand zu laden.', previous: 'Vorheriger Stand', loaded: 'Geladen', configuration: 'Versand in diesem Stand',
         acceptance: 'Die Annahme durch den Anbieter bestätigt keinen Empfang durch eine Person.',
@@ -108,16 +110,18 @@ function AlarmStatusContent() {
     const [locale] = useLocale(), labels = copy[locale], heading = useId();
     const { snapshot, loading, locked, failure, refresh } = useAlarmStatus();
     const view = snapshot?.view, previous = !!view && (loading || failure !== null);
+    const readFailure = failure === 'session' ? null : failure;
     const showCounts = !!view && (view.enabled || Object.values(view).some(value => typeof value === 'number' && value > 0));
     const count = (value: number) => new Intl.NumberFormat(locale).format(value);
     return <section className="panel alarm-status" aria-labelledby={heading}>
         <div className="alarm-status-heading"><h2 id={heading}><Bell size={16} aria-hidden="true"/>{labels.title}</h2>
-            <span className="alarm-mode">{!view || previous ? <><CircleHelp size={14} aria-hidden="true"/>{labels.unknown}</> : view.enabled ? <><Bell size={14} aria-hidden="true"/>{labels.on}</> : <><BellOff size={14} aria-hidden="true"/>{labels.off}</>}</span>
+            <span className="alarm-mode settings-monitor-state" role={readFailure && readFailure !== 'paused' ? 'alert' : readFailure || loading ? 'status' : undefined}>
+                {readFailure ? labels.readState[readFailure] : loading ? labels.loading : failure ? null : !view ? labels.unknown : view.enabled ? labels.on : labels.off}
+            </span>
             <button className="icon-button" onClick={refresh} disabled={loading || locked} aria-label={labels.refresh} title={labels.refresh}><RefreshCw size={15} className={loading ? 'spin' : ''} aria-hidden="true"/></button>
         </div>
         {view && <AlarmOutcomeGuidance view={view} previous={previous}/>}
-        {failure && <p className="alarm-notice" role={failure === 'paused' ? 'status' : 'alert'}>{labels[failure]}</p>}
-        {loading && !view && <p className="alarm-notice" role="status">{labels.loading}</p>}
+        {failure === 'session' && <p className="alarm-notice" role="alert">{labels.session}</p>}
         {snapshot && <p className="alarm-snapshot">{previous && <strong>{labels.previous} · </strong>}{labels.loaded} <time dateTime={snapshot.loadedAt}>{new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'UTC' }).format(new Date(snapshot.loadedAt))} UTC</time></p>}
         {showCounts && view && <><dl className={`alarm-counts${previous ? ' alarm-previous' : ''}`}>
             <div><dt><Check size={14} aria-hidden="true"/>{labels.accepted}</dt><dd>{count(view.providerAccepted)}</dd></div>
@@ -127,6 +131,7 @@ function AlarmStatusContent() {
             {view.dropped > 0 && <div className="alarm-failed"><dt><TriangleAlert size={14} aria-hidden="true"/>{labels.dropped}</dt><dd>{count(view.dropped)}</dd></div>}
         </dl><p className="alarm-acceptance">{labels.acceptance}</p></>}
         <details className="alarm-details"><summary>{labels.details}<ChevronDown size={14} aria-hidden="true"/></summary><div>
+            {readFailure && <p>{labels[readFailure]}</p>}
             {view && <><dl className="alarm-breakdown"><div><dt>{labels.configuration}</dt><dd>{view.enabled ? labels.on : labels.off}</dd></div>{(['queued', 'inFlight', 'suppressed', 'dropped'] as const).map(key => <div key={key}><dt>{labels[key]}</dt><dd>{count(view[key])}</dd></div>)}</dl>{!view.enabled && <p>{labels.disabled}</p>}</>}
             <p>{labels.scope}</p><p>{labels.pendingNote}</p><p>{labels.failedNote}</p><p>{labels.suppressedNote}</p><p>{labels.snapshot}</p>
         </div></details>

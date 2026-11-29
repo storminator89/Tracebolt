@@ -51,8 +51,30 @@
     overflow-wrap: break-word;
 }
 .settings-workspace-section > .panel { margin-block: 0; box-shadow: none; }
-.settings-workspace :is(.check-settings-toggle, .proactive-ai-toggle) { min-height: 44px; }
-.settings-workspace :is(.check-settings-toggle, .proactive-ai-toggle) > svg { flex-shrink: 0; }
+.settings-workspace :is(.alarm-settings-toggle, .check-settings-toggle, .proactive-ai-toggle) { min-height: 44px; }
+.settings-workspace :is(.alarm-status-heading h2, .alarm-settings-toggle, .check-settings-toggle, .proactive-ai-toggle) > svg { flex-shrink: 0; }
+.settings-workspace :is(.check-settings-heading, .alarm-settings-heading, .alarm-status-heading) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-md);
+}
+.settings-workspace .settings-monitor-state {
+    display: block;
+    order: 0;
+    max-width: 30ch;
+    color: var(--secondary);
+    font-size: var(--text-meta);
+    line-height: 1.4;
+    text-align: end;
+    overflow-wrap: anywhere;
+}
+.settings-workspace .settings-monitor-state[role=alert] { color: var(--warning); }
+.settings-workspace :is(.check-settings-heading, .alarm-settings-heading, .alarm-status-heading) > .icon-button {
+    min-width: 44px;
+    min-height: 44px;
+}
 .settings-provider .ai-settings-layout { margin-block-start: 0; }
 .settings-runtime {
     display: grid;
@@ -110,18 +132,15 @@
 .settings-workspace .settings-boundary-details { color: var(--secondary); margin: 0; }
 .settings-workspace .settings-boundary-details > summary { min-height: 44px; padding: var(--space-xs); font-size: var(--text-meta); }
 @media (max-width: 420px) {
-    .settings-workspace :is(.check-settings-heading, .proactive-ai-heading) {
+    .settings-workspace :is(.check-settings-heading, .alarm-settings-heading, .alarm-status-heading, .proactive-ai-heading) {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         gap: 0 var(--space-xs);
         padding: var(--space-2xs) var(--space-xs);
     }
-    .settings-workspace :is(.check-settings-heading, .proactive-ai-heading) > h2 { grid-column: 1 / -1; }
-    .settings-workspace :is(.check-settings-toggle, .proactive-ai-toggle) { flex-wrap: nowrap; white-space: nowrap; }
-    .settings-workspace :is(.check-settings-heading, .proactive-ai-heading) > span { max-width: none; text-align: start; }
-}
-@media (max-width: 360px) {
-    .settings-workspace .check-settings-toggle > svg:first-child { display: none; }
+    .settings-workspace :is(.check-settings-heading, .alarm-settings-heading, .alarm-status-heading, .proactive-ai-heading) > h2 { grid-column: 1 / -1; }
+    .settings-workspace .proactive-ai-toggle { flex-wrap: nowrap; white-space: nowrap; }
+    .settings-workspace :is(.settings-monitor-state, .proactive-ai-heading > span) { max-width: none; text-align: start; }
 }
 @media (max-width: 600px) {
     .settings-workspace { gap: var(--space-md); }

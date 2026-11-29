@@ -1,4 +1,5 @@
 import { useLocale } from './i18n';
+import { shortDeviceId as shortProactiveDeviceId } from './device-id-label';
 import type { FleetIdentityDisplay } from './fleet-identity-types';
 
 const copy = {
@@ -9,12 +10,7 @@ const visible = (identity?: FleetIdentityDisplay) => identity?.status === 'fresh
 export function proactiveDeviceName(identity: FleetIdentityDisplay | undefined, locale: 'en' | 'de') {
     return visible(identity) && identity?.hostname ? identity.hostname : copy[locale].hostname;
 }
-/** Increase the suffix only when necessary to distinguish enrolled IDs. */
-export function shortProactiveDeviceId(id: string, ids: readonly string[]) {
-    let length = Math.min(8, id.length);
-    while (length < id.length && ids.some(other => other !== id && other.slice(-length) === id.slice(-length))) length++;
-    return length < id.length ? `…${id.slice(-length)}` : id;
-}
+export { shortProactiveDeviceId };
 
 /** Reported metadata is ephemeral display text only, never a target or an AI input. */
 export function ProactiveDeviceIdentity({ identity, deviceId, deviceIds }: { identity?: FleetIdentityDisplay; deviceId: string; deviceIds: readonly string[] }) {

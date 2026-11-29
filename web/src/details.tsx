@@ -102,7 +102,7 @@ export function DeviceDetail({ id, onClose, onCase, initialTab, initialInventory
         ...(securityAvailable ? [{ id: 'security', name: securityTabLabel, short: locale === 'de' ? 'Sicherheit' : 'Security', icon: ShieldCheck }] : []),
         ...(securityAvailable || windowsAvailable ? [{ id: 'logs', name: 'Logs', icon: Terminal }] : []),
         ...(healthAvailable || windowsAvailable ? [{ id: 'health', name: windowsAvailable ? 'Health' : t('Health & Verlauf'), short: 'Health', icon: TriangleAlert }] : []),
-        { id: 'details', name: locale === 'de' ? 'Geräteprofil' : 'Device profile', icon: Info },
+        { id: 'details', name: locale === 'de' ? 'Geräteprofil' : 'Device profile', short: locale === 'de' ? 'Profil' : 'Profile', icon: Info },
     ] : [];
     const tab = tabs.some(item => item.id === requestedTab) ? requestedTab : 'overview';
 

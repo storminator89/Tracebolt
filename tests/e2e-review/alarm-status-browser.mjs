@@ -131,8 +131,10 @@ export async function alarmStatusBrowserCase({pageAt,login,expect,base,shot}) {
   const previousLoaded=await panel.locator('time').getAttribute('datetime');
   diagnostics.mark('status-failure-reads');
   for(const failure of ['unavailable','malformed']){
-   phase=failure;await page.clock.runFor(1000);await reload();await expect(panel.getByRole('alert')).toHaveText(failure==='unavailable'?'Alarm status could not be confirmed. Refresh to try again.':'The manager returned an unsupported alarm status. Refresh to try again.');
-   await expect(panel.locator('.alarm-mode')).toHaveText('Unknown');await expect(panel.locator('.alarm-snapshot')).toContainText('Previous snapshot');
+   const reason=failure==='unavailable'?'Alarm status could not be confirmed. Refresh to try again.':'The manager returned an unsupported alarm status. Refresh to try again.';
+   phase=failure;await page.clock.runFor(1000);await reload();await expect(panel.getByRole('alert')).toHaveText(failure==='unavailable'?'Delivery status unavailable':'Unsupported delivery status');
+   const reasonText=details.getByText(reason,{exact:true});await expect(reasonText).toBeHidden();await summary.click();await expect(reasonText).toBeVisible();await summary.click();
+   await expect(panel.locator('.alarm-snapshot')).toContainText('Previous snapshot');
    await expect(panel.locator('time')).toHaveAttribute('datetime',previousLoaded);await expect(count('Provider accepted')).toHaveText('7');
    await expect(panel).not.toContainText('SYNTHETIC_INVALID_COUNT');await expect(panel).not.toContainText('Synthetic alarm-status fault injection');
    const beforeRetry=reads;await page.clock.runFor(1000);expect(reads).toBe(beforeRetry);
@@ -140,8 +142,9 @@ export async function alarmStatusBrowserCase({pageAt,login,expect,base,shot}) {
   }
   // An aborted ten-second read cannot overwrite a newer explicit refresh.
   diagnostics.mark('status-held-read');
-  await beginHeld();await expect(panel.locator('.alarm-mode')).toHaveText('Unknown');await page.clock.runFor(10001);
-  await expect(panel.getByRole('alert')).toHaveText('The manager did not respond in time. Refresh to try again.');
+  await beginHeld();await expect(panel.getByRole('status')).toHaveText('Checking delivery…');await page.clock.runFor(10001);
+  await expect(panel.getByRole('alert')).toHaveText('Delivery status timed out');
+  await summary.click();await expect(details.getByText('The manager did not respond in time. Refresh to try again.',{exact:true})).toBeVisible();await summary.click();
   await expect(panel.locator('time')).toHaveAttribute('datetime',previousLoaded);await expect(count('Provider accepted')).toHaveText('7');
   phase='snapshot';activeFixture={...fixtures.retained,providerAccepted:13};expect(validAlarmStatus(activeFixture)).toBe(true);await reload();
   const freshLoaded=await panel.locator('time').getAttribute('datetime');expect(freshLoaded).not.toBe(previousLoaded);
@@ -165,7 +168,7 @@ export async function alarmStatusBrowserCase({pageAt,login,expect,base,shot}) {
     else window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
    },suspension);
    await expect.poll(()=>sessionReads).toBeGreaterThan(beforeRestore);await expect(panel).toBeVisible();await expect(refresh()).toBeEnabled();
-   await expect(panel.getByRole('status')).toHaveText('Refresh alarm status to load a new snapshot.');await assertEmpty();await page.clock.runFor(1000);expect(reads).toBe(beforeSuspend);
+   await expect(panel.getByRole('status')).toHaveText('Delivery status needs refresh');await assertEmpty();await page.clock.runFor(1000);expect(reads).toBe(beforeSuspend);
    await reload();await expect(count('Provider accepted')).toHaveText('7');
   }
   diagnostics.mark('status-access-loss');

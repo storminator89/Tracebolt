@@ -13,6 +13,12 @@ beforeEach(() => { macInventoryFixture = macInventoryFixtureClock(); setLocale('
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 async function open() { const result = render(<MacInventoryWorkspace {...props}/>); await screen.findByText('Mac14,12'); return result; }
 async function select(name: string) { fireEvent.click(screen.getByRole('tab', { name })); await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh inventory' })).toBeEnabled()); }
+function expectDisclosedScope(pattern: RegExp, label = 'Source & collection limits') {
+ const note = screen.getByText(pattern);
+ expect(note).not.toBeVisible();
+ fireEvent.click(screen.getByText(label, { selector: 'summary' }));
+ expect(note).toBeVisible();
+}
 describe('compact private Mac workspace', () => {
  it('uses exact body-only bounded queries and independent quality/freshness', async () => {
   await open(); expect(screen.getByText('Full selected-source coverage')).toBeVisible(); expect(screen.getByText('Fresh', { exact: true })).toBeVisible(); expect(screen.getByText('16 GiB')).toBeVisible(); expect(screen.getByText('Physical cores')).toBeVisible(); expect(screen.getByText('Logical processors')).toBeVisible();
@@ -20,7 +26,7 @@ describe('compact private Mac workspace', () => {
   for (const [path, body, headers, signal, cap, guard] of vi.mocked(mutateRaw).mock.calls) { expect(path).toBe(`/devices/${macInventoryDeviceId}/macos-inventory/query`); expect(path).not.toContain('?'); expect(Object.keys(JSON.parse(body))).toEqual(['section', 'generationId', 'offset', 'limit']); expect(headers).toEqual({}); expect(signal).toBeInstanceOf(AbortSignal); expect(cap).toBe(32768); expect(typeof guard).toBe('function'); }
  });
  it('labels receipt evidence honestly and avoids values inferred from identifiers', async () => {
-  await open(); await select('Package receipts'); expect(screen.getByText('com.example.fixture.editor')).toBeVisible(); expect(screen.getByText(/not a complete installed-software inventory/)).toBeVisible(); expect(screen.queryByText('Installed software', { exact: true })).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: /install|delete|export/i })).not.toBeInTheDocument();
+  await open(); await select('Package receipts'); expect(screen.getByText('com.example.fixture.editor')).toBeVisible(); expectDisclosedScope(/not a complete installed-software inventory/); expect(screen.queryByText('Installed software', { exact: true })).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: /install|delete|export/i })).not.toBeInTheDocument();
  });
  it('shows provider denial and unknown count without replacing it by zero', async () => {
   amend = page => { page.sources!.receipts = { ...page.sources!.receipts, quality: 'denied', reason: 'macos_inventory_access_denied' }; page.sourceQuality = 'partial'; if (page.section === 'receipts') { page.receiptIds = []; page.total = 0; if (page.schemaVersion === 'tracebolt.macos-read-inventory-page.v2') page.matchingCount = 0; } return page; };
@@ -28,10 +34,10 @@ describe('compact private Mac workspace', () => {
  });
  it('shows safe process columns and explicit absent accounting labels', async () => {
   amend = page => { page.sourceQuality = 'partial'; if (page.section === 'processes') { page.processes[1].accountingName = ''; page.processes[1].nameQuality = 'unavailable'; } return page; };
-  await open(); await select('Processes'); const table = screen.getByRole('table'); expect(within(table).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['PID', 'PPID', 'Short accounting label']); expect(within(table).getByText('Unavailable')).toBeVisible(); expect(screen.getByText(/No arguments, paths, owners/)).toBeVisible();
+  await open(); await select('Processes'); const table = screen.getByRole('table'); expect(within(table).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['PID', 'PPID', 'Short accounting label']); expect(within(table).getByText('Unavailable')).toBeVisible(); expectDisclosedScope(/No arguments, paths, owners/);
  });
  it('keeps IPv4 and IPv6 separate and renders passive addresses without links', async () => {
-  await open(); await select('IPv4 interfaces'); expect(screen.getByText('192.0.2.42/24')).toBeVisible(); await select('IPv6 interfaces'); expect(screen.queryByText('192.0.2.42/24')).not.toBeInTheDocument(); expect(screen.getByText('2001:db8::42/64')).toBeVisible(); expect(screen.queryByRole('link')).not.toBeInTheDocument(); expect(screen.getByText(/not reachability/)).toBeVisible();
+  await open(); expect(screen.getByRole('tab', { name: 'IPv4 interfaces' })).toHaveTextContent(/^IPv4$/); await select('IPv4 interfaces'); expect(screen.getByText('192.0.2.42/24')).toBeVisible(); await select('IPv6 interfaces'); expect(screen.queryByText('192.0.2.42/24')).not.toBeInTheDocument(); expect(screen.getByText('2001:db8::42/64')).toBeVisible(); expect(screen.queryByRole('link')).not.toBeInTheDocument(); expectDisclosedScope(/not reachability/);
  });
  it('preserves active panel, disclosure and scroll container through refresh', async () => {
   await open(); await select('Package receipts'); fireEvent.click(screen.getByText('Source & collection limits')); const disclosure = screen.getByText('Source & collection limits').closest('details')!, scroller = screen.getByTestId('mac-inventory-scroll'); scroller.scrollTop = 100; fireEvent.click(screen.getByRole('button', { name: 'Refresh inventory' })); await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh inventory' })).toBeEnabled()); expect(screen.getByRole('tab', { name: 'Package receipts' })).toHaveAttribute('aria-selected', 'true'); expect(disclosure).toHaveAttribute('open'); expect(screen.getByTestId('mac-inventory-scroll')).toBe(scroller); expect(scroller.scrollTop).toBe(100);
@@ -40,7 +46,7 @@ describe('compact private Mac workspace', () => {
   render(<MacInventoryWorkspace {...props} configured={false}/>); expect(screen.getByText(/This Mac has basic read-only scope/)).toBeVisible(); expect(mutateRaw).not.toHaveBeenCalled(); expect(screen.getByRole('button', { name: 'Refresh inventory' })).toBeDisabled();
  });
  it('provides German labels with the same read-only scope', async () => {
-  setLocale('de', false); render(<MacInventoryWorkspace {...props}/>); await screen.findByText('Mac14,12'); expect(screen.getByText('Quellenabdeckung')).toBeVisible(); expect(screen.getByText('Physische Kerne')).toBeVisible(); expect(screen.getByText('Logische Prozessoren')).toBeVisible(); fireEvent.click(screen.getByRole('tab', { name: 'Paketbelege' })); await screen.findByText('com.example.fixture.editor'); expect(screen.getByText(/kein vollständiges Inventar installierter Software/)).toBeVisible(); expect(screen.getByText('Aktuell', { exact: true })).toBeVisible();
+  setLocale('de', false); render(<MacInventoryWorkspace {...props}/>); await screen.findByText('Mac14,12'); expect(screen.getByText('Quellenabdeckung')).toBeVisible(); expect(screen.getByText('Physische Kerne')).toBeVisible(); expect(screen.getByText('Logische Prozessoren')).toBeVisible(); fireEvent.click(screen.getByRole('tab', { name: 'Paketbelege' })); await screen.findByText('com.example.fixture.editor'); expectDisclosedScope(/kein vollständiges Inventar installierter Software/, 'Quelle & Erfassungsgrenzen'); expect(screen.getByText('Aktuell', { exact: true })).toBeVisible();
  });
 });
 describe('private result lifecycle', () => {
@@ -74,7 +80,12 @@ describe('private result lifecycle', () => {
 describe('generation-pinned whole-row paging', () => {
  it('keeps only the current bounded page and binds next/previous offsets', async () => {
   amend = page => { if (page.section === 'receipts') { page.total = 53; if (page.schemaVersion === 'tracebolt.macos-read-inventory-page.v2') page.matchingCount = 53; page.receiptIds = Array.from({length:Math.min(50,53-page.offset)}, (_,i)=>`com.fixture.item${String(page.offset+i).padStart(3,'0')}`); page.nextOffset = page.offset===0?50:null; } return page; };
-  await open(); await select('Package receipts'); expect(screen.getByText('com.fixture.item000')).toBeVisible(); expect(screen.queryByText('com.fixture.item050')).not.toBeInTheDocument(); fireEvent.click(screen.getByRole('button',{name:'Next page'})); await screen.findByText('com.fixture.item050'); expect(screen.queryByText('com.fixture.item000')).not.toBeInTheDocument(); expect(screen.getByRole('button',{name:'Next page'})).toBeDisabled();
+  await open(); await select('Package receipts'); expect(screen.getByText('com.fixture.item000')).toBeVisible(); expect(screen.queryByText('com.fixture.item050')).not.toBeInTheDocument();
+  const pager = screen.getByRole('navigation', { name: 'Inventory pages' });
+  expect(pager.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(within(pager).getByRole('button',{name:'Next page'}));
+  expect(screen.getByRole('heading', { name: 'Package receipts' })).toHaveFocus();
+  await screen.findByText('com.fixture.item050'); expect(screen.queryByText('com.fixture.item000')).not.toBeInTheDocument(); expect(screen.getByRole('button',{name:'Next page'})).toBeDisabled();
   expect(JSON.parse(vi.mocked(mutateRaw).mock.calls.at(-1)![1])).toEqual({schemaVersion:'tracebolt.macos-read-inventory-query.v2',search:'',section:'receipts',generationId:`sample_${'a'.repeat(32)}`,offset:50,limit:50}); fireEvent.click(screen.getByRole('button',{name:'Previous page'})); await screen.findByText('com.fixture.item000'); expect(screen.queryByText('com.fixture.item050')).not.toBeInTheDocument();
  });
  it('stops paging when the summary generation changes rather than mixing pages', async () => {

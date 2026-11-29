@@ -203,7 +203,7 @@ function WorkspaceApp() {
         </button>
       </div>
       {showFleetIdentity && <FleetIdentityNotice resource={fleetIdentity}/>}
-      {data.devices.length ? <DeviceTable compactRows={mobileNavigation.mobile} reportsAvailable={!loading && !error} identities={fleetIdentity.identities} devices={filterDevices(data.devices, defaultFilters, fleetIdentity.identities).slice(0, 6)} onSelect={openDevice} overview/> : emptyFleet()}
+      {data.devices.length ? <DeviceTable compactRows={mobileNavigation.mobile} reportsAvailable={!loading && !error} identities={fleetIdentity.identities} devices={filterDevices(data.devices, defaultFilters, fleetIdentity.identities).slice(0, 6)} allDevices={data.devices} onSelect={openDevice} overview/> : emptyFleet()}
       <div className="table-footer"><span>{data.devices.length > 6 ? `${Math.min(6, data.devices.length)} ${t("von")} ${data.devices.length} ${locale === 'de' ? 'Geräten' : 'devices'}` : (locale === 'de' ? 'Nach Gerätestatus sortiert' : 'Sorted by device status')}</span></div>
     </section> : null;
     const workspaceMode = operator.mode === 'lan' ? (locale === 'de' ? 'LAN-Test' : 'LAN test')
@@ -289,7 +289,7 @@ function WorkspaceApp() {
               {groupMembershipUnknown || groupHasNoVisibleMembers
                 ? <FleetGroupInventoryState resource={fleetGroups} managerAvailable={groupsEnabled} managerLoading={loading} onRefreshOverview={() => void load()}/>
                 : !data.devices.length ? emptyFleet() : filtered.length
-                  ? <DeviceTable compactRows={mobileNavigation.mobile} reportsAvailable={!loading && !error} identities={fleetIdentity.identities} devices={filtered} onSelect={openDevice}/>
+                  ? <DeviceTable compactRows={mobileNavigation.mobile} reportsAvailable={!loading && !error} identities={fleetIdentity.identities} devices={filtered} allDevices={data.devices} onSelect={openDevice}/>
                   : <EmptyState title={t("Keine passenden Geräte")} detail={t("Suche oder Filter anpassen.")} action={<button className="button" onClick={resetFilters}>{t("Filter zurücksetzen")}</button>}/>}
               {!groupMembershipUnknown && <div className="table-footer"><span>{filtered.length}{" " + t("von") + " "}{data.devices.length}{" " + t("Geräten")}</span></div>}
             </section>

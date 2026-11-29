@@ -53,8 +53,33 @@ describe('bounded fleet identity', () => {
   const fetch = vi.fn().mockResolvedValue(response(fleet())), onSelect = vi.fn(); vi.stubGlobal('fetch', fetch); render(<Harness onSelect={onSelect}/>); await screen.findByText('fixture-linux');
   expect(fetch).toHaveBeenCalledTimes(1); expect(fetch.mock.calls[0][0]).toBe('/api/fleet/identities'); expect(fetch.mock.calls[0][1]).toMatchObject({ credentials: 'same-origin', headers: { Accept: 'application/json' } }); expect(fetch.mock.calls[0][1].method).toBeUndefined(); expect(fetch.mock.calls[0][1].body).toBeUndefined();
   const row = screen.getAllByRole('row')[1]; for (const text of ['192.0.2.19', '+4 more IPs']) expect(within(row).getByText(text)).toBeVisible();
+  expect(within(row).queryByText(/^Device ID /)).not.toBeInTheDocument();
   expect(within(row).getByText(`ID: ${endpointDevice}`)).not.toBeVisible(); const disclosure = row.querySelector('details')!; disclosure.open = true; fireEvent(disclosure, new Event('toggle')); await screen.findByText('2001:db8::19'); expect(within(row).getByText(`ID: ${endpointDevice}`)).toBeVisible(); expect(within(row).getByText('eth0 · link-local')).toBeVisible(); expect(within(row).queryByText('198.51.100.250')).not.toBeInTheDocument(); expect(within(row).queryByRole('link')).not.toBeInTheDocument();
   fireEvent.click(within(row).getByRole('button', { name: 'Open details: fixture-linux' })); expect(onSelect).toHaveBeenCalledWith(device()); fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'fe80::19' } }); expect(screen.getAllByRole('row')).toHaveLength(2); expect(fetch).toHaveBeenCalledTimes(1);
+ });
+ it('shows distinct manager device references for unavailable hostnames and keeps them when filtering', () => {
+  const suffix = '01234567';
+  const first = device(`agent_${'a'.repeat(24)}${suffix}`);
+  const second = device(`agent_${'b'.repeat(24)}${suffix}`);
+  const devices = [first, second], onSelect = vi.fn();
+  const { rerender } = render(<DeviceTable devices={devices} allDevices={devices} compactRows onSelect={onSelect}/>);
+
+  for (const prefix of ['a', 'b']) {
+   const reference = `Device ID …${prefix}${suffix}`;
+   const row = screen.getByText(reference).closest('tr')!;
+   expect(within(row).getByText(reference)).toBeVisible();
+   expect(within(row).getByText('Hostname unavailable')).toBeVisible();
+   expect(within(row).getByText('IP addresses unavailable')).toBeVisible();
+   expect(within(row).getByRole('button', { name: `Open details: ${reference}` })).toBeVisible();
+  }
+  expect(screen.queryByText('198.51.100.250')).not.toBeInTheDocument();
+  expect(screen.getByText(`ID: ${second.id}`)).not.toBeVisible();
+
+  rerender(<DeviceTable devices={[second]} allDevices={devices} compactRows onSelect={onSelect}/>);
+  expect(screen.queryByText(`Device ID …a${suffix}`)).not.toBeInTheDocument();
+  expect(screen.getByText(`Device ID …b${suffix}`)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: `Open details: Device ID …b${suffix}` }));
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(second);
  });
  it('renders hostile text inertly and distinguishes missing hostname, partial addresses, denied reads and successful emptiness', async () => {
   const value = fleet(); value.items[0].latest!.reportedHostname.value = '<img src=x onerror=alert(1)>'; const fetch = vi.fn().mockResolvedValue(response(value)); vi.stubGlobal('fetch', fetch); const { container } = render(<Harness/>); await screen.findByText('<img src=x onerror=alert(1)>'); expect(container.querySelector('img')).toBeNull();
@@ -65,7 +90,7 @@ describe('bounded fleet identity', () => {
  });
  it.each(['not_collected', 'revoked', 'expired', 'unknown'] as const)('shows %s without guessed or last-good identity', async status => {
   const value = fleet(); value.items = [emptyEndpointView(status)]; vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(value))); render(<Harness/>); await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh hostnames and IP addresses' })).toBeEnabled());
-  expect(screen.getByText('Hostname unavailable')).toBeVisible(); expect(screen.queryByText('fixture-linux')).not.toBeInTheDocument(); expect(screen.queryByText('198.51.100.250')).not.toBeInTheDocument(); expect(screen.getByText(`${status === 'not_collected' ? 'Not collected' : status[0].toUpperCase() + status.slice(1)}`)).toBeVisible();
+  expect(screen.getByText('Hostname unavailable')).toBeVisible(); expect(screen.getByText(`Device ID …${endpointDevice.slice(-8)}`)).toBeVisible(); expect(screen.queryByText('fixture-linux')).not.toBeInTheDocument(); expect(screen.queryByText('198.51.100.250')).not.toBeInTheDocument(); expect(screen.getByText(`${status === 'not_collected' ? 'Not collected' : status[0].toUpperCase() + status.slice(1)}`)).toBeVisible();
  });
  it('requests nothing when disabled and one bounded batch for 25 records', async () => {
   const value = fleet(); value.items = Array.from({ length: 25 }, (_, i) => ({ ...endpointView(), deviceId: `agent_${String(i).padStart(32, '0')}` })); const fetch = vi.fn().mockResolvedValue(response(value)); vi.stubGlobal('fetch', fetch); const { rerender } = render(<Harness enabled={false}/>); expect(fetch).not.toHaveBeenCalled(); rerender(<Harness/>); await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1)); await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh hostnames and IP addresses' })).toBeEnabled()); expect(screen.queryByRole('alert')).not.toBeInTheDocument();

@@ -603,7 +603,7 @@ body {
   .workbench-shell .device-refresh-label { display: none; }
   .workbench-shell .device-metadata-refresh:has(.device-check-meta:not(.sr-only), .device-auto-refresh:not(.sr-only):not(:empty)) { grid-column: 1 / -1; justify-content: start; }
   .workbench-shell .device-page .drawer-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .workbench-shell .device-page .drawer-tabs > button { gap: var(--space-2xs); justify-content: start; padding-inline: var(--space-2xs); white-space: nowrap; }
+  .workbench-shell .device-page .drawer-tabs > button { gap: var(--space-2xs); justify-content: start; min-width: 0; padding-inline: var(--space-2xs); white-space: nowrap; }
   .workbench-shell .device-page .drawer-tabs > button:last-child:nth-child(5) { grid-column: span 2; }
 }
 

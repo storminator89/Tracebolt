@@ -10,7 +10,7 @@ import './application-check-settings.css';
 
 const copy = {
     en: {
-        title: 'Application check setup', refresh: 'Refresh application check setup', loading: 'Loading check settings…', unknown: 'Status unknown', unconfigured: 'No targets', on: 'On', off: 'Off', close: 'Close', cancel: 'Cancel',
+        title: 'Application check setup', refresh: 'Refresh application check setup', loading: 'Checking settings…', unknown: 'Status unknown', unconfigured: 'No targets', on: 'On', off: 'Off', close: 'Close', cancel: 'Cancel',
         intro: 'Up to 8 HTTP/HTTPS, DNS or TCP targets. HTTPS includes certificate-expiry checks.',
         configure: 'Add targets', edit: 'Edit targets', enable: 'Enable checks', disable: 'Disable checks', save: 'Save draft', confirmEnable: 'Confirm enable', confirmDisable: 'Confirm disable',
         readonly: 'Application-check setup requires administrator permission.', external: 'Read-only targets from the manager’s startup file.', unavailable: 'Managed application-check setup is unavailable on this manager.',
@@ -26,13 +26,14 @@ const copy = {
         transportAck: 'I understand this HTTP-test connection exposes target settings and approvals between this browser and the manager.',
         transportNote: 'This operator connection uses unencrypted HTTP. Target settings and approvals can be read or changed on the network.',
         disableNote: 'Stop recurring checks and retain these targets for later. Requests already in progress may have reached a target.',
+        readState: { error: 'Check settings unavailable', invalidResponse: 'Unsupported check settings', timeout: 'Check settings timed out', paused: 'Check settings need refresh' },
         error: 'Check settings could not be confirmed. Refresh to try again.', invalidResponse: 'The manager returned unsupported check settings. Refresh before making changes.', timeout: 'The manager did not respond in time. Refresh to try again.',
         session: 'Your session or permissions changed. Sign in again.', paused: 'Refresh check settings to load a new snapshot.', conflict: 'These settings changed. Refresh and review the current targets before trying again.',
         writeUncertain: 'The change could not be confirmed and may have taken effect. Refresh before another request; nothing is replayed automatically.',
         saved: 'Draft saved. Checks are off.', enabled: 'Checks enabled for the reviewed targets.', disabled: 'Checks disabled. Saved targets retained.', working: 'Confirming with the manager…',
     },
     de: {
-        title: 'Anwendungsprüfungen einrichten', refresh: 'Anwendungsprüfungseinrichtung aktualisieren', loading: 'Prüfeinstellungen werden geladen…', unknown: 'Status unbekannt', unconfigured: 'Keine Ziele', on: 'Ein', off: 'Aus', close: 'Schließen', cancel: 'Abbrechen',
+        title: 'Anwendungsprüfungen einrichten', refresh: 'Anwendungsprüfungseinrichtung aktualisieren', loading: 'Prüfeinstellungen werden geprüft…', unknown: 'Status unbekannt', unconfigured: 'Keine Ziele', on: 'Ein', off: 'Aus', close: 'Schließen', cancel: 'Abbrechen',
         intro: 'Bis zu 8 HTTP/HTTPS-, DNS- oder TCP-Ziele. HTTPS umfasst die Prüfung des Zertifikatsablaufs.',
         configure: 'Ziele hinzufügen', edit: 'Ziele bearbeiten', enable: 'Prüfungen aktivieren', disable: 'Prüfungen deaktivieren', save: 'Entwurf speichern', confirmEnable: 'Aktivierung bestätigen', confirmDisable: 'Deaktivierung bestätigen',
         readonly: 'Die Einrichtung von Anwendungsprüfungen erfordert Administratorrechte.', external: 'Schreibgeschützte Ziele aus der Startdatei des Managers.', unavailable: 'Die verwaltete Einrichtung von Anwendungsprüfungen ist auf diesem Manager nicht verfügbar.',
@@ -48,6 +49,7 @@ const copy = {
         transportAck: 'Ich verstehe, dass diese HTTP-Testverbindung Zieleinstellungen und Freigaben zwischen diesem Browser und dem Manager offenlegt.',
         transportNote: 'Diese Bedienverbindung nutzt unverschlüsseltes HTTP. Zieleinstellungen und Freigaben können im Netzwerk mitgelesen oder verändert werden.',
         disableNote: 'Wiederkehrende Prüfungen stoppen und diese Ziele für später behalten. Bereits laufende Anfragen können ein Ziel schon erreicht haben.',
+        readState: { error: 'Prüfeinstellungen nicht abrufbar', invalidResponse: 'Prüfeinstellungen nicht unterstützt', timeout: 'Zeitlimit für Prüfeinstellungen', paused: 'Prüfeinstellungen aktualisieren' },
         error: 'Prüfeinstellungen konnten nicht bestätigt werden. Zum Wiederholen aktualisieren.', invalidResponse: 'Der Manager lieferte nicht unterstützte Prüfeinstellungen. Vor Änderungen aktualisieren.', timeout: 'Der Manager hat nicht rechtzeitig geantwortet. Zum Wiederholen aktualisieren.',
         session: 'Die Sitzung oder Berechtigungen wurden geändert. Erneut anmelden.', paused: 'Prüfeinstellungen aktualisieren, um einen neuen Stand zu laden.', conflict: 'Diese Einstellungen wurden geändert. Aktualisieren und die aktuellen Ziele vor einem neuen Versuch prüfen.',
         writeUncertain: 'Die Änderung konnte nicht bestätigt werden und kann bereits wirksam sein. Vor einer weiteren Anfrage aktualisieren; es wird nichts automatisch wiederholt.',
@@ -157,6 +159,10 @@ function ApplicationCheckSettingsContent({ insecureTestMode, initialAdd }: { ins
     const resetApprovals = () => { setManagerAck(false); setDestinationsAck(false); setTransportAck(false); };
     const clearForm = () => { setEditor(null); setDrafts([]); setInterval('60'); resetApprovals(); setAttempted(false); };
     const { view, busy, locked, failure, notice, refresh, write, dismiss } = useApplicationSettings(clearForm, () => { entryPending.current = false; focusDraft.current = false; setExpanded(false); });
+    const readFailure = failure === 'error' || failure === 'invalidResponse' || failure === 'timeout' || failure === 'paused' ? failure : null;
+    const readback = view?.configured
+        ? `${view.targets.length} ${locale === 'de' ? (view.targets.length === 1 ? 'Ziel' : 'Ziele') : (view.targets.length === 1 ? 'target' : 'targets')}, ${view.enabled ? labels.on : labels.off}`
+        : view ? labels.unconfigured : labels.unknown;
     const editable = !!view && view.mode === 'managed' && !view.blocked && !busy && !locked;
     const targets = drafts.map(asTarget), validInterval = /^[0-9]{2,4}$/.test(interval) && Number(interval) >= 60 && Number(interval) <= 3600;
     const validTargets = targets.length > 0 && targets.length <= APPLICATION_CHECK_MAX_TARGETS && targets.every(validApplicationTarget) && new Set(targets.map(target => target.id)).size === targets.length;
@@ -193,9 +199,16 @@ function ApplicationCheckSettingsContent({ insecureTestMode, initialAdd }: { ins
     };
     const close = () => { entryPending.current = false; focusDraft.current = false; dismiss(); setExpanded(false); toggle.current?.focus(); };
     return <section ref={section} className="panel check-settings application-check-settings" aria-labelledby={heading} onKeyDown={event => { if (event.key === 'Escape' && expanded) { event.preventDefault(); close(); } }}>
-        <div className="check-settings-heading"><h2 id={heading}><button ref={toggle} className="check-settings-toggle" aria-expanded={expanded} aria-controls={body} onClick={() => expanded ? close() : setExpanded(true)}><Activity size={17}/>{labels.title}<ChevronDown size={15}/></button></h2><span className="check-settings-state">{view ? view.configured ? `${view.targets.length} ${locale === 'de' ? (view.targets.length === 1 ? 'Ziel' : 'Ziele') : (view.targets.length === 1 ? 'target' : 'targets')}, ${view.enabled ? labels.on : labels.off}` : labels.unconfigured : busy === 'read' ? labels.loading : labels.unknown}</span><button className="icon-button" aria-label={labels.refresh} disabled={!!busy || locked} onClick={refresh}><RefreshCw size={15}/></button></div>
-        {failure && <p className="check-settings-notice" role="alert">{labels[failure]}</p>}{notice && <p className="check-settings-notice" role="status">{labels[notice]}</p>}{busy === 'write' && <p className="check-settings-notice" role="status">{labels.working}</p>}
+        <div className="check-settings-heading">
+            <h2 id={heading}><button ref={toggle} className="check-settings-toggle" aria-expanded={expanded} aria-controls={body} onClick={() => expanded ? close() : setExpanded(true)}><Activity size={17} aria-hidden="true"/>{labels.title}<ChevronDown size={15} aria-hidden="true"/></button></h2>
+            <span className="check-settings-state settings-monitor-state" role={readFailure && readFailure !== 'paused' ? 'alert' : readFailure || busy === 'read' ? 'status' : undefined}>
+                {readFailure ? labels.readState[readFailure] : busy === 'read' ? labels.loading : failure || busy === 'write' ? null : readback}
+            </span>
+            <button className="icon-button" aria-label={labels.refresh} title={labels.refresh} disabled={!!busy || locked} onClick={refresh}><RefreshCw size={15} className={busy === 'read' ? 'spin' : ''} aria-hidden="true"/></button>
+        </div>
+        {failure && !readFailure && <p className="check-settings-notice" role="alert">{labels[failure]}</p>}{notice && <p className="check-settings-notice" role="status">{labels[notice]}</p>}{busy === 'write' && <p className="check-settings-notice" role="status">{labels.working}</p>}
         {expanded && <div id={body} className="check-settings-body">
+            {readFailure && <p>{labels[readFailure]}</p>}
             {(editor === 'save' || editor === null && view?.configured === false) && <details className="check-settings-examples">
                 <summary>{locale === 'de' ? 'Beispiele für Prüfziele' : 'Example check targets'}</summary>
                 <p>{applicationCheckEntryCopy[locale].examples}</p>

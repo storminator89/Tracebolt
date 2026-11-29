@@ -9,6 +9,11 @@ import type { EventHistoryReport, HistorySearch, SelectedEvent } from './windows
 import './windows-event-history.css';
 
 const utcInput = (ms: number) => new Date(ms).toISOString().slice(0, 16);
+const historyRanges = [
+    { hours: 1, en: 'Last hour', de: 'Letzte Stunde' },
+    { hours: 24, en: 'Last 24 hours', de: 'Letzte 24 Std.' },
+    { hours: 168, en: 'Last 7 days', de: 'Letzte 7 Tage' },
+] as const;
 const historyFailure: Record<EventHistoryFailure, [string, string]> = {
     invalid: ['The manager response could not be verified.', 'Die Antwort des Managers konnte nicht bestätigt werden.'],
     session: ['The administrator session ended. Sign in again.', 'Die Administratorsitzung ist beendet. Erneut anmelden.'],
@@ -71,6 +76,7 @@ export function WindowsEventHistoryPanel({ deviceId, admin, insecure, sessionKey
     const levelLabels = de ? ['Keine Stufe', 'Kritisch', 'Fehler', 'Warnung', 'Information', 'Ausführlich'] : ['Not specified', 'Critical', 'Error', 'Warning', 'Information', 'Verbose'];
     const [channel, setChannel] = useState<'Application' | 'System'>('Application');
     const [start, setStart] = useState(() => utcInput(Date.now() - 86400000)), [end, setEnd] = useState(() => utcInput(Date.now()));
+    const [rangeHours, setRangeHours] = useState<number | null>(24);
     const [level, setLevel] = useState(''), [eventId, setEventId] = useState('');
     const [plaintextSearch, setPlaintextSearch] = useState(false);
     const [plaintextMessage, setPlaintextMessage] = useState(false);
@@ -83,6 +89,14 @@ export function WindowsEventHistoryPanel({ deviceId, admin, insecure, sessionKey
     useEffect(() => { if (messageTarget) messageHeading.current?.focus(); }, [messageTarget]);
     useEffect(() => { if (pendingMessage) plaintextInput.current?.focus(); }, [pendingMessage]);
     const view = resource.view, report = resource.report, request = view?.request;
+    const chooseRange = (hours: number) => {
+        if (!view) return;
+        const serverAt = Date.parse(view.serverNow);
+        setStart(utcInput(serverAt - hours * 3600000));
+        setEnd(utcInput(serverAt));
+        setRangeHours(hours);
+        setPlaintextSearch(false);
+    };
     const endpointStatus = view?.endpointStatus;
     const readerFailure = endpointStatus && endpointStatus !== 'checking' ? historyEndpointReasons[endpointStatus][de ? 1 : 0] : null;
     const reading = request?.state === 'pending'
@@ -103,44 +117,54 @@ export function WindowsEventHistoryPanel({ deviceId, admin, insecure, sessionKey
         if (insecure) { setPendingMessage(event); setPlaintextMessage(false); }
         else void resource.messages([event], true, false);
     };
+    const resultCount = report?.events.length ?? 0;
+    const resultState = report?.search && ({
+        observed: de ? `${resultCount} Ereignisse gefunden` : `${resultCount} events found`,
+        bounded: de ? `${resultCount} Ereignisse · begrenzt` : `${resultCount} events · capped`,
+        partial: de ? `${resultCount} Ereignisse · teilweise erfasst` : `${resultCount} events · partial`,
+        unavailable: report.reason ? historySourceReasons[report.reason]?.[de ? 1 : 0] ?? qualityLabel(report.quality) : qualityLabel(report.quality),
+    })[report.quality];
     const status = resource.failure ? historyFailure[resource.failure][de ? 1 : 0] : resource.paused ? (de ? 'Private Ansicht pausiert.' : 'Private view paused.') : !admin ? (de ? 'Administratorsitzung erforderlich.' : 'Administrator session required.')
         : resource.busy === 'create' ? (de ? 'Einmalige Anfrage wird erstellt …' : 'Creating one-time request…')
         : resource.busy === 'query' ? (de ? 'Ergebnis wird geladen …' : 'Loading result…')
         : resource.busy === 'cancel' ? (de ? 'Anfrage wird geschlossen …' : 'Closing request…')
         : resource.busy === 'status' && !view ? (de ? 'Status wird geprüft …' : 'Checking status…')
-        : view?.localStatus === 'disabled' || view?.localStatus === 'unavailable' ? (de ? 'Separate lokale Freigabe erforderlich.' : 'Separate local permission required.') : view?.localStatus === 'stale' ? (de ? 'Freigabestatus veraltet. Auf Endpunkt warten.' : 'Permission status is stale. Waiting for the endpoint.') : view?.contentStatus === 'result_lost' ? (de ? 'Ergebnis verloren. Keine automatische Wiederholung.' : 'Result lost. No automatic reread.') : readerFailure ? readerFailure : reading ? reading : report?.search ? report.complete ? (de ? `Suche beendet · ${report.events.length} Ereignisse` : `Query exhausted · ${report.events.length} headers`) : report.truncated ? (de ? `Begrenztes Ergebnis · ${report.events.length} Ereignisse` : `Capped result · ${report.events.length} headers`) : (de ? `Teilweise / nicht verfügbar · ${report.events.length} Ereignisse` : `Partial / unavailable · ${report.events.length} headers`) : report ? qualityLabel(report.quality) : request?.state === 'expired' ? (de ? 'Ursprüngliches Zeitfenster abgelaufen.' : 'Original request window expired.') : request?.state === 'canceled' ? (de ? 'Anfrage beendet.' : 'Request ended.') : (de ? 'Bis zu 7 Tage aus den letzten 30 Tagen · maximal 100 Ereignisse' : 'Up to 7 days within the last 30 days · at most 100 headers');
+        : readerFailure && active ? readerFailure
+        : view?.localStatus === 'disabled' ? (de ? 'Der Verlauf ist auf diesem Gerät deaktiviert.' : 'Event history is disabled on this device.')
+        : view?.localStatus === 'unavailable' ? (de ? 'Für den Verlauf wurde keine lokale Freigabe gemeldet.' : 'No local permission has been reported for event history.')
+        : view?.localStatus === 'stale' ? (de ? 'Das Gerät hat länger keinen Verlaufsstatus gesendet. Prüfe die Geräteverbindung.' : 'The device hasn’t reported its history status recently. Check its connection.')
+        : view?.contentStatus === 'result_lost' ? (de ? 'Ergebnis verloren. Keine automatische Wiederholung.' : 'Result lost. No automatic reread.')
+        : readerFailure || reading || resultState || (report ? qualityLabel(report.quality) : request?.state === 'expired' ? (de ? 'Ursprüngliches Zeitfenster abgelaufen.' : 'Original request window expired.') : request?.state === 'canceled' ? (de ? 'Anfrage beendet.' : 'Request ended.') : '');
     return <section className="windows-event-history" data-failure={resource.failure ?? undefined} aria-label={de ? 'Ältere Windows-Ereignisse' : 'Older Windows events'}>
         <div className="windows-inventory-section-header"><h2>{de ? 'Ältere Ereignisse suchen' : 'Search older events'}</h2><button type="button" className="button small" disabled={Boolean(resource.busy)} onClick={resource.refresh}>{de ? 'Status prüfen' : 'Check status'}</button></div>
         <form className="history-search" hidden={active || !ready} onSubmit={event => { event.preventDefault(); if (ready && !active && valid && (!insecure || plaintextSearch)) void resource.create(search, true, insecure); }}>
-            <fieldset className="history-search-row" disabled={!ready || active}><legend className="sr-only">{de ? 'Native Abfrage' : 'Native query'}</legend>
-                <label>{de ? 'Suchkanal' : 'Search channel'}<select value={channel} onChange={e => { setChannel(e.target.value as 'Application' | 'System'); setPlaintextSearch(false); }}><option>Application</option><option>System</option></select></label>
-                <label>{de ? 'Von (UTC)' : 'From (UTC)'}<input type="datetime-local" value={start} onChange={e => { setStart(e.target.value); setPlaintextSearch(false); }}/></label>
-                <label>{de ? 'Bis (UTC)' : 'Until (UTC)'}<input type="datetime-local" value={end} onChange={e => { setEnd(e.target.value); setPlaintextSearch(false); }}/></label>
-                <label>{de ? 'Suchstufe' : 'Search level'}<select value={level} onChange={e => { setLevel(e.target.value); setPlaintextSearch(false); }}><option value="">{de ? 'Alle' : 'Any'}</option>{[0, 1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{levelLabels[n]}</option>)}</select></label>
-                <label>{de ? 'Gesuchte Ereignis-ID' : 'Search event ID'}<input inputMode="numeric" maxLength={5} value={eventId} onChange={e => { setEventId(e.target.value); setPlaintextSearch(false); }} placeholder="0–65535"/></label>
+            <div className="history-ranges" role="group" aria-label={de ? 'Zeitraum wählen' : 'Choose a time range'}>
+                {historyRanges.map(range => <button key={range.hours} type="button" className="button small" disabled={!ready || active} aria-pressed={rangeHours === range.hours} onClick={() => chooseRange(range.hours)}>{de ? range.de : range.en}</button>)}
+            </div>
+            <fieldset className="history-search-row" disabled={!ready || active}><legend className="sr-only">{de ? 'Suchkriterien' : 'Search criteria'}</legend>
+                <label>{de ? 'Kanal' : 'Channel'}<select value={channel} onChange={e => { setChannel(e.target.value as 'Application' | 'System'); setPlaintextSearch(false); }}><option>Application</option><option>System</option></select></label>
+                <label>{de ? 'Von (UTC)' : 'From (UTC)'}<input type="datetime-local" value={start} onChange={e => { setStart(e.target.value); setRangeHours(null); setPlaintextSearch(false); }}/></label>
+                <label>{de ? 'Bis (UTC)' : 'Until (UTC)'}<input type="datetime-local" value={end} onChange={e => { setEnd(e.target.value); setRangeHours(null); setPlaintextSearch(false); }}/></label>
+                <label>{de ? 'Stufe' : 'Level'}<select value={level} onChange={e => { setLevel(e.target.value); setPlaintextSearch(false); }}><option value="">{de ? 'Alle' : 'Any'}</option>{[0, 1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{levelLabels[n]}</option>)}</select></label>
+                <label>{de ? 'Ereignis-ID' : 'Event ID'}<input inputMode="numeric" maxLength={5} value={eventId} onChange={e => { setEventId(e.target.value); setPlaintextSearch(false); }} placeholder="0–65535"/></label>
             </fieldset>
             <div className="history-consent">
-                <div>
-                    <p id={`${id}-search-notice`}>{de ? 'Die Suche liest dieses Zeitfenster einmalig für deine private Sitzung.' : 'Search reads this time window once for your private session.'}</p>
-                    {insecure && <label><input type="checkbox" checked={plaintextSearch} disabled={!ready || active} onChange={e => setPlaintextSearch(e.target.checked)}/>{de ? 'Ich bestätige die unverschlüsselte Übertragung für diese Suche.' : 'I acknowledge plaintext transmission for this search.'}</label>}
-                </div>
+                <p className="sr-only" id={`${id}-search-notice`}>{de ? 'Die Suche liest dieses Zeitfenster einmalig für deine private Sitzung.' : 'Search reads this time window once for your private session.'}</p>
+                {insecure && <label><input type="checkbox" checked={plaintextSearch} disabled={!ready || active} onChange={e => setPlaintextSearch(e.target.checked)}/>{de ? 'Ich bestätige die unverschlüsselte Übertragung für diese Suche.' : 'I acknowledge plaintext transmission for this search.'}</label>}
                 <button type="submit" className="button primary" aria-describedby={`${id}-search-notice`} disabled={!ready || active || !valid || insecure && !plaintextSearch}><Search size={15} aria-hidden="true"/>{de ? 'Einmal suchen' : 'Search once'}</button>
             </div>
             {!valid && !active && <p role="alert">{de ? 'Gültigen UTC-Zeitraum (max. 7 Tage innerhalb der letzten 30 Tage) und numerische Filter wählen.' : 'Choose a valid UTC window (up to 7 days within the last 30 days) and numeric filters.'}</p>}
         </form>
-        {!messageTarget && <div className="history-status"><p role="status">{status}</p>{canClose && <button type="button" className="button small" onClick={resource.cancel}>{de ? 'Schließen / neue Suche' : 'Close / new search'}</button>}</div>}
-        {report && <p className="windows-inventory-count">{de ? 'Erfasst' : 'Captured'} {fullDate(report.collectedAt)} · {de ? 'Verfällt' : 'Expires'} {fullDate(resource.resultExpiresAt ?? request!.description.expiresAt)}{report.reason && <span> · {historySourceReasons[report.reason]?.[de ? 1 : 0] ?? (de ? 'Quellenabruf unvollständig' : 'Source read incomplete')}</span>}</p>}
+        {!messageTarget && (status || canClose) && <div className="history-status"><p role="status">{status}</p>{canClose && <button type="button" className="button small" onClick={resource.cancel}>{de ? 'Schließen / neue Suche' : 'Close / new search'}</button>}</div>}
         {report?.search && <>
-            <div className="history-result-tools"><label htmlFor={`${id}-filter`}>{de ? 'Erfasste Ereignisse filtern' : 'Filter captured headers'}</label><input id={`${id}-filter`} type="search" value={filter} autoComplete="off" maxLength={256} onChange={e => { setFilter(e.target.value); setPage(0); }}/><span>{rows.length} / {searchRows.length}</span></div>
-            <p id={`${id}-message-notice`} className="history-read-notice">{de
-                ? `${insecure ? 'Wähle eine Meldung zur Prüfung aus.' : 'Ein Klick liest die Meldung einmalig für deine private Sitzung.'} Sie kann Zugangsdaten oder andere sensible Inhalte enthalten.`
-                : `${insecure ? 'Select a message for review.' : 'Open a row to read that message once for your private session.'} It may contain credentials or other sensitive information.`}</p>
-            {rows.length === 0 ? <p>{report.complete && searchRows.length === 0 ? (de ? 'Keine passenden Datensätze in dieser Abfrage.' : 'No matching records in this query.') : searchRows.length === 0 ? (de ? 'Keine verwertbaren Ereignisse erfasst.' : 'No usable headers captured.') : (de ? 'Keine erfassten Ereignisse passen zum Filter.' : 'No captured headers match the filter.')}</p> : <ul className="history-event-list" aria-label={de ? 'Suchergebnisse' : 'Search results'}>
+            {searchRows.length > 0 && <div className="history-result-tools"><label htmlFor={`${id}-filter`}>{de ? 'Erfasste Ereignisse filtern' : 'Filter captured headers'}</label><input id={`${id}-filter`} type="search" value={filter} autoComplete="off" maxLength={256} onChange={e => { setFilter(e.target.value); setPage(0); }}/>{filter && <span>{rows.length} / {searchRows.length}</span>}</div>}
+            {rows.length > 0 && <p id={`${id}-message-notice`} className="history-read-notice">{de ? 'Meldungen können sensible Daten enthalten.' : 'Messages can contain sensitive data.'}</p>}
+            {rows.length === 0 ? report.quality !== 'unavailable' && <p>{report.complete && searchRows.length === 0 ? (de ? 'Keine passenden Datensätze in dieser Abfrage.' : 'No matching records in this query.') : searchRows.length === 0 ? (de ? 'Keine verwertbaren Ereignisse erfasst.' : 'No usable headers captured.') : (de ? 'Keine erfassten Ereignisse passen zum Filter.' : 'No captured headers match the filter.')}</p> : <ul className="history-event-list" aria-label={de ? 'Suchergebnisse' : 'Search results'}>
                 {rows.slice(index * 10, (index + 1) * 10).map(({ event }) => <li key={event.recordId}>
-                    <button type="button" className="history-event-row" aria-describedby={`${id}-event-${event.recordId} ${id}-time-${event.recordId} ${id}-message-notice`} aria-label={`${de ? 'Meldung lesen' : 'Read message'} · ${event.channel} ${event.recordId}`} disabled={!readable} onClick={() => readMessage(event)}>
+                    <button type="button" className="history-event-row" aria-describedby={`${id}-event-${event.recordId} ${id}-time-${event.recordId} ${id}-message-notice`} aria-label={`${de ? 'Meldung öffnen' : 'Open message'} · ${event.channel} ${event.recordId}`} disabled={!readable} onClick={() => readMessage(event)}>
                         <span className="history-event-summary" id={`${id}-event-${event.recordId}`}><strong>{event.provider}</strong><span>{event.channel} · {de ? 'Ereignis' : 'Event'} {event.eventId} · {levelLabels[event.level] ?? event.level}</span></span>
                         <time dateTime={event.timestamp} id={`${id}-time-${event.recordId}`}>{fullDate(event.timestamp)}</time>
-                        <ChevronRight aria-hidden="true" size={17}/>
+                        <span className="history-event-open" aria-hidden="true">{de ? 'Öffnen' : 'Open'}<ChevronRight size={16}/></span>
                     </button>
                 </li>)}
             </ul>}
@@ -162,6 +186,10 @@ export function WindowsEventHistoryPanel({ deviceId, admin, insecure, sessionKey
                 {row.truncated && <p>{de ? 'Nachricht gekürzt.' : 'Message truncated.'}</p>}
             </>}
         </article>)}</section>}
-        <details className="windows-inventory-scope"><summary>{de ? 'Quelle und Grenzen' : 'Source and limits'}</summary><p>{de ? 'Application oder System. Maximal 100 Ereignisse pro Suche. Löschen und Überschreiben können Lücken verursachen. Pro Suche lässt sich eine Meldung öffnen. Sie bleibt privat und verfällt mit der ursprünglichen 15-Minuten-Anfrage.' : 'Application or System, up to 100 events per search. Clearing and rollover can cause gaps. Open one message per search. It stays private and expires with the original 15-minute request.'}</p></details>
+        <details className="windows-inventory-scope"><summary>{de ? 'Quelle und Grenzen' : 'Source and limits'}</summary>
+            {report && <p>{de ? 'Erfasst am' : 'Captured'} <time dateTime={report.collectedAt}>{fullDate(report.collectedAt)}</time> · {de ? 'Privat bis' : 'Private until'} <time dateTime={resource.resultExpiresAt ?? request!.description.expiresAt}>{fullDate(resource.resultExpiresAt ?? request!.description.expiresAt)}</time>{report.reason && report.quality !== 'unavailable' && <span> · {historySourceReasons[report.reason]?.[de ? 1 : 0] ?? (de ? 'Quellenabruf unvollständig' : 'Source read incomplete')}</span>}</p>}
+            <p>{de ? 'Bis zu 7 Tage aus den letzten 30 Tagen, maximal 100 Ereignisse pro Suche. Löschen oder Überschreiben kann Lücken verursachen.' : 'Search up to 7 days within the last 30 days, with at most 100 events per search. Clearing or overwriting can cause gaps.'}</p>
+            <p>{de ? 'Pro Suche lässt sich eine Meldung öffnen. Sie bleibt privat und verfällt mit der ursprünglichen 15-Minuten-Anfrage.' : 'Open one message per search. It stays private and expires with the original 15-minute request.'}</p>
+        </details>
     </section>;
 }
