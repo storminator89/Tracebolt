@@ -1,5 +1,7 @@
 {
-  "goSourceSha256": "28f22f19ecae4169e1a8a8a4dfdf30bc97b725f199cf696f78e1b0e20e868915",
+  "schemaVersion": 1,
+  "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
+  "goSourceSha256": "d3f8f9ba8fa0ab894316ca0f989269721c346dd564fef16331211e800693c03a",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -6214,6 +6216,7 @@
       "TestNoNonWindowsNativeFallback",
       "TestOptionsPolicyFixtures",
       "TestPathPolicyFixtures",
+      "TestProtectedRuntimeReadRetriesOnlySharingConflicts",
       "TestRenewalProtectedManifestInterruptedWriteRetainsOriginalAuthority",
       "TestRenewalProtectedMissingUsedManifestOrTransactionFailsClosed",
       "TestSetupSnapshotLeafFailsClosedAndClosesExactlyOnce",
@@ -6792,7 +6795,5 @@
       "TestWindowsNetworkContextScopeHasBoundedExplicitReadOnlyContract"
     ],
     "localrmm/web/scripts": []
-  },
-  "schemaVersion": 1,
-  "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e"
+  }
 }

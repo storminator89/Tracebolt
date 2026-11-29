@@ -70,8 +70,11 @@ describe('concise browser copy matches rendered production meaning', () => {
    expect(screen.getByRole('button',{name,exact:true})).toHaveAccessibleDescription(`${conciseCopy.journalReferenceLabel}: ${resource.view!.serverNow}`);
   }
   mounted.rerender(<JournalContent resource={{...resource,paused:true}} insecureTestMode/>);
-  expect(screen.getByRole('status')).toHaveTextContent(conciseCopy.journalPaused);expect(screen.getByRole('button',{name:'Fetch logs'})).toBeDisabled();
-  expect(screen.getByLabelText('Exact service unit')).toBeDisabled();expect(document.querySelector('.journal-results,.journal-search')).toBeNull();expect(resource.create).not.toHaveBeenCalled();
+  expect(screen.getByRole('status')).toHaveTextContent(conciseCopy.journalPaused);
+  expect(screen.queryByRole('button',{name:'Fetch logs'})).toBeNull();
+  const exactUnit = screen.getByLabelText('Exact service unit');expect(exactUnit).not.toBeVisible();expect(exactUnit).toBeDisabled();
+  expect(document.querySelector('.journal-results,.journal-search')).toBeNull();expect(resource.create).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Refresh status'}));expect(resource.refresh).toHaveBeenCalledTimes(1);expect(resource.create).not.toHaveBeenCalled();
  });
  it('keeps one copyable address and reveals remaining addresses and stable identity on demand', async () => {
   const view=endpointView();const display=fleetIdentityProjection({schemaVersion:'tracebolt.fleet-endpoint-identity.v1',serverNow:view.serverNow,items:[view]},0).get(endpointDevice)!;

@@ -496,10 +496,23 @@ func TestWorkerFixture(t *testing.T) {
 		os.Exit(0)
 	}
 	if mode == "environment" {
-		for _, value := range os.Environ() {
-			if runtime.GOOS != "windows" || !strings.HasPrefix(value, "SystemRoot=") {
+		allowed := map[string]bool{}
+		if runtime.GOOS == "windows" {
+			allowed = map[string]bool{
+				"systemroot": true, "systemdrive": true, "programfiles": true,
+				"programdata": true, "allusersprofile": true,
+			}
+		}
+		for _, entry := range os.Environ() {
+			name, value, ok := strings.Cut(entry, "=")
+			key := strings.ToLower(name) // Windows environment names are case-insensitive.
+			if !ok || value == "" || !allowed[key] {
 				os.Exit(92)
 			}
+			delete(allowed, key)
+		}
+		if len(allowed) != 0 {
+			os.Exit(92)
 		}
 	}
 	checks, consumed := 0, false

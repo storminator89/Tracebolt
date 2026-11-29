@@ -22,7 +22,12 @@ type Kind = typeof kinds[number];
 function fixture(kind: Kind, count = 2) {
   if (kind === 'overview') {
     const view = overviewView(count);
-    return { selector: '.complete-overview', view, element: <CompleteOverviewPanel deviceId={overviewDevice} section="processes"/>, page: (raw: string) => overviewPage(view, processRows(count), volumeRows(), raw), missing: () => { view.processes = { status: 'awaiting', complete: null, transfer: null, failure: null }; } };
+    return { selector: '.complete-overview', view, element: <CompleteOverviewPanel deviceId={overviewDevice} section="processes"/>, page: (raw: string) => overviewPage(view, processRows(count), volumeRows(), raw), missing: () => {
+      view.collectionProfile = '';
+      view.status = 'not_configured';
+      view.processes = { status: 'not_configured', complete: null, transfer: null, failure: null };
+      view.volumes = { ...view.processes };
+    } };
   }
   if (kind === 'system') {
     const view = systemView(count);
@@ -81,6 +86,27 @@ it.each(kinds)('%s accepts validated missing/expired metadata without inventing 
   const f = fixture(kind); f.missing(); vi.mocked(request).mockResolvedValue(f.view);
   render(f.element); await waitFor(() => expect(ready(f.selector)).toBe(true));
   expect(mutateRaw).not.toHaveBeenCalled(); expect(document.querySelectorAll(`${f.selector} tbody tr`)).toHaveLength(0);
+});
+
+it('shows the sampled inventory state while the first complete overview is pending', async () => {
+  const f = fixture('overview');
+  f.view.processes = { status: 'awaiting', complete: null, transfer: null, failure: null };
+  const sample = {
+    schemaVersion: 'tracebolt.operational-view.v1', deviceId: overviewDevice, status: 'awaiting',
+    serverNow: f.view.serverNow, receivedAt: null, sequence: null, maxAgeSeconds: 120, snapshot: null,
+    lastGood: { volumes: null, network: null, services: null, processes: null, software: null, events: null },
+    assessments: { updates: { quality: 'unknown', reason: 'not_implemented' }, vulnerabilities: { quality: 'unknown', reason: 'not_implemented' } },
+  };
+  vi.mocked(request).mockImplementation(async path => {
+    if (path === `/devices/${overviewDevice}/inventory/overview`) return f.view;
+    expect(path).toBe(`/devices/${overviewDevice}/operational`);
+    return sample;
+  });
+  render(f.element);
+  expect(await screen.findByText('The operational profile is selected. Waiting for its first accepted observation.')).toBeVisible();
+  expect(screen.getByText(/Sample from the latest agent report/)).toBeVisible();
+  expect(ready(f.selector)).toBe(false); expect(screen.queryByRole('table')).toBeNull();
+  expect(request).toHaveBeenCalledTimes(2); expect(mutateRaw).not.toHaveBeenCalled();
 });
 
 it.each(kinds)('%s refuses the production timeout state instead of accepting its cleared shell', async kind => {

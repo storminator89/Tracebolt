@@ -7,7 +7,8 @@ import {abortProtectedRequests,AUTH_REQUIRED_EVENT,mutate} from '../../web/src/a
 import {setLocale} from '../../web/src/i18n';
 import {validSnapshot} from '../../web/src/enrollment-types';
 import enrollmentBrowserSource from './enrollment-browser.mjs?raw';
-const secret='A'.repeat(43),invite='invite_'+'1'.repeat(32),url=()=>new URL('/api/enrollment/invitations',location.href).href;
+const secret='A'.repeat(43),url=()=>new URL('/api/enrollment/invitations',location.href).href;
+let invite: string, fixtureNumber = 0;
 const observer=()=> (globalThis as any).__traceboltEnrollmentBody;
 let uninstall:(()=>void)|undefined;
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
@@ -16,7 +17,11 @@ function creation(){
  const snapshot={version:'tracebolt.enrollment-state.v2',binding:{instanceID:'manager_'+'2'.repeat(32),origin:location.origin,profile:'http-test',collectionProfile:'basic-readonly-v1',issuerFingerprint:'c'.repeat(64)},invitationID:invite,createRequestID:'request_'+'3'.repeat(32),platform:'linux',revision:1,state:'created',createdAt:now,deadlineAt:now+600,updatedAt:now,claim:{claimID:'claim_'+'4'.repeat(32),requestID:'request_'+'5'.repeat(32),keyFingerprint:fingerprint,csrHash:'c'.repeat(64),claimHash:'d'.repeat(64),comparisonCode:'12ab'.repeat(8),at:now},approval:{requestID:'',deviceID:'',keyFingerprint:fingerprint,at:0},intent:{intentID:'',requestID:'',serialHex:'',templateVersion:'',deviceID:'',keyFingerprint:'',notBefore:0,notAfter:0,at:0},issuance:{requestID:'',certificateHash:'',at:0},activation:{requestID:'',at:0},termination:{requestID:'',from:'',at:0}};
  return {serverNow:new Date().toISOString(),schemaVersion:'tracebolt.enrollment-invitation.v2',snapshot,invitationSecret:secret,bootstrap:{schemaVersion:'tracebolt.enrollment-bootstrap.v2',managerInstanceId:snapshot.binding.instanceID,profile:'http-test',enrollmentOrigin:location.origin,agentOrigin:'http://localhost:9443',collectionProfile:snapshot.binding.collectionProfile,invitationId:invite,serverCaPem:'',issuerRootPem:'-----BEGIN CERTIFICATE-----\nUk9PVF9DRVJUSUZJQ0FURQ==\n-----END CERTIFICATE-----',issuerPem:'-----BEGIN CERTIFICATE-----\nSVNTVUVSX0NFUlRJRklDQVRF\n-----END CERTIFICATE-----'}};
 }
-beforeEach(()=>{setLocale('en',false);history.replaceState({},'', '/#/devices');localStorage.clear();sessionStorage.clear();});
+beforeEach(()=>{
+ // Unresolved reviews remain fenced across remounts. Each test starts with a distinct invitation.
+ invite = `invite_${(++fixtureNumber).toString(16).padStart(32, '0')}`;
+ setLocale('en',false);history.replaceState({},'', '/#/devices');localStorage.clear();sessionStorage.clear();
+});
 afterEach(()=>{cleanup();uninstall?.();uninstall=undefined;abortProtectedRequests();vi.restoreAllMocks();vi.unstubAllGlobals();});
 
 describe('primary decoder and actual enrollment UI',()=>{
