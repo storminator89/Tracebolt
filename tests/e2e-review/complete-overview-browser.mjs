@@ -111,9 +111,9 @@ async function device(page,label='alpha'){
  await expect(page.getByRole('region',{name:`Device QA synthetic overview ${label}`,exact:true})).toBeVisible();
  await expect(page.locator('.device-essentials')).toBeVisible();
 }
-async function open(page,label='alpha'){
+async function open(page,label='alpha',selector='.complete-overview'){
  await device(page,label);mark('open primary complete Processes source');await page.getByRole('tab',{name:'Inventory',exact:true}).click();await page.getByRole('tablist',{name:'Inventory source',exact:true}).getByRole('tab',{name:'Processes',exact:true}).click();
- await expect(page.getByRole('tablist',{name:'Inventory source',exact:true}).getByRole('tab',{name:'Processes',exact:true})).toHaveAttribute('aria-selected','true');await settled(page);
+ await expect(page.getByRole('tablist',{name:'Inventory source',exact:true}).getByRole('tab',{name:'Processes',exact:true})).toHaveAttribute('aria-selected','true');await settled(page,selector);
 }
 async function source(page,name){mark('switch complete inventory section');await page.getByRole('tablist',{name:'Inventory source',exact:true}).getByRole('tab',{name,exact:true}).click();await settled(page);}
 async function refresh(page){mark('refresh original section metadata');await page.getByRole('button',{name:'Refresh section and restart',exact:true}).click();await settled(page);}
@@ -212,7 +212,19 @@ try{
    await source(page,'Mounts');await expect(rows(page)).toHaveCount(100);await expect(panel(page)).not.toContainText('Latest collection attempt failed');await control('advance',{seconds:121});await control('fail',{device:'alpha',section:'volumes',reason:'permission_denied'});await control('sample',{device:'alpha',section:'processes',mode:'replace'});mark('failed mounts retain original generation beside new processes');await refresh(page);await expect(panel(page)).toContainText('Permission denied');await expect(rows(page)).toHaveCount(100);const reversed=await get(endpoint());expect(reversed.volumes.complete).toEqual(mixed.volumes.complete);expect(reversed.processes.complete.binding.generationId).not.toBe(mixed.processes.complete.binding.generationId);await source(page,'Processes');await expect(rows(page)).toHaveCount(100);await expect(panel(page)).not.toContainText('Latest collection attempt failed');await clean(page);
   });
   await check('Successful zero, missing data, cursor expiry and original section retention remain distinct',async()=>{
-   const page=await pageAt();await open(page,'beta');mark('successful empty enumeration versus no generation');await expect(panel(page)).toContainText('Successful complete enumeration contained zero rows');await expect(fact(page,'.overview-totals','Complete enumeration rows')).toHaveText('0');await open(page,'awaiting');await expect(panel(page)).toContainText('Missing or failed collection is not a successful zero-row capture');await expect(rows(page)).toHaveCount(0);
+   const page=await pageAt();await open(page,'beta');mark('successful empty enumeration versus no generation');await expect(panel(page)).toContainText('Successful complete enumeration contained zero rows');await expect(fact(page,'.overview-totals','Complete enumeration rows')).toHaveText('0');
+   let awaitingQueries=0;
+   page.on('request',request=>{if(request.method()==='POST'&&request.url()===base+endpoint('awaiting','query'))awaitingQueries++;});
+   await open(page,'awaiting','.operational-panel');
+   mark('awaiting complete collection shows only the bounded sample');
+   const awaiting=await get(endpoint('awaiting'));
+   expect(awaiting.processes.status).toBe('awaiting');
+   expect(awaiting.processes.complete).toBeNull();
+   const sample=page.locator('.operational-panel');
+   await expect(sample).toContainText('Sample from the latest agent report. Full collection needs separate approval.');
+   await expect(sample).not.toContainText('Successful complete enumeration contained zero rows');
+   await expect(panel(page)).toHaveCount(0);
+   expect(awaitingQueries).toBe(0);
    await open(page);await expect(rows(page)).toHaveCount(100);const original=await get(endpoint());mark('pin later page before server-only expiry advance');await pageAction(page,()=>page.getByRole('button',{name:'Next page',exact:true}).click(),{binding:original.processes.complete.binding});await expect(page.getByLabel('Inventory auto-refresh',{exact:true})).toContainText('Paused');await control('advance',{seconds:901});mark('expired cursor clears old page until explicit restart');const denied=page.waitForResponse(r=>r.url()===base+endpoint('alpha','query')&&r.status()===409);await page.getByRole('button',{name:'Next page',exact:true}).click();await denied;await expect(rows(page)).toHaveCount(0);await expect(panel(page).getByRole('alert')).toContainText('generation or cursor changed or expired');await refresh(page);await expect(rows(page)).toHaveCount(100);expect((await get(endpoint())).processes.complete.retainedUntil).toBe(original.processes.complete.retainedUntil);
    await control('sample',{device:'alpha',section:'processes',mode:'replace'});await control('advance',{seconds:85500});mark('old mount expires while later process generation stays available');await source(page,'Mounts');await expect(rows(page)).toHaveCount(0);await expect(panel(page)).toContainText('Original observations have expired');const current=await get(endpoint());expect(current.volumes.status).toBe('expired');expect(current.volumes.complete.retainedUntil).toBe(original.volumes.complete.retainedUntil);expect(current.processes.status).toBe('available');await source(page,'Processes');await expect(rows(page)).toHaveCount(100);await clean(page);
   });
