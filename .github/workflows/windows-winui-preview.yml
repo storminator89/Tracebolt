@@ -1,0 +1,89 @@
+name: Build WinUI 3 design preview
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/windows-winui/**'
+      - '.github/workflows/windows-winui-preview.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'deploy/windows-winui/**'
+      - '.github/workflows/windows-winui-preview.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winui-design-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    name: Compile design preview (${{ matrix.platform }})
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x64
+            rid: win-x64
+            machine: 34404 # IMAGE_FILE_MACHINE_AMD64
+          - platform: ARM64
+            rid: win-arm64
+            machine: 43620 # IMAGE_FILE_MACHINE_ARM64
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: '1'
+      PROJECT: deploy/windows-winui/Tracebolt.Setup
+      PLATFORM: ${{ matrix.platform }}
+      RID: ${{ matrix.rid }}
+      EXPECTED_PE_MACHINE: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: deploy/windows-winui/Tracebolt.Setup/global.json
+      - name: Restore and compile XAML without launching the application
+        shell: pwsh
+        working-directory: ${{ env.PROJECT }}
+        run: |
+          dotnet restore Tracebolt.Setup.csproj "-p:Platform=$env:PLATFORM" --locked-mode --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = Join-Path $env:RUNNER_TEMP 'winui-preview'
+          dotnet publish Tracebolt.Setup.csproj --configuration Release --runtime $env:RID "-p:Platform=$env:PLATFORM" -p:ContinuousIntegrationBuild=true --no-restore --output $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Inspect PE architecture and self-contained output (no execution)
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'winui-preview'
+          foreach ($name in 'Tracebolt.Setup.Preview.exe','Microsoft.UI.Xaml.dll','coreclr.dll','resources.pri') {
+            if (!(Test-Path (Join-Path $out $name) -PathType Leaf)) { throw "Missing published file: $name" }
+          }
+          $reader = [IO.BinaryReader]::new([IO.File]::OpenRead((Join-Path $out 'Tracebolt.Setup.Preview.exe')))
+          try {
+            if ($reader.ReadUInt16() -ne 0x5a4d) { throw 'Not an MZ image' }
+            $reader.BaseStream.Position = 0x3c
+            $reader.BaseStream.Position = $reader.ReadInt32()
+            if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne [int]$env:EXPECTED_PE_MACHINE) {
+              throw 'Entry point does not match the requested architecture'
+            }
+          } finally { $reader.Dispose() }
+          @("Tracebolt.Setup.Preview.exe", "Visual preview only; no agent is installed.", "Source: $env:GITHUB_SHA", "Architecture: $env:RID") |
+            Set-Content (Join-Path $out 'BUILD.txt') -Encoding utf8NoBOM
+          Get-ChildItem -File -Recurse $out | Sort-Object FullName | ForEach-Object {
+            $rel = [IO.Path]::GetRelativePath($out, $_.FullName).Replace('\','/')
+            '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $rel
+          } | Set-Content (Join-Path $env:RUNNER_TEMP 'SHA256SUMS') -Encoding utf8NoBOM
+          Move-Item (Join-Path $env:RUNNER_TEMP 'SHA256SUMS') (Join-Path $out 'SHA256SUMS')
+      - name: Upload unsigned preview folder, not a production installer
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.0
+        with:
+          name: tracebolt-winui-design-preview-${{ matrix.rid }}-unsigned
+          path: ${{ runner.temp }}/winui-preview/
+          retention-days: 7
+          if-no-files-found: error
