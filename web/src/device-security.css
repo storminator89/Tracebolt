@@ -16,3 +16,8 @@
 .inventory-legacy-source button { margin-top: var(--space-sm); }
 .inventory-preview-intro { padding: var(--space-md) 0; }
 .inventory-preview-intro p { color: var(--secondary); line-height: 1.6; }
+
+/* Keyboard scrolling leaves the table outline and each mapping summary in view. */
+.device-security-workspace .package-table-scroll,
+.device-security-workspace .package-row-details summary { scroll-margin-block: 8px; }
+.device-security-workspace .package-row-details summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
