@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ChevronRight, List, Search } from 'lucide-react';
+import { ChevronRight, List, RefreshCw, Search } from 'lucide-react';
 import { AUTH_REQUIRED_EVENT } from './api';
 import { useLocale } from './i18n';
 import { fullDate } from './utils';
@@ -53,6 +53,7 @@ function WindowsLogSample({ resource, contentAccess, onOpenHistory }: WindowsLog
     const [directTarget, setDirectTarget] = useState<Header | null>(null);
     const [inspected, setInspected] = useState<{ key: string; row: Header } | null>(null);
     const returnRow = useRef<HTMLTableRowElement | null>(null);
+    const channelFilter = useRef<HTMLSelectElement>(null);
     const priorHeader = useRef('');
     const priorHadHeaders = useRef(false);
     const clear = () => { setFilters(initialFilters); setPage({ generation: '', index: 0 }); };
@@ -123,10 +124,10 @@ function WindowsLogSample({ resource, contentAccess, onOpenHistory }: WindowsLog
     const update = (name: keyof typeof filters, value: string) => { setFilters(current => ({ ...current, [name]: value })); setPage({ generation: '', index: 0 }); };
     const canPrevious = Boolean(events && rows.length > 0 && index > 0 && !resource.loading), canNext = Boolean(events && rows.length > 0 && index + 1 < pageCount && !resource.loading);
     const columns = [de ? 'Ereigniszeit' : 'Event time', de ? 'Kanal' : 'Channel', de ? 'Stufe' : 'Level', 'Provider', de ? 'Ereignis-ID' : 'Event ID', de ? 'Datensatz-ID' : 'Record ID'];
-    const showActions = Boolean(contentAccess?.admin);
-    const showSelection = showActions && bulk;
+    const showActions = Boolean(contentAccess);
+    const showSelection = Boolean(contentAccess?.admin && bulk);
     const actionHeading = showSelection ? (de ? 'Auswahl' : 'Select') : (de ? 'Meldung' : 'Message');
-    const messageAction = de ? 'Meldung öffnen' : 'Open message';
+    const messageAction = contentAccess?.admin ? (de ? 'Meldung öffnen' : 'Open message') : (de ? 'Ereignisdetails' : 'Event details');
     const current = events || resource.loading;
     const inspecting = inspected?.key === headerKey && !content.uncertain && !content.paused && content.failure !== 'session' ? inspected.row : null;
     const viewerTarget = current && !bulk ? inspecting ?? directTarget ?? content.report?.events[0]?.event ?? null : null;
@@ -152,20 +153,26 @@ function WindowsLogSample({ resource, contentAccess, onOpenHistory }: WindowsLog
     } : undefined;
     const messages = contentAccess && showContent && <WindowsEventContentPanel id={viewerId} key={activeContent ? `request:${content.reset}` : `${selectionKey}:${bulk}`} resource={current ? content : { ...content, view: null, report: null }} selected={current ? selected : []} headers={events} activeRequest={activeRequest} admin={contentAccess.admin} insecure={contentAccess.insecure} bulk={bulk} directTarget={viewerTarget} directReview={reviewing} inspection={inspection} clearSelection={clearSelection} returnToEvent={returnToEvent} onOpenHistory={onOpenHistory}/>;
     return <section className="windows-log-sample" aria-labelledby={`${filterId}-heading`}>
-        <div className="windows-inventory-section-header"><div><h2 id={`${filterId}-heading`}>{de ? 'Windows-Ereignisse' : 'Windows events'}</h2><p className="windows-log-status" role={resource.error ? 'alert' : 'status'}>{state}{events && <time dateTime={events.collectedAt}>{fullDate(events.collectedAt)}</time>}</p></div><button type="button" className="button small" disabled={resource.loading || resource.error === 'session' || resource.status === 'revoked'} onClick={resource.refresh}>{de ? 'Stichprobe aktualisieren' : 'Refresh sample'}</button></div>
+        <div className="windows-log-toolbar">
+            <h2 id={`${filterId}-heading`}>{de ? 'Windows-Ereignisse' : 'Windows events'}</h2>
+            <p className="windows-log-status" data-stale={resource.eventsStale || undefined} role={resource.error ? 'alert' : 'status'}>
+                <span>{state}</span>{events && <time dateTime={events.collectedAt}>{fullDate(events.collectedAt)}</time>}
+            </p>
+            <button type="button" className="button small windows-log-refresh" aria-label={de ? 'Stichprobe aktualisieren' : 'Refresh sample'} title={de ? 'Stichprobe aktualisieren' : 'Refresh sample'} disabled={resource.loading || resource.error === 'session' || resource.status === 'revoked'} onClick={resource.refresh}>
+                <RefreshCw size={16} aria-hidden="true"/><span aria-hidden="true">{de ? 'Aktualisieren' : 'Refresh'}</span>
+            </button>
+        </div>
         {showMessagesFirst && messages}
         {hasFilters && <><fieldset className="windows-logs-filters" aria-describedby={`${filterId}-scope`}><legend className="sr-only">{de ? 'Stichprobe filtern' : 'Filter sample'}</legend>
-            <div className="windows-logs-filter"><label htmlFor={`${filterId}-channel`}>{de ? 'Kanal' : 'Channel'}</label><select id={`${filterId}-channel`} value={filters.channel} onChange={event => update('channel', event.target.value)}><option value="">{de ? 'Alle Kanäle' : 'All channels'}</option><option>Application</option><option>System</option></select></div>
-            <div className="windows-logs-filter"><label htmlFor={`${filterId}-level`}>{de ? 'Stufe' : 'Level'}</label><select id={`${filterId}-level`} value={filters.level} onChange={event => update('level', event.target.value)}><option value="">{de ? 'Alle Stufen' : 'All levels'}</option>{levels.slice(1).map((label, i) => <option key={i} value={i + 1}>{label}</option>)}<option value="unknown">{levels[0]}</option></select></div>
-            <label>Provider<input type="search" autoComplete="off" spellCheck={false} maxLength={256} value={filters.provider} onChange={event => update('provider', event.target.value)}/></label>
-            <label>{de ? 'Ereignis-ID' : 'Event ID'}<input type="text" autoComplete="off" inputMode="numeric" maxLength={5} aria-invalid={!validId} aria-describedby={!validId ? `${filterId}-error` : undefined} value={filters.eventId} onChange={event => update('eventId', event.target.value)}/></label>
-            <button type="button" className="button small" disabled={!Object.values(filters).some(Boolean)} onClick={clear}>{de ? 'Filter zurücksetzen' : 'Reset filters'}</button>
+            <select ref={channelFilter} aria-label={de ? 'Kanal' : 'Channel'} value={filters.channel} onChange={event => update('channel', event.target.value)}><option value="">{de ? 'Alle Kanäle' : 'All channels'}</option><option>Application</option><option>System</option></select>
+            <select aria-label={de ? 'Stufe' : 'Level'} value={filters.level} onChange={event => update('level', event.target.value)}><option value="">{de ? 'Alle Stufen' : 'All levels'}</option>{levels.slice(1).map((label, i) => <option key={i} value={i + 1}>{label}</option>)}<option value="unknown">{levels[0]}</option></select>
+            <input aria-label="Provider" placeholder="Provider" type="search" autoComplete="off" spellCheck={false} maxLength={256} value={filters.provider} onChange={event => update('provider', event.target.value)}/>
+            <input aria-label={de ? 'Ereignis-ID' : 'Event ID'} placeholder={de ? 'Ereignis-ID' : 'Event ID'} type="text" autoComplete="off" inputMode="numeric" maxLength={5} aria-invalid={!validId} aria-describedby={!validId ? `${filterId}-error` : undefined} value={filters.eventId} onChange={event => update('eventId', event.target.value)}/>
+            {Object.values(filters).some(Boolean) && <button type="button" className="button small" onClick={() => { clear(); channelFilter.current?.focus(); }}>{de ? 'Filter zurücksetzen' : 'Reset filters'}</button>}
+            {events && rows.length > 0 && contentAccess?.admin && (canSelect || bulk) && <button type="button" className="text-button windows-log-bulk" aria-pressed={bulk} disabled={activeContent} onClick={() => { setBulk(!bulk); clearSelection(); }}>{de ? 'Mehrere auswählen' : 'Select multiple'}</button>}
         </fieldset>
         <p id={`${filterId}-scope`} className="sr-only">{de ? 'Provider: wörtlicher Teiltext. Ereignis-ID: exakter Wert. Neueste Ereignisse zuerst.' : 'Provider: literal text match. Event ID: exact value. Newest event time first.'}</p>
         {!validId && <p id={`${filterId}-error`} role="alert">{de ? 'Ereignis-ID von 0 bis 65535 eingeben.' : 'Enter an event ID from 0 to 65535.'}</p>}</>}
-        {events && rows.length > 0 && showActions && (canSelect || bulk) && <div className="windows-logs-read-actions">
-            <button type="button" className="text-button" aria-pressed={bulk} disabled={activeContent} onClick={() => { setBulk(!bulk); clearSelection(); }}>{de ? 'Mehrere auswählen' : 'Select multiple'}</button>
-        </div>}
         <p id={`${filterId}-read-notice`} className="sr-only">{de ? 'Meldungen können sensible Daten enthalten.' : 'Messages may contain sensitive data.'}</p>
         <div className="windows-log-workspace" data-message-open={Boolean(viewerTarget)}>
         <div className="windows-log-list">
@@ -174,7 +181,7 @@ function WindowsLogSample({ resource, contentAccess, onOpenHistory }: WindowsLog
                 const isOpen = Boolean(viewerTarget && sameSelectedEvent(viewerTarget, row));
                 return <tr key={`${row.channel}:${row.recordId}`} tabIndex={-1} data-message-open={isOpen || undefined}>
                 {showSelection && <td data-label={de ? 'Auswahl' : 'Select'}><input type="checkbox" aria-label={`${de ? 'Auswählen' : 'Select'} ${row.channel} ${row.recordId}`} checked={selected.some(e => e.channel === row.channel && e.recordId === row.recordId)} disabled={!canSelect || !validSelectedEvent(row) || selected.length >= 16 && !selected.some(e => e.channel === row.channel && e.recordId === row.recordId)} onChange={() => toggle(row)}/></td>}
-                {showActions && !showSelection && <td data-label={actionHeading}><button type="button" className="windows-log-read-button" aria-describedby={`${filterId}-read-notice`} aria-expanded={isOpen} aria-controls={isOpen ? viewerId : undefined} aria-label={`${messageAction} · ${row.channel} ${row.recordId}`} disabled={activeContent || content.paused || content.busy === 'cancel' || !validSelectedEvent(row)} onClick={event => openMessage(row, event.currentTarget)}>{de ? 'Öffnen' : 'Open'}<ChevronRight size={16} aria-hidden="true"/></button></td>}
+                {showActions && !showSelection && <td data-label={actionHeading}><button type="button" className="windows-log-read-button" aria-describedby={contentAccess?.admin ? `${filterId}-read-notice` : undefined} aria-expanded={isOpen} aria-controls={isOpen ? viewerId : undefined} aria-label={`${messageAction} · ${row.channel} ${row.recordId}`} disabled={activeContent || content.paused || content.busy === 'cancel' || !validSelectedEvent(row)} onClick={event => openMessage(row, event.currentTarget)}>{de ? 'Öffnen' : 'Open'}<ChevronRight size={16} aria-hidden="true"/></button></td>}
                 <td data-label={columns[0]}><time dateTime={row.timestamp}>{fullDate(row.timestamp)}</time></td><td data-label={columns[1]}>{row.channel}</td><td data-label={columns[2]}><span className="windows-log-level" data-level={row.level}>{levels[row.level] ?? levels[0]} ({row.level})</span></td><td data-label={columns[3]}>{row.provider}</td><td data-label={columns[4]}>{row.eventId}</td><td data-label={columns[5]}>{row.recordId}</td>
             </tr>; })}</tbody></table></div>
         </>)}

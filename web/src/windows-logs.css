@@ -2,26 +2,31 @@
 /* Hallmark · pre-emit critique: P4 H5 E4 S4 R4 V3 · the two read surfaces get distinct entry points without duplicating a table. */
 .windows-logs{min-width:0;container-type:inline-size}
 .windows-logs h2{font-size:var(--text-section);min-width:0;overflow-wrap:break-word;text-wrap:balance}
-.windows-logs-modes{display:flex;align-items:center;gap:.25rem;flex-wrap:wrap;margin-bottom:var(--space-md);border-bottom:1px solid var(--line)}
+.windows-logs-modes{display:flex;align-items:center;gap:.25rem;flex-wrap:wrap;margin-bottom:var(--space-sm);border-bottom:1px solid var(--line)}
 .windows-logs-modes button{display:inline-flex;gap:.45rem;align-items:center;min-height:2.65rem;padding:.4rem .8rem;border-bottom:2px solid transparent;color:var(--secondary);font-weight:600}
 .windows-logs-modes button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--accent)}
 .windows-logs-modes button:hover{background:var(--panel)}
 .windows-logs-modes button:active{background:var(--panel-soft)}
 .windows-logs-modes button:focus-visible,.windows-logs :is(input,select,summary):focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 .windows-logs-boundary,.windows-log-status{font-size:var(--text-meta);color:var(--secondary);line-height:1.45}
-.windows-log-status{display:flex;gap:.35rem var(--space-md);flex-wrap:wrap;margin:.55rem 0 0}
+.windows-log-toolbar{display:flex;align-items:center;gap:var(--space-xs) var(--space-sm);flex-wrap:wrap}
+.windows-log-status{display:flex;gap:.25rem .5rem;flex-wrap:wrap;margin:0}
+.windows-log-status[data-stale=true] span{color:var(--warning)}
+.windows-log-refresh{display:inline-flex;align-items:center;gap:.45rem;margin-inline-start:auto;min-height:44px}
 .windows-log-status[role=alert]{color:var(--warning)}
 .windows-logs-channels{display:flex;gap:.6rem 1.3rem;flex-wrap:wrap;list-style:none;margin:.6rem 0;padding:0}
 .windows-logs-channels li{display:flex;flex-wrap:wrap;gap:.2rem .5rem;font-size:var(--text-meta);overflow-wrap:anywhere}
 .windows-logs-channels li span{color:var(--secondary)}
 .windows-logs-channels li span:nth-child(n+3){font-size:var(--text-meta)}
-.windows-logs-filters{display:flex;flex-wrap:wrap;align-items:end;gap:.8rem;border:0;border-top:1px solid var(--line);padding:.75rem 0 0;min-width:0;margin:.9rem 0 .75rem}
-.windows-logs-filters>label,.windows-logs-filter{display:flex;flex:1 1 7.5rem;min-width:0;flex-direction:column;gap:.35rem;font-size:var(--text-meta)}
-.windows-logs-filters input,.windows-logs-filters select{width:100%;min-height:2.4rem;min-width:0;padding:.4rem .55rem;border:1px solid var(--line);border-radius:var(--radius-section);background:var(--bg);color:var(--text);font:inherit}
+.windows-logs-filters{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;border:0;padding:0;min-width:0;margin:.5rem 0}
+.windows-logs-filters :is(input,select){flex:0 1 auto;min-height:44px;min-width:0;padding:.4rem .6rem;border:1px solid var(--line);border-radius:var(--radius-section);background:var(--panel);color:var(--text);font:inherit;font-size:var(--text-meta)}
+.windows-logs-filters input[type=search]{flex:0 1 16rem}
+.windows-logs-filters input[inputmode=numeric]{width:8rem}
+.windows-logs-filters input::placeholder{color:var(--secondary);opacity:1}
+.windows-log-bulk{font-size:var(--text-meta);margin-inline-start:auto}
 .windows-logs .windows-inventory-table :is(td,th){padding-block:.7rem}
 .windows-logs .windows-inventory-table time{font-variant-numeric:tabular-nums}
-.windows-logs-read-actions{display:flex;justify-content:flex-end;margin-block:var(--space-xs);font-size:var(--text-meta)}
-.windows-logs-read-actions button{min-height:44px}
+.windows-logs-filters button{min-height:44px}
 .windows-log-read-button{display:inline-flex;align-items:center;gap:var(--space-2xs);min-height:44px;min-width:44px;padding-inline:var(--space-xs);border:1px solid var(--line);border-radius:var(--radius-section);color:var(--accent);font-weight:600}
 .windows-log-read-button:enabled:hover{border-color:var(--accent);color:var(--text)}
 .windows-log-read-button:enabled:active{background:var(--accent-soft)}
@@ -42,6 +47,9 @@
 .windows-logs-pages[hidden]{display:none}
 .windows-logs-pages button[aria-disabled=true]{opacity:.5;cursor:not-allowed}
 @media(max-width:640px){
-    .windows-logs-filters>label,.windows-logs-filter{flex-basis:calc(50% - .75rem)}
+    .windows-log-toolbar h2{order:0}
+    .windows-log-refresh{order:1}
+    .windows-log-status{order:2;flex-basis:100%}
+    .windows-logs-filters :is(select,input[type=search],input[inputmode=numeric]){flex:1 1 calc(50% - .25rem);width:0}
     .windows-logs-pages button,.windows-logs-filters button,.windows-logs-modes button{min-height:2.75rem}
 }

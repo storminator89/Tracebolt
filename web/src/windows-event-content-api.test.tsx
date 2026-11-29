@@ -355,7 +355,23 @@ describe('real event-content hook, API and Logs integration', () => {
     it('rejects unknown fields and arbitrary error prose', async () => {
         transform = v => ({ ...v, extra: 'private-field' }); await setup(); select(); submit(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private-field'); expect(document.querySelector('.windows-event-message')).toBeNull();
     });
-    it('named read users neither probe nor enqueue content', async () => { render(<WindowsLogsPanel resource={inventory()} contentAccess={{ ...access, admin: false }}/>); await flush(); expect(calls).toHaveLength(0); expect(screen.queryByRole('button', { name: /^Open message/ })).toBeNull(); expect(screen.queryByRole('checkbox')).toBeNull(); expect(screen.queryByRole('button', { name: 'Review selection' })).toBeNull(); });
+    it('lets named read users inspect event headers without probing or requesting message text', async () => {
+        render(<WindowsLogsPanel resource={inventory()} contentAccess={{ ...access, admin: false }}/>);
+        const details = screen.getByRole('button', { name: 'Event details · Application 18446744073709551615' });
+        fireEvent.click(details);
+        await flush();
+
+        const viewer = screen.getByRole('region', { name: 'Event message' });
+        expect(viewer).toHaveTextContent('Record 18446744073709551615');
+        expect(viewer).toHaveTextContent('Sign in as an administrator to read message text.');
+        expect(within(viewer).getAllByRole('button')).toHaveLength(1);
+        expect(screen.queryByRole('checkbox')).toBeNull();
+        fireEvent.click(within(viewer).getByRole('button', { name: 'Close' }));
+        await flush();
+        expect(viewer).not.toBeInTheDocument();
+        expect(details.closest('tr')).toHaveFocus();
+        expect(calls).toHaveLength(0);
+    });
     it('rejects opaque session replacement and state rollback', async () => {
         await setup(); select(); submit(); await flush(); view = { ...view, sessionBinding: 'a'.repeat(64) }; fireEvent.click(screen.getByRole('button', { name: 'Check content status' })); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('session ended'); expect(document.querySelector('.windows-event-message')).toBeNull();
     });

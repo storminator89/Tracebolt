@@ -91,7 +91,8 @@ export function WindowsEventContentPanel({ id, resource, selected, headers, acti
     const progress = resource.busy && resource.busy !== 'status' ? requestProgress[resource.busy][de ? 1 : 0] : null;
     const directPhase = resource.failure || resource.uncertain || resource.report ? null : progress
         ?? (lost ? endpointMessages.result_lost[de ? 1 : 0] : endpointStatus ? endpointMessages[endpointStatus][de ? 1 : 0] : requestStatus);
-    const inspectionStatus = inspection?.checking ? (de ? 'Abrufstatus wird geprüft …' : 'Checking message availability…')
+    const inspectionStatus = !admin ? (de ? 'Meldungstexte sind mit einer Administratorsitzung verfügbar.' : 'Sign in as an administrator to read message text.')
+        : inspection?.checking ? (de ? 'Abrufstatus wird geprüft …' : 'Checking message availability…')
         : inspection?.read ? (de ? 'Meldung kann abgerufen werden.' : 'The message is ready to read.')
         : v?.localStatus === 'stale' ? (de ? 'Das Gerät hat länger keinen Meldungsstatus gesendet. Prüfe die Geräteverbindung.' : 'The device hasn’t reported its message status recently. Check its connection.')
         : v?.localStatus === 'disabled' ? (de ? 'Der Meldungsabruf ist auf diesem Gerät deaktiviert.' : 'Message reads are disabled on this device.')
@@ -107,14 +108,14 @@ export function WindowsEventContentPanel({ id, resource, selected, headers, acti
             {direct ? <button type="button" className="button small" onClick={close}>{!finished && canClose ? de ? 'Abruf abbrechen' : 'Cancel read' : de ? 'Schließen' : 'Close'}</button>
                 : admin && <button type="button" className="button small" disabled={Boolean(resource.busy) || resource.failure === 'session'} onClick={resource.refresh}>{de ? 'Inhaltsstatus prüfen' : 'Check content status'}</button>}
         </div>
-        {direct && <div className="windows-event-direct-target"><strong>{direct.provider}</strong><span>{direct.channel} · {de ? 'Ereignis' : 'Event'} {direct.eventId}</span><time dateTime={direct.timestamp}>{fullDate(direct.timestamp)}</time></div>}
+        {direct && <div className="windows-event-direct-target"><strong>{direct.provider}</strong><span>{direct.channel} · {de ? 'Ereignis' : 'Event'} {direct.eventId} · {de ? 'Datensatz' : 'Record'} {direct.recordId}</span><time dateTime={direct.timestamp}>{fullDate(direct.timestamp)}</time></div>}
         {inspection ? <>
             <p role="status">{inspectionStatus}</p>
-            <div className="windows-event-content-actions">
+            {admin && <div className="windows-event-content-actions">
                 {inspection.read ? <button type="button" className="button primary" onClick={inspection.read}>{de ? 'Meldung abrufen' : 'Read message'}</button>
                     : <button type="button" className="button small" disabled={inspection.checking} onClick={inspection.refresh}>{de ? 'Status aktualisieren' : 'Refresh status'}</button>}
                 {historyAlternative && <button type="button" className="text-button" onClick={onOpenHistory}>{de ? 'Verlauf öffnen' : 'Open event history'}</button>}
-            </div>
+            </div>}
         </> : <>
         {eligible && bulk && !selected.length && !open && <p>{de ? 'Ereignisse oben auswählen.' : 'Select events above.'}</p>}
         {!admin ? <p>{de ? 'Meldungstexte sind Administratoren vorbehalten.' : 'An administrator session is required to read messages.'}</p> : !eligible && !resource.busy && !resource.failure && !open && !resource.uncertain && !resource.paused && <div className="windows-event-content-availability">
