@@ -30,9 +30,9 @@ def fake_pe(machine=0x8664, kind="runtime", *, elevated=False, resources=b"", ex
     struct.pack_into("<I", data, 0x3C, 0x80)
     data[0x80:0x84] = b"PE\0\0"
     header, opt_size = 0x98, 240
-    struct.pack_into("<HHIIIHH", data, 0x84, machine, 1, 0, 0, 0, opt_size, 0 if kind == "app" else 0x2000)
+    struct.pack_into("<HHIIIHH", data, 0x84, machine, 1, 0, 0, 0, opt_size, 0 if kind in ("app", "managed") else 0x2000)
     struct.pack_into("<H", data, header, 0x20B)
-    struct.pack_into("<H", data, header + 68, 2 if kind == "app" else 3)
+    struct.pack_into("<H", data, header + 68, 2 if kind in ("app", "managed") else 3)
     struct.pack_into("<I", data, header + 108, 16)
     struct.pack_into("<8sIIII", data, header + opt_size, b".fixture", len(data) - RAW, RESOURCE, len(data) - RAW, RAW)
 
@@ -162,6 +162,11 @@ class DevAssembly(unittest.TestCase):
                 "appXbf": [], "publishedPriOrXbf": [],
                 "managedResourceDirectory": {"bytes": len(data), "sha256": asm.sha(data)},
             })
+
+    def test_native_only_dll_with_managed_filename_is_refused(self):
+        (self.publish / (asm.HOST + ".dll")).write_bytes(fake_pe(self.machine, "runtime"))
+        with self.assertRaisesRegex(asm.Refused, "CLR assembly header"):
+            self.assemble()
 
     def test_core_commit_kind_digest_and_builder_are_enforced(self):
         for field, wrong, pattern in (

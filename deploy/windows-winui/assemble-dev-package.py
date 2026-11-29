@@ -266,8 +266,13 @@ class PE:
 
     def managed_resources(self) -> dict | None:
         rva, size = self.directory(14)
-        self.check(self.dll and size >= 72, "does not contain a CLR assembly header")
-        cli = self.map(rva, 72)
+        # WinExe compiles a managed entry-point assembly even when the apphost
+        # gives the assembly a .dll filename. Only native DLLs require the
+        # COFF IMAGE_FILE_DLL flag; identify this file by its CLI header.
+        self.check(rva != 0 and 72 <= size <= 4096, "does not contain a CLR assembly header")
+        cli = self.map(rva, size)
+        header_size, = struct.unpack_from("<I", self.data, cli)
+        self.check(72 <= header_size <= size, "has an invalid CLR assembly header size")
         meta_rva, meta_size = struct.unpack_from("<II", self.data, cli + 8)
         self.check(meta_size >= 16, "has no bounded CLR metadata")
         offset = self.map(meta_rva, meta_size)
