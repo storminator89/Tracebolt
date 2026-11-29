@@ -23,6 +23,8 @@ const (
 	idReviewText        = 204
 	idOperationText     = 205
 	idInputText         = 206
+	idStep              = 207
+	idDivider           = 208
 	minimumClientWidth  = 600
 	minimumClientHeight = 440
 )
@@ -53,8 +55,10 @@ func fitWindow(work box, dpi, frameWidth, frameHeight int) (box, bool) {
 		work.Height < scaleUp(minimumClientHeight, dpi)+frameHeight {
 		return box{}, false
 	}
-	width := min(scale(840, dpi)+frameWidth, work.Width)
-	height := min(scale(680, dpi)+frameHeight, work.Height)
+	// The first screen is a file choice, not a document viewer. Start with a
+	// compact sheet; preserve the operator's window size as they advance.
+	width := min(scale(720, dpi)+frameWidth, work.Width)
+	height := min(scale(464, dpi)+frameHeight, work.Height)
 	return box{work.X + (work.Width-width)/2, work.Y + (work.Height-height)/2, width, height}, true
 }
 
@@ -72,7 +76,7 @@ func clampWindow(desired, work box, dpi, frameWidth, frameHeight int) (box, bool
 // layoutForClient takes physical pixels at the window's current DPI. Text areas
 // surrender space first and scroll; consent, status note and navigation never
 // leave the client area. At the minimum 600x440-DIP client, HTTP review still has
-// a 64-DIP scroll viewport and five 32-DIP, two-line checkbox rows.
+// at least a 64-DIP scroll viewport and five multiline checkbox rows.
 func layoutForClient(width, height, dpi int, p page, httpTest bool, automaticRenewal ...bool) (map[int]box, bool) {
 	if len(automaticRenewal) > 1 || len(automaticRenewal) == 1 && automaticRenewal[0] && httpTest {
 		return nil, false
@@ -84,30 +88,43 @@ func layoutForClient(width, height, dpi int, p page, httpTest bool, automaticRen
 	if w < minimumClientWidth || h < minimumClientHeight {
 		return nil, false
 	}
-	const margin, gap = 12, 8
-	contentWidth := w - 2*margin
-	buttonsY := h - margin - 30
-	noteY := buttonsY - gap - 36
-	bodyTop := 106
+	// One centered reading rail prevents very long lines on wide monitors.
+	// All header, body and footer controls share its two edges.
+	inset := 16
+	if w >= 680 {
+		inset = 28
+	}
+	contentWidth := min(848, w-2*inset)
+	left := (w - contentWidth) / 2
+	right := left + contentWidth
+	top := 10 + min(12, (h-minimumClientHeight)/8)
+	const gap, actionHeight = 8, 34
+	buttonsY := h - top - actionHeight
+	noteY := buttonsY - gap - 34
+	bodyTop := top + 78
 	bodyBottom := noteY - gap
 	l := map[int]box{
-		idHeading:    {margin, 12, contentWidth, 24},
-		idProvenance: {margin, 44, contentWidth, 54},
-		idNote:       {margin, noteY, contentWidth, 36},
-		idCancel:     {w - margin - 102, buttonsY, 102, 30},
-		idNext:       {w - margin - 102 - gap - 98, buttonsY, 98, 30},
-		idBack:       {w - margin - 102 - 2*gap - 2*98, buttonsY, 98, 30},
+		idStep:       {left, top + 5, contentWidth - 148, 20},
+		idProvenance: {right - 132, top, 132, 30},
+		idHeading:    {left, top + 36, contentWidth, 34},
+		idDivider:    {left, noteY - 5, contentWidth, 2},
+		idNote:       {left, noteY, contentWidth, 34},
+		idCancel:     {right - 100, buttonsY, 100, actionHeight},
+		idNext:       {right - 100 - gap - 104, buttonsY, 104, actionHeight},
+		idBack:       {right - 100 - 2*gap - 104 - 88, buttonsY, 88, actionHeight},
 	}
 	switch p {
 	case pageInput:
-		fileY := bodyBottom - 30
-		l[idInputText] = box{margin, bodyTop, contentWidth, fileY - 40 - gap - bodyTop}
-		l[idReadAdmin] = box{margin, fileY - 40, contentWidth, 32}
-		l[idSelectedFile] = box{margin, fileY, contentWidth - gap - 168, 30}
-		l[idChoose] = box{w - margin - 168, fileY, 168, 30}
-		l[idUninstall] = box{margin, buttonsY, 190, 30}
+		// The chooser is adjacent to its instruction and filename, not pinned
+		// to the bottom of the window. Extra height never stretches the copy.
+		l[idInputText] = box{left, bodyTop, contentWidth, 38}
+		fileY := bodyTop + 38 + 16
+		l[idChoose] = box{left, fileY, 144, 38}
+		l[idSelectedFile] = box{left + 144 + 12, fileY + 2, contentWidth - 144 - 12, 34}
+		l[idReadAdmin] = box{left, fileY + 38 + 16, contentWidth, 34}
+		l[idUninstall] = box{left, buttonsY, 164, actionHeight}
 	case pageReview:
-		l[idDetails] = box{margin, buttonsY, 190, 30}
+		l[idDetails] = box{left, buttonsY, 164, actionHeight}
 		ids := []int{idScope, idService, idIdentity, idCompared}
 		if httpTest {
 			ids = append(ids, idHTTPRisk)
@@ -115,13 +132,26 @@ func layoutForClient(width, height, dpi int, p page, httpTest bool, automaticRen
 		if len(automaticRenewal) == 1 && automaticRenewal[0] {
 			ids = append(ids, idAutomaticRenewal)
 		}
-		checkTop := bodyBottom - (len(ids)*32 + (len(ids)-1)*2)
-		l[idReviewText] = box{margin, bodyTop, contentWidth, checkTop - gap - bodyTop}
+		// Reserve a third line for the longest (Read admin) approval on narrow
+		// windows. Only the disclosure scrolls, never the consent actions.
+		scopeHeight := 34
+		if contentWidth < 660 {
+			scopeHeight = 50
+		}
+		const checkHeight, checkGap = 32, 2
+		checkTop := bodyBottom - scopeHeight - (len(ids)-1)*(checkHeight+checkGap)
+		l[idReviewText] = box{left, bodyTop, contentWidth, checkTop - gap - bodyTop}
+		y := checkTop
 		for i, id := range ids {
-			l[id] = box{margin, checkTop + i*34, contentWidth, 32}
+			height := checkHeight
+			if i == 0 {
+				height = scopeHeight
+			}
+			l[id] = box{left, y, contentWidth, height}
+			y += height + checkGap
 		}
 	case pageOperation:
-		l[idOperationText] = box{margin, bodyTop, contentWidth, bodyBottom - bodyTop}
+		l[idOperationText] = box{left, bodyTop, contentWidth, bodyBottom - bodyTop}
 	default:
 		return nil, false
 	}

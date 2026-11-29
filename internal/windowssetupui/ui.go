@@ -397,12 +397,38 @@ func provenance(c Config) string {
 		c.Version, c.Architecture, c.SourceCommit, c.PayloadSHA256)
 }
 
+func writeTrustValues(b *strings.Builder, t TrustPreview) {
+	fmt.Fprintf(b, "Manager ID: %s\r\nEnrollment origin: %s\r\nAgent origin: %s\r\n", t.ManagerID, t.EnrollmentOrigin, t.AgentOrigin)
+	for i, p := range t.Fingerprints {
+		fmt.Fprintf(b, "Trust SHA-256 %d: %s\r\n", i+1, p)
+	}
+}
+
+// Keep the default view readable without hiding, truncating, or replacing the
+// values the operator must independently verify. Details exposes the unchanged
+// complete profile, exact data categories, and optional-risk disclosures.
+func reviewScreenText(c Config, t TrustPreview, readAdmin, details bool) string {
+	if !readAdmin || details {
+		return reviewText(reviewProfile(c, readAdmin), t)
+	}
+	var b strings.Builder
+	b.WriteString("Read admin · 21 read scopes\r\n")
+	b.WriteString("Device, software, network, storage, security, users and event history. Identifiers and selected messages may contain personal data or secrets.\r\n")
+	if t.HTTPTest {
+		b.WriteString("Isolated HTTP test: invitation and telemetry are plaintext. Manager replies can be forged.\r\n")
+	}
+	if t.AutomaticRenewal {
+		b.WriteString("Optional renewal: seven-day certificates for the same identity and key.\r\n")
+	}
+	b.WriteString("\r\nVerify with your manager operator\r\n")
+	writeTrustValues(&b, t)
+	return b.String()
+}
+
 func reviewText(c Config, t TrustPreview) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "PUBLIC TRUST COMPARISON\r\nManager ID: %s\r\nEnrollment origin: %s\r\nAgent origin: %s\r\n", t.ManagerID, t.EnrollmentOrigin, t.AgentOrigin)
-	for i, p := range t.Fingerprints {
-		fmt.Fprintf(&b, "Trust SHA-256 %d: %s\r\n", i+1, p)
-	}
+	b.WriteString("PUBLIC TRUST COMPARISON\r\n")
+	writeTrustValues(&b, t)
 	b.WriteString("\r\nIndependently compare every value above with your authorized manager operator before checking the trust box. This does not replace the later device fingerprint comparison and manager approval.\r\n\r\n")
 	if t.HTTPTest {
 		b.WriteString("ISOLATED HTTP TEST: SEPARATE RISK APPROVAL REQUIRED\r\n")
