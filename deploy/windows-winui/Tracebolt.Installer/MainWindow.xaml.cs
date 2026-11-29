@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
@@ -73,6 +74,12 @@ public sealed partial class MainWindow : Window
             }
             else if (!_mutationEnabled)
                 ShowStatus(StartupStatus, "Development build", "You can review a profile. Installing and removing services require a verified distribution.", InfoBarSeverity.Informational);
+        }
+        catch (SecurityException)
+        {
+            _bridge = null;
+            _mutationEnabled = false;
+            ShowStatus(StartupStatus, "Setup unavailable", "Windows could not verify this account. No setup actions are available.", InfoBarSeverity.Error);
         }
         catch (UnauthorizedAccessException)
         {

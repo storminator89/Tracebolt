@@ -23,7 +23,9 @@ internal sealed class SetupBridge
 
     internal SetupBridge()
     {
-        using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
+        // IsInRole duplicates a primary token at Identification level before
+        // checking group membership. A query-only handle makes that check fail.
+        using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query | TokenAccessLevels.Duplicate);
         if (!GetTokenInformation(identity.AccessToken, 20, out uint elevated, sizeof(uint), out uint returned) ||
             returned != sizeof(uint) || elevated != 0 ||
             new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
