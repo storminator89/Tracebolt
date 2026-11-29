@@ -42,17 +42,17 @@ export function WindowsSessionContextPanel({ resource }: { resource: WindowsInve
     return <section className="windows-session-context" aria-label={c.title}>
         <div className="windows-inventory-section-header"><h3>{c.title}</h3><span className="windows-inventory-times">{c.captured} <time dateTime={context.collectedAt}>{fullDate(context.collectedAt)}</time></span></div>
         {resource.sessionContextStale && <p role="status" className="windows-inventory-caution">{c.stale}</p>}
+        <div className="windows-session-heading"><h4><Users size={17} aria-hidden="true"/>{c.sessions}</h4><span className="windows-session-quality">{c[sessions.quality]}</span></div>
+        {sessions.observedCount !== null && <p className="windows-inventory-count">{sessions.retainedCount} {c.shown} · {sessions.observedCount} {c.observed.toLocaleLowerCase(locale)}{sessions.truncatedCount ? ` · ${sessions.truncatedCount} ${c.omitted}` : ''}</p>}
+        {sessions.rows.length > 0 ? <div className="windows-inventory-table-wrap"><table className="windows-inventory-table windows-session-table"><caption className="sr-only">{c.sessions}</caption><thead><tr>{headers.map(header => <th key={header} scope="col">{header}</th>)}</tr></thead><tbody>{sessions.rows.map(row => <tr key={row.sessionId}>
+            <td data-label={c.id}>{row.sessionId}</td><td data-label={c.user}><bdi>{field(row.userName, row.userQuality)}</bdi></td><td data-label={c.domain}><bdi>{field(row.domainName, row.domainQuality)}</bdi></td><td data-label={c.state}>{c.states[row.state]}</td><td data-label={c.protocol}>{c.protocols[row.protocol]}</td>
+        </tr>)}</tbody></table></div> : <p role="status" className="windows-inventory-empty">{sessions.quality === 'observed' ? c.noRows : sessions.observedCount !== null ? c.noRetained : c.missing}</p>}
         <section className="windows-session-membership" aria-label={c.membership}>
             <h4><Building2 size={17} aria-hidden="true"/>{c.membership}</h4>
             <span className="windows-session-join-kind">{c.join[join.status]}</span>
             {join.status !== 'unjoined' && join.status !== 'unknown' && <bdi className="windows-session-join-name">{join.name ?? c.unknown}</bdi>}
             <span className="windows-session-quality">{c[join.quality]}</span>
         </section>
-        <div className="windows-session-heading"><h4><Users size={17} aria-hidden="true"/>{c.sessions}</h4><span className="windows-session-quality">{c[sessions.quality]}</span></div>
-        {sessions.observedCount !== null && <p className="windows-inventory-count">{sessions.retainedCount} {c.shown} · {sessions.observedCount} {c.observed.toLocaleLowerCase(locale)}{sessions.truncatedCount ? ` · ${sessions.truncatedCount} ${c.omitted}` : ''}</p>}
-        {sessions.rows.length > 0 ? <div className="windows-inventory-table-wrap"><table className="windows-inventory-table windows-session-table"><caption className="sr-only">{c.sessions}</caption><thead><tr>{headers.map(header => <th key={header} scope="col">{header}</th>)}</tr></thead><tbody>{sessions.rows.map(row => <tr key={row.sessionId}>
-            <td data-label={c.id}>{row.sessionId}</td><td data-label={c.user}><bdi>{field(row.userName, row.userQuality)}</bdi></td><td data-label={c.domain}><bdi>{field(row.domainName, row.domainQuality)}</bdi></td><td data-label={c.state}>{c.states[row.state]}</td><td data-label={c.protocol}>{c.protocols[row.protocol]}</td>
-        </tr>)}</tbody></table></div> : <p role="status" className="windows-inventory-empty">{sessions.quality === 'observed' ? c.noRows : sessions.observedCount !== null ? c.noRetained : c.missing}</p>}
         <details className="windows-session-details" key={binding}><summary>{c.details}</summary>
             <dl><div><dt>{c.source}</dt><dd>{c.sessionSource}</dd></div><div><dt>{c.count}</dt><dd>{sessions.observedCount ?? c.unknown}</dd></div><div><dt>{c.retained}</dt><dd>{sessions.retainedCount}</dd></div><div><dt>{c.truncated}</dt><dd>{sessions.truncatedCount ?? c.unknown}</dd></div></dl>
             {sessions.reason && <p className="windows-inventory-caution">{c.reasons[sessions.reason]}</p>}

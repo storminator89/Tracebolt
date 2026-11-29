@@ -120,24 +120,26 @@ describe('summary counts retain their existing text and actions', () => {
   // Glyph-width/typography variation remains in the rendered browser gallery.
   it.each([0, 1, 1234])(`${locale} preserves raw count %s without introducing grouping`, async count => {
    setLocale(locale, false); overview(count); const { container } = render(<App/>);
-   await waitFor(() => expect(container.querySelectorAll('.summary-strip strong')).toHaveLength(4));
-   expect([...container.querySelectorAll('.summary-strip strong')].map(value => value.textContent)).toEqual(Array(4).fill(String(count)));
-   expect([...container.querySelectorAll('.summary-strip button > div > span')].map(value => value.textContent)).toEqual(locale === 'en' ? ['1 Demo · 0 local', 'observed state', 'warning or critical', '0 critical'] : ['1 Demo · 0 lokal', 'beobachteter Zustand', 'Warnung oder kritisch', '0 kritisch']);
+   await waitFor(() => expect(container.querySelectorAll('.summary-strip strong')).toHaveLength(3));
+   expect([...container.querySelectorAll('.summary-strip strong')].map(value => value.textContent)).toEqual(Array(3).fill(String(count)));
+   expect([...container.querySelectorAll('.summary-strip button > div > span')].map(value => value.textContent)).toEqual(locale === 'en' ? ['1 Demo, 0 local'] : ['1 Demo, 0 lokal']);
   });
   it.each([false, true])(`${locale} keeps unavailable investigation count distinct from valid zero: available=%s`, async available => {
    setLocale(locale, false); overview(1, true, available); const { container } = render(<App/>);
-   await waitFor(() => expect(container.querySelectorAll('.summary-strip strong')).toHaveLength(4));
    if (available) await screen.findByText(locale === 'de' ? 'Keine offenen Untersuchungen' : 'No open investigations');
    else await waitFor(() => expect(container.querySelector('.investigation-failure')).toBeVisible());
-   await waitFor(() => expect(container.querySelectorAll('.summary-strip strong')[3]).toHaveTextContent(available ? '0' : '—'));
+   const count = container.querySelector('.attention-panel h2 .count');
+   if (available) expect(count).toHaveTextContent(/^0$/);
+   else expect(count).toBeNull();
   });
   it.each([0, 1, 2, 3])(`${locale} preserves summary shortcut %s`, async index => {
    setLocale(locale, false); overview(1); const { container } = render(<App/>);
-   await waitFor(() => expect(container.querySelectorAll('.summary-strip button')).toHaveLength(4));
+   await waitFor(() => expect(container.querySelectorAll('.summary-strip button')).toHaveLength(3));
    const buttons = container.querySelectorAll('.summary-strip button');
-   const names = locale === 'en' ? ['Total devices', 'Normal', 'Needs attention', 'Open investigations'] : ['Geräte gesamt', 'Unauffällig', 'Aufmerksamkeit', 'Offene Untersuchungen'];
-   expect(buttons[index]).toHaveAccessibleName(expect.stringContaining(names[index]));
-   fireEvent.click(buttons[index]);
+   const names = locale === 'en' ? ['Total devices', 'Normal', 'Needs attention'] : ['Geräte gesamt', 'Unauffällig', 'Aufmerksamkeit'];
+   const shortcut = index === 3 ? container.querySelector('.attention-panel .section-head button')! : buttons[index];
+   expect(shortcut).toHaveAccessibleName(expect.stringContaining(index === 3 ? (locale === 'de' ? 'Alle ansehen' : 'View all') : names[index]));
+   fireEvent.click(shortcut);
    await waitFor(() => expect(window.location.hash).toBe(index === 3 ? '#/cases' : '#/devices'));
    if (index < 3) expect(screen.getByRole('combobox', { name: locale === 'de' ? 'Nach Status filtern' : 'Filter by status' })).toHaveValue(['all', 'healthy', 'needs-attention'][index]);
   });

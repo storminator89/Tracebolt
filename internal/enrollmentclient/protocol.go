@@ -193,7 +193,7 @@ func (s *session) claim(ctx context.Context) error {
 	var secret []byte
 	var e error
 	claimPath := "claim"
-	if s.l.Bootstrap.SchemaVersion == AutomaticBootstrapVersion {
+	if s.l.Bootstrap.SchemaVersion == AutomaticBootstrapVersion || s.l.Bootstrap.SchemaVersion == LocalPairingBootstrapVersion {
 		// Derive a stable internal claim secret without a prompt or another saved secret.
 		// The exact bootstrap schema in the ledger prevents adopting invitation state.
 		seed := s.key.Seed()

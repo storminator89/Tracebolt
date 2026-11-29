@@ -42,7 +42,7 @@ func appendWindowsAdapterContext(ctx context.Context, m Material, f frame, c win
 	f.WindowsAdapterContext = &s
 	f.Observation.GeneratedAt = time.Now().UTC()
 	f.Observation.Privacy = append(append([]string{}, f.Observation.Privacy...), windowsadapters.Privacy)
-	b, e := json.Marshal(f)
+	b, e := marshalWindowsComposedFrame(ctx, &f)
 	if e != nil {
 		return frame{}, nil, ErrObservation
 	}

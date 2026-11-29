@@ -33,12 +33,16 @@ function AddressList({ label, list, locale }: { label: string; list: WindowsAdap
 }
 export function WindowsAdapterContextPanel({ resource }: { resource: WindowsInventoryResource }) {
     const [locale] = useLocale(), c = copy[locale], snapshot = resource.adapterContext;
-    if (!snapshot) return resource.adapterContextExpired ? <p role="status" className="windows-inventory-empty">{c.expired}</p> : null;
+    if (!snapshot) {
+        if (resource.loading) return null;
+        const missing = locale === 'de' ? 'Keine Adapter-, DNS- oder Gateway-Daten gemeldet.' : 'No adapter, DNS or gateway observations reported.';
+        return <p role="status" className="windows-inventory-empty">{resource.adapterContextExpired ? c.expired : missing}</p>;
+    }
     const quality = snapshot.quality === 'observed' && snapshot.truncated ? c.bounded : c[snapshot.quality];
     const headers = [c.name, c.state, c.tx, c.rx, c.addresses];
     return <section aria-label={c.title} className="windows-adapter-context">
-        <div className="windows-inventory-section-header"><h3>{c.title}</h3><span className="windows-inventory-quality">{quality}</span></div>
-        <p className="windows-inventory-times">{c.captured} <time dateTime={snapshot.collectedAt}>{fullDate(snapshot.collectedAt)}</time></p>
+        <div className="windows-inventory-section-header"><h3>{c.title}</h3><span className="windows-inventory-times"><time dateTime={snapshot.collectedAt} title={c.captured}>{fullDate(snapshot.collectedAt)}</time></span></div>
+        <p className="windows-inventory-quality">{quality}</p>
         {resource.adapterContextStale && <p role="status" className="windows-inventory-caution">{c.stale}</p>}
         {(snapshot.quality === 'observed' || snapshot.quality === 'partial') && <p className="windows-inventory-count">{snapshot.rows.length} {c.shown} · {snapshot.countExact ? '' : `${c.atLeast} `}{snapshot.observedCount} {c.observedCount}</p>}
         {snapshot.truncated && <p className="windows-inventory-caution">{c.omitted}</p>}

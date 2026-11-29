@@ -23,10 +23,11 @@ export function windowsContactBrowserFixture(serverNow,origin=serverNow,phase='c
  if(!validWindowsContactView(value,windowsDeviceId))throw new Error('Invalid invented contact fixture');return value;
 }
 export async function exerciseWindowsContactHistory({page,expect,locale,width,shot,setPhase,mark,advance}){
- const de=locale==='de',panel=page.locator('.windows-contact'),refresh=panel.getByRole('button',{name:de?'Meldungsverlauf aktualisieren':'Refresh contact history',exact:true});
+ const de=locale==='de',panel=page.locator('.windows-contact'),refresh=page.getByRole('button',{name:de?'Status aktualisieren':'Refresh status',exact:true});
+ const history=page.getByRole('button',{name:de?'Meldungsverlauf':'Report history',exact:true});
  const metadata=page.getByRole('button',{name:de?'Gerätedaten aktualisieren':'Refresh device metadata',exact:true});
  const read=async()=>{await metadata.click();await expect(metadata).toBeEnabled();await refresh.click();await expect(refresh).toBeEnabled();};
- mark('contact-overdue');setPhase('contact-overdue');await read();
+ mark('contact-overdue');setPhase('contact-overdue');await read();await history.click();
  await expect(panel.getByText(de?'Meldung überfällig · Vorfall offen':'Report overdue · incident open',{exact:true})).toBeVisible();
  const receipt=await panel.locator('.windows-contact-times').first().locator('time').first().getAttribute('datetime');
  mark('contact-repeated');await refresh.click();await expect(panel.locator('.windows-contact-times').first().locator('time').first()).toHaveAttribute('datetime',receipt);
@@ -41,5 +42,5 @@ export async function exerciseWindowsContactHistory({page,expect,locale,width,sh
  mark('contact-recovered');setPhase('contact-recovered');await read();
  await expect(panel.getByText(de?'Aktuelle Meldung':'Recent report',{exact:true})).toBeVisible();await expect(panel.getByText(de?'Erholt':'Recovered',{exact:true})).toBeVisible();
  await expect(panel.getByText('wcontact_0000000000000001',{exact:true})).toBeVisible();
- await shot(page,`synthetic-windows-contact-recovered-${width}-${locale}`,windowsContactHistoryDisclosure);
+ await shot(page,`synthetic-windows-contact-recovered-${width}-${locale}`,windowsContactHistoryDisclosure);await history.click();
 }

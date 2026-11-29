@@ -9,7 +9,7 @@ import { windowsSessionContextView } from './windows-session-context-fixture';
 vi.mock('./api', async original => ({ ...await original<typeof import('./api')>(), request: vi.fn(), mutate: vi.fn() }));
 const flush = () => act(async () => {});
 function Harness({ session = 'fixture', device = windowsDeviceId, enabled = true }: { session?: string; device?: string; enabled?: boolean }) { return <WindowsInventoryWorkspace resource={useWindowsInventory(device, enabled, session)}/>; }
-const ready = async (locale = 'en') => { await flush(); fireEvent.click(screen.getByRole('tab', { name: locale === 'de' ? 'Benutzer / Sitzungen' : 'Users / Sessions' })); };
+const ready = async () => { await flush(); fireEvent.click(screen.getByRole('tab', { name: 'System' })); };
 const refresh = () => fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' }));
 const details = () => document.querySelector<HTMLDetailsElement>('.windows-session-details')!;
 const namesGone = () => { expect(screen.queryByText('fixture-alex')).toBeNull(); expect(screen.queryByText('FIXTURE-WORKGROUP')).toBeNull(); expect(document.querySelector('.windows-session-details')).toBeNull(); };
@@ -18,7 +18,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('Compact private Users / Sessions tab', () => {
     it.each(['en', 'de'] as const)('shows bounded rows, original capture and collapsed coverage in %s', async locale => {
-        setLocale(locale, false); render(<Harness/>); await ready(locale); const de = locale === 'de', panel = screen.getByRole('region', { name: de ? 'Benutzer / Sitzungen' : 'Users / Sessions' });
+        setLocale(locale, false); render(<Harness/>); await ready(); const de = locale === 'de', panel = screen.getByRole('region', { name: de ? 'Benutzer / Sitzungen' : 'Users / Sessions' });
         expect(within(panel).getByText('fixture-alex')).toBeVisible(); expect(within(panel).getByText('FIXTURE-WORKGROUP')).toBeVisible(); expect(within(panel).getByText(de ? 'Arbeitsgruppe' : 'Workgroup')).toBeVisible();
         expect(within(panel).getByText(de ? '3 angezeigt · 3 beobachtet' : '3 shown · 3 observed')).toBeVisible(); expect(within(panel).getByText(de ? 'Teilweise' : 'Partial')).toBeVisible();
         expect(panel.querySelector('time')).toHaveAttribute('dateTime', windowsView().snapshot!.collectedAt); expect(details().open).toBe(false);
@@ -46,11 +46,11 @@ describe('Compact private Users / Sessions tab', () => {
         const v = windowsSessionContextView(); v.sessionContext.join = { quality: 'denied', reason: 'windows_session_context_access_denied', status: 'unknown', name: null }; vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await ready(); expect(screen.getByText('Unknown membership')).toBeVisible(); expect(within(screen.getByRole('region', { name: 'Device membership' })).getByText('Access denied')).toBeVisible(); expect(screen.getByText('fixture-alex')).toBeVisible();
     });
     it('resets source detail on keyboard tab navigation and replacement identity', async () => {
-        render(<Harness/>); await ready(); fireEvent.click(details().querySelector('summary')!); const tab = screen.getByRole('tab', { name: 'Users / Sessions' }); fireEvent.keyDown(tab, { key: 'ArrowRight' }); expect(screen.getByRole('tab', { name: 'Hostname' })).toHaveFocus(); namesGone(); fireEvent.keyDown(screen.getByRole('tab', { name: 'Hostname' }), { key: 'ArrowLeft' }); expect(tab).toHaveFocus(); expect(details().open).toBe(false);
+        render(<Harness/>); await ready(); fireEvent.click(details().querySelector('summary')!); const tab = screen.getByRole('tab', { name: 'System' }); fireEvent.keyDown(tab, { key: 'ArrowRight' }); expect(screen.getByRole('tab', { name: 'Processes' })).toHaveFocus(); namesGone(); fireEvent.keyDown(screen.getByRole('tab', { name: 'Processes' }), { key: 'ArrowLeft' }); expect(tab).toHaveFocus(); expect(details().open).toBe(false);
         fireEvent.click(details().querySelector('summary')!); const v = windowsSessionContextView(); v.sessionContext.grantId = 'd'.repeat(32); v.sessionContext.generationId = v.snapshot!.generationId = `sample_${'9'.repeat(32)}`; v.sessionContext.sessions.rows[1].userName = 'fixture-replacement'; vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(details().open).toBe(false); expect(screen.queryByText('fixture-alex')).toBeNull(); expect(screen.getByText('fixture-replacement')).toBeVisible();
     });
     it('shows absent consent and rejects untrusted fields before rendering them', async () => {
-        vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); expect(screen.getByText(/Separate local approval/)).toBeVisible();
+        vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); expect(screen.getByText(/Session context is unavailable/)).toBeVisible();
         const v = windowsSessionContextView(); Object.assign(v.sessionContext.sessions.rows[0], { clientIP: 'private-marker' }); vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private-marker'); namesGone();
     });
 });

@@ -20,9 +20,9 @@ describe('Compact private Storage tab', () => {
     it.each(['en', 'de'] as const)('shows exact drive mapping, provider health and optional details in %s', async locale => {
         setLocale(locale, false); render(<Harness/>); await ready(locale); const de = locale === 'de', panel = document.querySelector('.windows-storage-context')!;
         expect(within(panel as HTMLElement).getAllByText('Fixture NVMe')[0]).toBeVisible(); expect(within(panel as HTMLElement).getByText('C:')).toBeVisible();
-        expect(panel).toHaveTextContent(de ? 'MSFT_PhysicalDisk-Zustand' : 'MSFT_PhysicalDisk health'); expect(panel).toHaveTextContent(de ? 'Fehlerfrei (0)' : 'Healthy (0)');
+        expect(panel).toHaveTextContent(de ? 'Gemeldeter Zustand' : 'Reported condition'); expect(panel).toHaveTextContent(de ? 'Fehlerfrei (0)' : 'Healthy (0)');
         expect(screen.getByLabelText('9007199254740993 ' + (de ? 'Bytes' : 'bytes'))).toBeVisible(); expect(screen.getByLabelText('18446744073709551615 ' + (de ? 'Bytes' : 'bytes'))).toBeVisible();
-        expect(details().open).toBe(false); expect(screen.getByText('provider-local-04')).not.toBeVisible();
+        expect(details().open).toBe(false); expect(screen.getByText('provider-local-04')).not.toBeVisible(); expect(within(panel as HTMLElement).getByText(/reports provider health|meldet den Provider-Zustand/)).not.toBeVisible();
         expect(panel.querySelector('time')).toHaveAttribute('datetime', windowsView().snapshot!.collectedAt); fireEvent.click(details().querySelector('summary')!);
         expect(screen.getByText('provider-local-04')).toBeVisible(); expect(screen.getByText('32768')).toBeVisible(); expect(details()).toHaveTextContent(de ? 'keine Datenträgernummer' : 'not an OS disk number');
         expect(panel).toHaveTextContent('SMART'); expect(panel).toHaveTextContent('Storage Spaces'); expect(panel.querySelector('a,img,iframe,button,form,input')).toBeNull(); expect(mutate).not.toHaveBeenCalled();
@@ -39,13 +39,24 @@ describe('Compact private Storage tab', () => {
     });
     it('shows the C: mapping independently of a later capacity capture', async () => {
         const v = windowsStorageContextView(); v.volumes.collectedAt = '2026-10-07T12:00:02Z'; vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await ready(); expect(document.querySelector('.windows-storage-drives')).toHaveTextContent('C:'); expect(screen.getByLabelText('9007199254740993 bytes')).toBeVisible(); expect(document.querySelector('.windows-storage-context time')).toHaveAttribute('datetime', '2026-10-07T12:00:00Z'); expect(document.querySelector('time[datetime="2026-10-07T12:00:02Z"]')).not.toBeNull(); expect(document.querySelector('.windows-inventory-table')).not.toHaveTextContent('C:');
+        expect(screen.getByRole('table', { name: 'Volumes' }).compareDocumentPosition(screen.getByRole('region', { name: 'Drives' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+    it('explains observed rows dropped from the report in one source status', async () => {
+        const v = windowsStorageContextView();
+        Object.assign(v.storageContext.drives, { quality: 'partial', reason: 'windows_storage_context_bounds', rows: [], observedCount: 3, countExact: true, complete: false, truncated: true });
+        vi.mocked(request).mockResolvedValue(v);
+        render(<Harness/>);
+        await ready();
+        const drives = within(screen.getByRole('region', { name: 'Drive letters' }));
+        expect(drives.getByText('0 shown · 3 observed · Limited by collection or report size')).toBeVisible();
+        expect(drives.queryByText(/access denied|no local drive letters/i)).toBeNull();
     });
     it('resets disclosures after navigation and replacement generation', async () => {
-        render(<Harness/>); await ready(); fireEvent.click(details().querySelector('summary')!); fireEvent.click(screen.getByRole('tab', { name: 'Hostname' })); namesGone(); await ready(); expect(details().open).toBe(false); fireEvent.click(details().querySelector('summary')!);
+        render(<Harness/>); await ready(); fireEvent.click(details().querySelector('summary')!); fireEvent.click(screen.getByRole('tab', { name: 'System' })); namesGone(); await ready(); expect(details().open).toBe(false); fireEvent.click(details().querySelector('summary')!);
         const v = windowsStorageContextView(); v.volumes.generationId = v.storageContext.generationId = v.snapshot!.generationId = `sample_${'9'.repeat(32)}`; vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(details().open).toBe(false);
     });
     it('shows consent absence and rejects unknown fields without rendering them', async () => {
-        vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); expect(screen.getByText(/Separate local approval/)).toBeVisible(); const v = windowsStorageContextView(); Object.assign(v.storageContext, { uniqueDeviceId: 'private-marker' }); vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private-marker'); namesGone();
+        vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); expect(screen.getByText('No drive letters or disk details in this report.')).toBeVisible(); const v = windowsStorageContextView(); Object.assign(v.storageContext, { uniqueDeviceId: 'private-marker' }); vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private-marker'); namesGone();
     });
     it('ages and expires private fields using original capture time', async () => {
         vi.useFakeTimers(); vi.setSystemTime(windowsNow); const v = windowsStorageContextView(); v.snapshot!.collectedAt = v.storageContext.collectedAt = '2026-10-07T11:58:10Z'; vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await ready(); expect(screen.queryByText(/Stale storage context;/)).toBeNull(); await act(async () => vi.advanceTimersByTimeAsync(1000)); expect(screen.getByText(/Stale storage context;/)).toBeVisible(); cleanup();
@@ -69,7 +80,7 @@ describe('Storage original-age retained observation', () => {
     }
     it('shows latest failure without silently replacing it with an older successful value', async () => {
         vi.mocked(request).mockResolvedValue(retained()); render(<Harness/>); await ready(); const current = document.querySelector('.windows-storage-context')!;
-        expect(current).not.toHaveTextContent('Fixture NVMe'); expect(current).not.toHaveTextContent('C:'); expect(current).toHaveTextContent('Unavailable'); expect(screen.getAllByText('Fixture NVMe')[0]).not.toBeVisible(); fireEvent.click(screen.getByText('Show previous capture')); expect(screen.getAllByText('Fixture NVMe')[0]).toBeVisible(); expect(screen.getByText('C:')).toBeVisible(); expect(screen.getByText(/keeps its original capture time/)).toBeVisible();
+        expect(current).not.toHaveTextContent('Fixture NVMe'); expect(current).not.toHaveTextContent('C:'); expect(current).toHaveTextContent('Source collection time limit reached.'); expect(screen.getAllByText('Fixture NVMe')[0]).not.toBeVisible(); fireEvent.click(screen.getByText('Show previous capture')); expect(screen.getAllByText('Fixture NVMe')[0]).toBeVisible(); expect(screen.getByText('C:')).toBeVisible(); expect(screen.getByText(/keeps its original capture time/)).toBeVisible();
         expect(document.querySelector('time[datetime="2026-10-07T11:00:00Z"]')).not.toBeNull(); expect(current.querySelector('time')).toHaveAttribute('datetime', '2026-10-07T12:00:00Z'); expect(screen.getByLabelText('9007199254740993 bytes')).toBeVisible();
         act(() => window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))); namesGone(); expect(screen.queryByText('Show previous capture')).toBeNull();
     });
@@ -82,6 +93,6 @@ describe('Storage original-age retained observation', () => {
         fireEvent.click(screen.getByText('Show previous capture')); expect(screen.getAllByText('Fixture NVMe')[0]).toBeVisible(); expect(document.querySelector('details.windows-inventory-bounds time')).toHaveAttribute('datetime', '2026-10-07T11:00:00Z');
     });
     it('expires the older capture independently while keeping current failure visible', async () => {
-        vi.useFakeTimers(); vi.setSystemTime(windowsNow); vi.mocked(request).mockResolvedValue(retained('2026-10-06T12:00:11Z')); render(<Harness/>); await ready(); expect(screen.getByText('Show previous capture')).toBeVisible(); await act(async () => vi.advanceTimersByTimeAsync(1000)); expect(screen.queryByText('Show previous capture')).toBeNull(); expect(screen.queryByText('provider-local-04')).toBeNull(); expect(document.querySelector('.windows-storage-context')).toHaveTextContent('Unavailable');
+        vi.useFakeTimers(); vi.setSystemTime(windowsNow); vi.mocked(request).mockResolvedValue(retained('2026-10-06T12:00:11Z')); render(<Harness/>); await ready(); expect(screen.getByText('Show previous capture')).toBeVisible(); await act(async () => vi.advanceTimersByTimeAsync(1000)); expect(screen.queryByText('Show previous capture')).toBeNull(); expect(screen.queryByText('provider-local-04')).toBeNull(); expect(document.querySelector('.windows-storage-context')).toHaveTextContent('Source collection time limit reached.');
     });
 });

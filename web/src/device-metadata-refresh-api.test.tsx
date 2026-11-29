@@ -34,7 +34,7 @@ describe('device metadata actual protected request boundary', () => {
         const fetch = server(); render(panel()); await screen.findByRole('heading', { name: 'Synthetic transport fixture' });
         let canceled = false; const stream = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(' '.repeat(262145))); }, cancel() { canceled = true; } });
         fetch.mockResolvedValueOnce(new Response(stream, kind === 'declared' ? { headers: { 'Content-Length': '262145' } } : undefined));
-        fireEvent.click(refresh()); await screen.findByRole('alert'); expect(canceled).toBe(true); expect(screen.getByRole('alert')).toHaveTextContent('Displayed device metadata is unchanged');
+        fireEvent.click(refresh()); await screen.findByRole('alert'); expect(canceled).toBe(true); expect(screen.getByRole('alert')).toHaveTextContent('Last confirmed data');
         expect(document.querySelector('.device-metrics')).toHaveTextContent('11%'); expect(refresh()).toBeEnabled(); expect(fetch).toHaveBeenCalledTimes(3);
     });
     it('keeps hidden metadata concealed and discards a late refresh when visibility revalidation loses access', async () => {

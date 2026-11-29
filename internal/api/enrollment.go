@@ -63,7 +63,12 @@ func (h *operatorHandler) enrollmentOperator(w http.ResponseWriter, r *http.Requ
 		// Keep durable snapshots unchanged; this is an operator-only display hint.
 		views := make([]any, 0, len(items))
 		for _, item := range items {
-			if enrollmentstore.IsSelfRegistration(item) {
+			if enrollmentstore.IsLocalPairing(item) {
+				views = append(views, struct {
+					enrollmentstate.Snapshot
+					RegistrationMode string `json:"registrationMode"`
+				}{item, "local-pairing"})
+			} else if enrollmentstore.IsSelfRegistration(item) {
 				mode := "self-registration"
 				if item.Platform == "windows" {
 					mode = "rust-basic-self-registration"
@@ -77,6 +82,9 @@ func (h *operatorHandler) enrollmentOperator(w http.ResponseWriter, r *http.Requ
 			}
 		}
 		response["items"] = views
+		if h.localPairingEnabled && h.enrollment.LocalPairingAvailable() {
+			response["localPairingEnabled"] = true
+		}
 		response["selfRegistrationEnabled"] = h.enrollment != nil && h.enrollment.SelfClaimAvailable()
 		if h.enrollment != nil && enrollmentcrypto.ManagedCollectionProfile(h.enrollment.Binding().CollectionProfile) {
 			response["collectionProfile"] = h.enrollment.Binding().CollectionProfile
@@ -260,6 +268,27 @@ func (h *operatorHandler) enrollmentOperator(w http.ResponseWriter, r *http.Requ
 // enrollmentClient is selected only after the operator listener's actual TLS,
 // exact Host, path/framing and no-CORS guards. It never uses a browser session.
 func (h *operatorHandler) enrollmentClient(w http.ResponseWriter, r *http.Request) {
+	h.handleEnrollmentClient(w, r, false)
+}
+
+// NewLocalPairingHandler must be served exclusively on the private manager
+// Unix socket. No TCP path or request header can select local authority.
+func NewLocalPairingHandler(service *enrollmentservice.Service, bootstrap EnrollmentBootstrap) (http.Handler, error) {
+	if !service.LocalPairingAvailable() || bootstrap.Profile != "http-test" || bootstrap.CollectionProfile != service.Binding().CollectionProfile {
+		return nil, enrollmentservice.ErrPlatform
+	}
+	h := &operatorHandler{enrollment: service, enrollmentBootstrap: bootstrap, insecureHTTPTest: true}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != "tracebolt-local" || r.URL.RawQuery != "" {
+			fail(w, 400, "invalid_peer", "Local pairing request rejected.")
+			return
+		}
+		r.RemoteAddr = "127.0.0.1:0" // Dedicated local admission bucket.
+		h.handleEnrollmentClient(w, r, true)
+	}), nil
+}
+
+func (h *operatorHandler) handleEnrollmentClient(w http.ResponseWriter, r *http.Request, local bool) {
 	if h.enrollment == nil {
 		fail(w, 404, "enrollment_unavailable", "Enrollment is not configured.")
 		return
@@ -278,8 +307,12 @@ func (h *operatorHandler) enrollmentClient(w http.ResponseWriter, r *http.Reques
 		fail(w, 400, "invalid_client_framing", "A bounded JSON request is required.")
 		return
 	}
+	if local && r.URL.Path == "/v2/enrollment/claim" {
+		fail(w, 404, "not_found", "Invitation claims require the configured network route.")
+		return
+	}
 	if r.URL.Path == "/v2/enrollment/self-claim" || r.URL.Path == "/v2/enrollment/self-bootstrap" {
-		if !h.enrollment.SelfClaimAvailable() || h.insecureHTTPTest || r.TLS == nil || !r.TLS.HandshakeComplete || r.TLS.Version < tls.VersionTLS13 {
+		if !local && (!h.enrollment.SelfClaimAvailable() || h.insecureHTTPTest || r.TLS == nil || !r.TLS.HandshakeComplete || r.TLS.Version < tls.VersionTLS13) {
 			fail(w, 404, "enrollment_unavailable", "TLS self-registration is not configured.")
 			return
 		}
@@ -294,12 +327,15 @@ func (h *operatorHandler) enrollmentClient(w http.ResponseWriter, r *http.Reques
 				fail(w, 400, "invalid_enrollment_request", "Invitation identity is invalid.")
 				return
 			}
-			if !h.bootstrapAdmission.allow(r.RemoteAddr, h.enrollment.Now()) {
+			if !local && !h.bootstrapAdmission.allow(r.RemoteAddr, h.enrollment.Now()) {
 				fail(w, 429, "enrollment_busy", "Enrollment is temporarily busy.")
 				return
 			}
 			bootstrap := h.enrollmentBootstrap
 			bootstrap.InvitationID = input.InvitationID
+			if local {
+				bootstrap.SchemaVersion = "tracebolt.enrollment-bootstrap.local.v1"
+			}
 			write(w, 200, bootstrap)
 			return
 		}
@@ -360,7 +396,11 @@ func (h *operatorHandler) enrollmentClient(w http.ResponseWriter, r *http.Reques
 	case "/v2/enrollment/claim":
 		result, e = h.enrollment.Claim(r.Context(), envelope.Challenge, raw)
 	case "/v2/enrollment/self-claim":
-		result, e = h.enrollment.SelfClaim(r.Context(), envelope.Challenge, raw)
+		if local {
+			result, e = h.enrollment.LocalClaim(r.Context(), envelope.Challenge, raw)
+		} else {
+			result, e = h.enrollment.SelfClaim(r.Context(), envelope.Challenge, raw)
+		}
 	case "/v2/enrollment/status":
 		result, e = h.enrollment.Status(r.Context(), envelope.Challenge, raw)
 	case "/v2/enrollment/credential":

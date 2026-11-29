@@ -1,0 +1,13 @@
+/* Hallmark · app: Tracebolt · genre: modern-minimal · theme: Tracebolt · update observations */
+.windows-account-updates{padding-block:0 var(--space-4,1rem);border-block-end:1px solid var(--line);min-width:0}
+.windows-account-updates h3{margin:0;min-width:0;overflow-wrap:break-word}
+.windows-account-updates .windows-inventory-section-header{flex-wrap:wrap;gap:.65rem 1rem}
+.windows-account-updates>p{margin:.45rem 0;color:var(--secondary)}
+.windows-account-update-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-block-start:.65rem}
+.windows-account-update-actions:empty{display:none}
+.windows-account-updates .button:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.windows-account-updates .button:active:not(:disabled){background:var(--accent-soft)}
+.windows-account-updates .button:disabled{cursor:not-allowed;opacity:.6}
+.windows-account-results{display:grid;gap:1rem}
+.windows-account-results .windows-patch-history-heading{margin-block-start:0}
+.windows-account-results .windows-updates h4{margin:0}

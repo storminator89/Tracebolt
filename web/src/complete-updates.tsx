@@ -77,7 +77,6 @@ function CompleteUpdates({ deviceId, cveReview, cveReviewExpired, onClearCVERevi
         {cveReview && !visible && <LinuxCVEUpdateReviewStrip review={cveReview} outcome={outcome} generation={selected} clear={onClearCVEReview}/>}
         {cveReviewExpired && <p role="status" className="package-note">{locale === 'de' ? 'Warnungskontext abgelaufen. CVE-Warnungen erneut öffnen und aktualisieren.' : 'Warning context expired. Reopen and refresh CVE warnings.'}</p>}
         <header className="package-heading"><h3 id={id}>{labels.title}</h3><button type="button" className="button small" disabled={resource.loading || resource.error === 'session'} onClick={resource.refresh} aria-label={labels.refresh} title={labels.refresh}><RefreshCw size={14}/>{locale === 'de' ? 'Aktualisieren' : 'Refresh'}</button></header>
-        <p className="package-note">{labels.summary}</p>
         <InventoryLiveStatus state={resource.liveState}/>
         {resource.loading && <p role="status"><LoaderCircle size={16} className="spin"/>{labels.loading}</p>}
         {resource.error && <p className="package-error" role="alert"><TriangleAlert size={16}/>{labels[resource.error]}</p>}
@@ -86,18 +85,7 @@ function CompleteUpdates({ deviceId, cveReview, cveReviewExpired, onClearCVERevi
             {manifest && <>
                 {!visible && <p className="package-error" role="status">{view.status === 'revoked' ? labels.revoked : labels.expired}</p>}
                 <dl className="package-counts">{field(labels.candidates, number(manifest.candidateCount))}{field(labels.held, number(manifest.heldCount))}{field(labels.unknown, number(manifest.unknownCount))}</dl>
-                <dl className="package-facts">{field(labels.source, labels.sourceValue)}{field(labels.method, labels.comparison)}{field(labels.collected, manifest.collectedAt)}{manifest.metadata.oldestIndexModifiedAt && field(labels.sourceTime, manifest.metadata.oldestIndexModifiedAt)}{manifest.metadata.ageSeconds !== null && field(labels.sourceAge, new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(manifest.metadata.ageSeconds / 3600))}{field(labels.retained, selected!.retainedUntil)}</dl>
                 <p className={manifest.metadata.freshness === 'stale' ? 'package-error' : 'package-note'}>{manifest.metadata.freshness === 'stale' ? labels.stale : labels.freshness}</p>{manifest.unknownCount > 0 && <p className="package-note">{labels.partial}</p>}
-                <details className="update-details">
-                    <summary>{labels.captureDetails}</summary>
-                    <dl className="package-facts">
-                        {field(labels.generationId, selected!.binding.generationId)}
-                        {field(labels.sequence, selected!.binding.sequence)}
-                        {field(labels.installed, number(manifest.installedCount))}
-                        {field(labels.checked, number(manifest.checkedCount))}
-                        {field(labels.completed, selected!.completedAt)}
-                    </dl>
-                </details>
             </>}
             {view.transfer && <section aria-label={labels.transfer}>
                 <h4>{labels.transfer}</h4>
@@ -133,9 +121,22 @@ function CompleteUpdates({ deviceId, cveReview, cveReviewExpired, onClearCVERevi
                 </>}
             </section>}
         </>}
+        {manifest && selected && <><dl className="package-facts update-source-facts">{field(labels.source, labels.sourceValue)}{field(labels.method, labels.comparison)}{field(labels.collected, manifest.collectedAt)}{manifest.metadata.oldestIndexModifiedAt && field(labels.sourceTime, manifest.metadata.oldestIndexModifiedAt)}{manifest.metadata.ageSeconds !== null && field(labels.sourceAge, new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(manifest.metadata.ageSeconds / 3600))}{field(labels.retained, selected.retainedUntil)}</dl>
+            <details className="update-details">
+                <summary>{labels.captureDetails}</summary>
+                <dl className="package-facts">
+                    {field(labels.generationId, selected.binding.generationId)}
+                    {field(labels.sequence, selected.binding.sequence)}
+                    {field(labels.installed, number(manifest.installedCount))}
+                    {field(labels.checked, number(manifest.checkedCount))}
+                    {field(labels.completed, selected.completedAt)}
+                </dl>
+            </details>
+        </>}
         <p className="package-note">{labels.securitySummary}</p>
         <details className="update-details">
             <summary>{labels.scopeDetails}</summary>
+            <p className="package-note">{labels.summary}</p>
             <p className="package-note">{labels.intro}</p>
             <p className="package-note">{labels.hint}</p>
             <p className="package-note">{labels.noSecurity}</p>

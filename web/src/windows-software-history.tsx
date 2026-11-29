@@ -14,7 +14,7 @@ import './windows-software-history.css';
 
 const copy = {
     en: {
-        inventory: 'Current inventory', title: 'Change history', views: 'Software view', access: 'Sign in as a LAN operator to view software history.', source: 'HKLM · 32/64 · 7 days', refresh: 'Refresh software history', reload: 'Reload history', loading: 'Loading software history…',
+        machine: 'Machine registrations', selectedAccount: 'Selected user apps', machineHistory: 'Machine change history', title: 'Change history', views: 'Software view', access: 'Sign in as a LAN operator to view software history.', source: 'HKLM · 32/64 · 7 days', refresh: 'Refresh software history', reload: 'Reload history', loading: 'Loading software history…',
         not_configured: 'History is off. Separate local consent is required.', disabled: 'Software history is disabled.', awaiting: 'Waiting for a complete capture after history consent.', ready: 'Observed changes',
         baseline: 'Baseline captured. Waiting for the next comparable capture.', compared: 'Latest captures compared', gap: 'Comparison gap', source_gap: 'An incomplete or missing capture interrupted comparison.', incomparable: 'Captures could not be compared.', resource_limit: 'The complete comparison exceeded the history limit. Its changes were omitted.',
         invalid: 'Invalid response. Refresh to retry.', unavailable: 'Software history is unavailable.', timeout: 'Request timed out. Refresh to retry.', session: 'Your session has ended. Sign in again.', clock: 'Time reference changed. Refresh to verify.', busy: 'Manager busy. Try again shortly.', restart: 'History or access changed. Reload history.', unauthorized: 'Device access ended.', expired: 'History or paging session expired. Reload history.', searchInvalid: 'Search is limited to 256 UTF-8 bytes.',
@@ -28,7 +28,7 @@ const copy = {
         page: (offset: number, length: number, total: number) => `${length ? offset + 1 : 0}–${offset + length} of ${total}`,
     },
     de: {
-        inventory: 'Aktuelles Inventar', title: 'Änderungsverlauf', views: 'Softwareansicht', access: 'Zum Anzeigen des Softwareverlaufs als LAN-Operator anmelden.', source: 'HKLM · 32/64 · 7 Tage', refresh: 'Softwareverlauf aktualisieren', reload: 'Verlauf neu laden', loading: 'Softwareverlauf wird geladen …',
+        machine: 'Geräteregistrierungen', selectedAccount: 'Apps des ausgewählten Kontos', machineHistory: 'Geräteverlauf', title: 'Änderungsverlauf', views: 'Softwareansicht', access: 'Zum Anzeigen des Softwareverlaufs als LAN-Operator anmelden.', source: 'HKLM · 32/64 · 7 Tage', refresh: 'Softwareverlauf aktualisieren', reload: 'Verlauf neu laden', loading: 'Softwareverlauf wird geladen …',
         not_configured: 'Verlauf ist aus. Separate lokale Zustimmung erforderlich.', disabled: 'Softwareverlauf ist deaktiviert.', awaiting: 'Warten auf eine vollständige Erfassung nach der Verlaufszustimmung.', ready: 'Beobachtete Änderungen',
         baseline: 'Ausgangserfassung vorhanden. Warten auf die nächste vergleichbare Erfassung.', compared: 'Letzte Erfassungen verglichen', gap: 'Vergleichslücke', source_gap: 'Eine unvollständige oder fehlende Erfassung unterbrach den Vergleich.', incomparable: 'Erfassungen waren nicht vergleichbar.', resource_limit: 'Der vollständige Vergleich überschritt die Verlaufsgrenze. Seine Änderungen wurden ausgelassen.',
         invalid: 'Ungültige Antwort. Erneut aktualisieren.', unavailable: 'Softwareverlauf nicht verfügbar.', timeout: 'Zeitlimit überschritten. Erneut aktualisieren.', session: 'Die Sitzung ist beendet. Erneut anmelden.', clock: 'Zeitreferenz geändert. Zur Prüfung aktualisieren.', busy: 'Manager ausgelastet. Gleich erneut versuchen.', restart: 'Verlauf oder Zugriff geändert. Verlauf neu laden.', unauthorized: 'Gerätezugriff beendet.', expired: 'Verlauf oder Seitensitzung abgelaufen. Verlauf neu laden.', searchInvalid: 'Suche auf 256 UTF-8-Bytes begrenzt.',
@@ -43,9 +43,16 @@ const copy = {
     },
 };
 type Context = { deviceId: string; sessionKey: string | null; enabled?: boolean };
+const softwareViews = ['machine', 'selectedAccount', 'machineHistory'] as const;
 export function WindowsSoftwareWorkspace(props: Context) {
-    const [locale] = useLocale(), [history, setHistory] = useState(false), [selectedUser, setSelectedUser] = useState(false), id = useId(), c = copy[locale];
-    return <><WindowsManagedMSI deviceId={props.deviceId} enabled={props.enabled}/><WindowsSoftwareJobs deviceId={props.deviceId} enabled={props.enabled}/><div className="windows-software-views" role="group" aria-label={c.views}><button type="button" className="button small" aria-pressed={!history} aria-controls={`${id}-view`} onClick={() => setHistory(false)}>{c.inventory}</button><button type="button" className="button small" aria-pressed={history} aria-controls={`${id}-view`} onClick={() => setHistory(true)}>{c.title}</button></div>{!history && <label className="windows-software-account" htmlFor={`${id}-account`}>{locale === 'de' ? 'Konto' : 'Account'} <select id={`${id}-account`} value={selectedUser ? 'selected' : 'machine'} onChange={event => setSelectedUser(event.target.value === 'selected')}><option value="machine">{locale === 'de' ? 'Geräteregistrierungen' : 'Machine registrations'}</option><option value="selected">{locale === 'de' ? 'Ausgewähltes Benutzerkonto' : 'Selected user account'}</option></select></label>}<div id={`${id}-view`}>{history ? <WindowsSoftwareHistoryPanel {...props}/> : selectedUser ? <WindowsUserSoftwarePanel {...props}/> : <WindowsFullSoftwarePanel {...props}/>}</div></>;
+    const [locale] = useLocale(), [view, setView] = useState<(typeof softwareViews)[number]>('machine'), id = useId(), c = copy[locale];
+    return <>
+        <div className="windows-software-views" role="group" aria-label={c.views}>
+            {softwareViews.map(item => <button key={item} type="button" className="button small" aria-pressed={view === item} aria-controls={`${id}-view`} onClick={() => setView(item)}>{c[item]}</button>)}
+        </div>
+        <div id={`${id}-view`}>{view === 'machineHistory' ? <WindowsSoftwareHistoryPanel {...props}/> : view === 'selectedAccount' ? <WindowsUserSoftwarePanel {...props}/> : <WindowsFullSoftwarePanel {...props}/>}</div>
+        <div className="windows-software-actions"><WindowsManagedMSI deviceId={props.deviceId} enabled={props.enabled}/><WindowsSoftwareJobs deviceId={props.deviceId} enabled={props.enabled}/></div>
+    </>;
 }
 export function WindowsSoftwareHistoryPanel({ deviceId, sessionKey, enabled = true }: Context) {
     const operator = useOperator(), [locale] = useLocale();

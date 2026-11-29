@@ -231,7 +231,15 @@ export function useWindowsEventHistory(deviceId: string, enabled: boolean, insec
             if (anchor && !Number.isFinite(elapsed(anchor))) { clear('clock'); return; }
             if (performance.now() >= Math.min(deadline.current, capabilityDeadline.current) && (owned.current || approval.current)) { clear('expired'); return; }
         }, 250);
-        const poll = window.setInterval(() => { if (approval.current || owned.current || uncertainRef.current) void refresh(); }, 3000);
+        let lastPoll = performance.now();
+        const poll = window.setInterval(() => {
+            if (!approval.current && !owned.current && !uncertainRef.current) return;
+            const waitingForResult = owned.current?.state === 'pending' || owned.current?.state === 'claimed';
+            const now = performance.now();
+            if (now - lastPoll < (waitingForResult ? 1000 : 3000)) return;
+            lastPoll = now;
+            void refresh();
+        }, 1000);
         void refresh();
         return () => { const intent = approval.current, record = owned.current ?? current.current?.request; const identity = record && activeState(record) && (!intent || matchesApproval(record, intent)) ? record.description.identity : undefined; alive.current = false; abort(); current.current = null; approval.current = null; owned.current = null; bestEffortCancel(identity, intent); window.clearInterval(timer); window.clearInterval(poll); window.removeEventListener(AUTH_REQUIRED_EVENT, lock); window.removeEventListener('blur', suspend); window.removeEventListener('focus', restore); window.removeEventListener('pagehide', suspend); window.removeEventListener('pageshow', restore); window.removeEventListener('hashchange', suspend); document.removeEventListener('visibilitychange', visibility); };
     }, [abort, bestEffortCancel, clear, discard, enabled, key, refresh]);

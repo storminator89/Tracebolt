@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { APIError, AUTH_REQUIRED_EVENT, getProtectedRequestEpoch, mutateRaw, request } from './api';
+import { APIError, AUTH_REQUIRED_EVENT, getProtectedRequestEpoch, mutateRaw } from './api';
+import { readWindowsHealthView } from './windows-health-read';
 import { hasLogoutIntent } from './auth';
 import { inventoryAge } from './complete-packages-types';
 import { acceptWindowsCapacityClock, windowsCapacityElapsed } from './windows-capacity-clock';
@@ -7,7 +8,7 @@ import { validWindowsCapacityDeviceId, validWindowsCapacityTimestamp } from './w
 import { sameWindowsServiceNames, validWindowsServiceHealthSelection, validWindowsServiceHealthView, windowsServiceHealthChoices, WINDOWS_SERVICE_HEALTH_VIEW_BYTES } from './windows-service-health-types';
 import type { WindowsServiceHealthPolicy, WindowsServiceHealthView } from './windows-service-health-types';
 
-export type WindowsServiceHealthFailure = 'invalid' | 'unavailable' | 'timeout' | 'session' | 'authority' | 'clock';
+export type WindowsServiceHealthFailure = 'invalid' | 'busy' | 'unavailable' | 'timeout' | 'session' | 'authority' | 'clock' | 'source';
 export type WindowsServiceHealthNotice = 'saved' | 'uncertain' | 'conflict' | null;
 type Anchor = { mono: number; wall: number };
 type Accepted = { key: string; epoch: number; view: WindowsServiceHealthView; started: Anchor };
@@ -68,7 +69,7 @@ export function useWindowsServiceHealth(deviceId: string, enabled: boolean, sess
                 return true;
             };
             try {
-                const response: unknown = await request(`/devices/${encodeURIComponent(deviceId)}/${endpoint}`, { signal: controller.signal }, WINDOWS_SERVICE_HEALTH_VIEW_BYTES);
+                const response = await readWindowsHealthView(`/devices/${encodeURIComponent(deviceId)}/${endpoint}`, controller.signal, WINDOWS_SERVICE_HEALTH_VIEW_BYTES, active);
                 if (!active()) return;
                 if (!validWindowsServiceHealthView(response, deviceId)) { clear('invalid'); return; }
                 const floor = policyFloor.current?.policy;
@@ -90,7 +91,9 @@ export function useWindowsServiceHealth(deviceId: string, enabled: boolean, sess
             } catch (caught) {
                 if (!active()) return;
                 if (caught instanceof APIError && caught.status === 401) lock();
-                else clear(caught instanceof APIError && [403, 404, 410].includes(caught.status ?? 0) ? 'authority' : 'unavailable');
+                else if (caught instanceof APIError && caught.status === 429) clear('busy');
+                else if (caught instanceof APIError && caught.status === 409 && caught.code === 'windows_service_source_conflict') clear('source');
+                else clear(caught instanceof APIError && [403, 404, 409, 410].includes(caught.status ?? 0) ? 'authority' : 'unavailable');
             } finally {
                 if (current === revision) { window.clearTimeout(pending?.timeout); pending = null; if (alive) setLoading(false); }
             }

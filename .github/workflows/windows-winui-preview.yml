@@ -52,17 +52,53 @@ jobs:
         shell: pwsh
         working-directory: ${{ env.PROJECT }}
         run: |
+          $ErrorActionPreference = 'Stop'
           dotnet restore Tracebolt.Setup.csproj "-p:Platform=$env:PLATFORM" --locked-mode --source https://api.nuget.org/v3/index.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $out = Join-Path $env:RUNNER_TEMP 'winui-preview'
           dotnet publish Tracebolt.Setup.csproj --configuration Release --runtime $env:RID "-p:Platform=$env:PLATFORM" -p:ContinuousIntegrationBuild=true --no-restore --output $out
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Keep the views at the SDK's output paths even when Publish omits them.
+          $targetDir = dotnet msbuild Tracebolt.Setup.csproj -nologo -getProperty:TargetDir "-p:Configuration=Release" "-p:RuntimeIdentifier=$env:RID" "-p:Platform=$env:PLATFORM" -p:ContinuousIntegrationBuild=true
+          if ($LASTEXITCODE -ne 0 -or @($targetDir).Count -ne 1 -or -not [IO.Path]::IsPathFullyQualified([string]$targetDir) -or
+              -not (Test-Path -LiteralPath $targetDir -PathType Container)) {
+            throw 'Could not locate the exact build output directory'
+          }
+
+          # An app PRI keeps its SDK-generated name. A framework PRI is not a substitute.
+          foreach ($name in @('App.xbf', 'MainWindow.xbf', 'Tracebolt.Setup.Preview.pri')) {
+            $built = Join-Path $targetDir $name
+            $published = Join-Path $out $name
+            if (-not (Test-Path -LiteralPath $built -PathType Leaf)) {
+              if ($name -eq 'Tracebolt.Setup.Preview.pri' -and -not (Test-Path -LiteralPath $published)) {
+                Write-Host 'No app-named PRI in TargetDir or Publish.'
+                continue
+              }
+              throw "Missing app resource $name in the exact build output"
+            }
+            $entry = Get-Item -LiteralPath $built
+            if ($entry.Length -eq 0 -or $entry.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+              throw "Invalid app resource in the build output: $name"
+            }
+            $expected = (Get-FileHash -LiteralPath $built -Algorithm SHA256).Hash
+            if (-not (Test-Path -LiteralPath $published)) {
+              Copy-Item -LiteralPath $built -Destination $published
+            }
+            $outputEntry = Get-Item -LiteralPath $published
+            if ($outputEntry.PSIsContainer -or $outputEntry.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+              throw "Invalid published app resource: $name"
+            }
+            $actual = (Get-FileHash -LiteralPath $published -Algorithm SHA256).Hash
+            if ($expected -cne $actual) { throw "Published app resource differs from exact build output: $name" }
+            Write-Host "Verified published app resource: $name ($($entry.Length) bytes; SHA256 $actual)"
+          }
       - name: Inspect PE architecture and self-contained output (no execution)
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'winui-preview'
-          foreach ($name in 'Tracebolt.Setup.Preview.exe','Microsoft.UI.Xaml.dll','coreclr.dll','resources.pri') {
-            if (!(Test-Path (Join-Path $out $name) -PathType Leaf)) { throw "Missing published file: $name" }
+          foreach ($name in 'Tracebolt.Setup.Preview.exe','Microsoft.UI.Xaml.dll','coreclr.dll','App.xbf','MainWindow.xbf') {
+            if (-not (Test-Path -LiteralPath (Join-Path $out $name) -PathType Leaf)) { throw "Missing published file: $name" }
           }
           $reader = [IO.BinaryReader]::new([IO.File]::OpenRead((Join-Path $out 'Tracebolt.Setup.Preview.exe')))
           try {

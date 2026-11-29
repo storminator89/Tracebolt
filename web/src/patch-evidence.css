@@ -1,17 +1,136 @@
-.patch-evidence { display: grid; gap: 14px; min-width: 0; }
-.patch-evidence p { margin: 0; line-height: 1.55; }
-.patch-evidence-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.patch-evidence h2, .patch-evidence h3 { margin: 0; }
-.patch-evidence > .text-button { justify-self: start; }
-.patch-evidence-boundary { color: var(--secondary); }
-.patch-evidence-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
-.patch-evidence-card { display: grid; align-content: start; gap: 14px; border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
-.patch-evidence-facts { display: grid; gap: 10px; margin: 0; }
-.patch-evidence-facts > div { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(0, 2fr); gap: 12px; }
-.patch-evidence-facts dt { color: var(--secondary); }
-.patch-evidence-facts dd { margin: 0; overflow-wrap: anywhere; }
-.patch-evidence-caution { font-weight: 600; }
-@media (max-width: 600px) {
-    .patch-evidence-facts > div { grid-template-columns: 1fr; gap: 3px; }
-    .patch-evidence-heading .button { white-space: normal; text-align: start; }
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Tracebolt · redesign: full · v2.0.0
+ * Critique: the source outcome belongs above counts. Methods and limits read better on demand. */
+.patch-evidence {
+    display: grid;
+    gap: var(--space-lg);
+    min-width: 0;
+}
+
+.patch-evidence p,
+.patch-evidence h2,
+.patch-evidence h3 {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: break-word;
+}
+
+.patch-evidence-heading,
+.patch-evidence-source-heading,
+.patch-evidence-actions {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-md);
+}
+
+.patch-evidence-heading,
+.patch-evidence-source-heading {
+    justify-content: space-between;
+}
+
+.patch-evidence-heading h2 {
+    font-size: var(--text-value);
+}
+
+.patch-evidence-heading p,
+.patch-evidence-time,
+.patch-evidence-note {
+    color: var(--secondary);
+    font-size: var(--text-meta);
+    line-height: 1.5;
+}
+
+.patch-evidence-heading p {
+    margin-top: var(--space-2xs);
+}
+
+.patch-evidence-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    gap: var(--space-lg);
+}
+
+.patch-evidence-source {
+    display: grid;
+    align-content: start;
+    gap: var(--space-sm);
+    padding-top: var(--space-md);
+    border-top: 1px solid var(--line);
+    min-width: 0;
+}
+
+.patch-evidence-source h3 {
+    font-size: var(--text-section);
+}
+
+.patch-evidence-time {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2xs) var(--space-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.patch-evidence-status {
+    font-weight: 600;
+    max-width: 70ch;
+}
+
+.patch-evidence-status.caution,
+.patch-evidence-caution {
+    color: var(--warning);
+}
+
+.patch-evidence-facts {
+    display: grid;
+    gap: var(--space-xs);
+    margin: 0;
+}
+
+.patch-evidence-facts > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    gap: var(--space-md);
+}
+
+.patch-evidence-facts dt,
+.patch-evidence-details {
+    color: var(--secondary);
+    font-size: var(--text-meta);
+}
+
+.patch-evidence-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+
+.patch-evidence-details {
+    border-top: 1px solid var(--line);
+    padding-block: var(--space-xs);
+}
+
+.patch-evidence-details > summary {
+    width: fit-content;
+    display: list-item;
+    padding: var(--space-xs) var(--space-xs) var(--space-xs) 0;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.patch-evidence-details[open] > :not(summary) {
+    margin-top: var(--space-sm);
+    max-width: 70ch;
+    line-height: 1.55;
+}
+
+.patch-evidence :is(button, summary):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+    .patch-evidence-facts > div {
+        grid-template-columns: 1fr;
+        gap: var(--space-2xs);
+    }
 }

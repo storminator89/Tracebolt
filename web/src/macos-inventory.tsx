@@ -59,25 +59,28 @@ function Rows({ page, section, c, locale }: { page: MacInventoryPage; section: M
  if (section === 'processes') return <table><thead><tr><th>PID</th><th>PPID</th><th>{c.label}</th></tr></thead><tbody>{page.processes.map(row => <tr key={row.pid}><td>{row.pid}</td><td>{row.parentPid}</td><td className="mono">{row.nameQuality === 'observed' ? row.accountingName : <span className="mac-muted">{c.unavailable}</span>}</td></tr>)}</tbody></table>;
  return <table><thead><tr><th>{c.interface}</th><th>{c.addresses}</th><th>MTU</th><th>{c.flags}</th></tr></thead><tbody>{page.interfaces.map(row => <tr key={row.name}><td className="mono">{row.name}</td><td className="mono">{row.addresses.length ? row.addresses.map(address => <span className="mac-address" key={`${address.ip}/${address.prefixBits}`}>{address.ip}/{address.prefixBits}</span>) : <span className="mac-muted">{c.noaddresses}</span>}</td><td>{row.mtu}</td><td>{row.up ? c.up : c.down} · {row.running ? c.running : c.notRunning}</td></tr>)}</tbody></table>;
 }
-export function MacInventoryWorkspace({ deviceId, enabled, configured, sessionKey, identityKey }: { deviceId: string; enabled: boolean; configured: boolean; sessionKey: string | null; identityKey: string }) {
- const [locale] = useLocale(), c = copy[locale], [section, setSection] = useState<MacInventorySection>('hardware');
+export function MacInventoryWorkspace({ deviceId, enabled, configured, sessionKey, identityKey, initialSection = 'hardware', onSelectSection }: { deviceId: string; enabled: boolean; configured: boolean; sessionKey: string | null; identityKey: string; initialSection?: MacInventorySection; onSelectSection?: (section: MacInventorySection) => void }) {
+ const [locale] = useLocale(), c = copy[locale], [section, setSection] = useState<MacInventorySection>(initialSection);
  const resource = useMacInventory(deviceId, enabled && configured, sessionKey, identityKey, section), { summary, page, loading, error } = resource;
  const icons = { hardware: Cpu, receipts: Package, processes: Terminal, ipv4: Network, ipv6: Network };
  const freshness = summary?.status === 'fresh' && summary.collectedAt && Date.parse(summary.serverNow) - Date.parse(summary.collectedAt) + resource.age >= 60000 ? 'stale' : summary?.status;
  const lookup = isMacLookupSection(section), count = page ? macInventoryMatchingCount(page) : 0;
  const limits = section === 'hardware' ? c.hardwareLimit : section === 'receipts' ? c.receiptLimit : section === 'processes' ? c.processLimit : c.networkLimit;
  return <section className="mac-inventory" aria-label={c.title}>
-  <header className="mac-inventory-header"><div><h2><Database size={18}/>{c.title}</h2><p>{c.private}</p></div><button type="button" className="button small" disabled={!enabled || !configured || loading || error === 'session'} onClick={resource.refresh}><RefreshCw size={14} className={loading ? 'spin' : undefined}/>{c.refresh}</button></header>
+  <header className="mac-inventory-header"><h2><Database size={18} aria-hidden="true"/>{c.title}</h2><button type="button" className="button small" disabled={!enabled || !configured || loading || error === 'session'} onClick={resource.refresh}><RefreshCw size={14} aria-hidden="true" className={loading ? 'spin' : undefined}/>{c.refresh}</button></header>
   {!configured ? <p className="mac-inventory-empty">{c.basic}</p> : !enabled ? <p className="mac-inventory-empty">{c.access}</p> : <>
    <div className="mac-inventory-summary" aria-live="polite"><div><span>{c.coverage}</span><strong>{summary ? c[summary.sourceQuality] : c.unknown}</strong></div><div><span>{c.freshness}</span><strong>{freshness && ['fresh', 'stale', 'expired'].includes(freshness) ? c[freshness as 'fresh' | 'stale' | 'expired'] : c.unknown}</strong></div><div><span>{c.captured}</span><strong>{summary?.collectedAt ? <time dateTime={summary.collectedAt}>{fullDate(summary.collectedAt)}</time> : c.unknown}</strong></div></div>
    {error && <p role="alert" className="mac-inventory-empty">{c.error[error]}</p>}
    {loading && <p className="mac-read-status" role="status">{c.checking}</p>}
    {summary && summary.status !== 'fresh' && summary.status !== 'stale' && <p className="mac-inventory-empty">{summary.status === 'not-enabled' || summary.status === 'disabled' ? c[summary.status] : summary.status === 'expired' ? c.error.expired : c.noData}</p>}
-   {summary?.sources && <div className="mac-source-strip" aria-label={c.coverage}>{macInventorySections.map(key => <div key={key}><strong>{c[key]}</strong><SourceStatus source={summary.sources![key]} c={c}/></div>)}</div>}
-   <DeviceTabs tabs={macInventorySections.map(id => ({ id: `mac-${id}`, name: c[id], icon: icons[id] }))} selected={`mac-${section}`} onSelect={id => setSection(id.slice(4) as MacInventorySection)}/>
+   <DeviceTabs tabs={macInventorySections.map(id => ({ id: `mac-${id}`, name: c[id], icon: icons[id] }))} selected={`mac-${section}`} onSelect={id => {
+    const next = macInventorySections.find(value => `mac-${value}` === id);
+    if (!next || next === section) return;
+    setSection(next);
+    onSelectSection?.(next);
+   }}/>
    <div role="tabpanel" id={`device-mac-${section}`} aria-labelledby={`tab-mac-${section}`} className="mac-inventory-panel">
     <div className="mac-table-heading"><h3>{c[section]}</h3><span data-testid="mac-lookup-count" aria-live="polite">{page && page.sources?.[section].quality === 'observed' && section !== 'hardware' ? `${lookup ? `${count} ${c.matches} · ` : ''}${page.total} ${c.rows}` : section === 'hardware' ? '' : c.rowsUnknown}</span></div>
-    <p className="mac-scope-line">{limits}</p>
     {lookup && <form className="mac-lookup" data-testid="mac-lookup-controls" onSubmit={event => { event.preventDefault(); resource.applySearch(); }}>
      <label htmlFor={`mac-${section}-search`}>{section === 'receipts' ? c.findReceipts : c.findProcesses}</label>
      <div className="mac-lookup-inputs"><input id={`mac-${section}-search`} type="text" value={resource.draft} onChange={event => resource.setDraft(event.target.value)} maxLength={256} autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={error === 'session'} aria-describedby={`mac-${section}-search-help`} aria-invalid={resource.searchInvalid}/><button type="submit" className="button small" disabled={error === 'session'}>{c.apply}</button><button type="button" className="button small" disabled={error === 'session' || !resource.draft && !resource.search} onClick={() => resource.applySearch('')}>{c.clear}</button></div>
@@ -85,8 +88,12 @@ export function MacInventoryWorkspace({ deviceId, enabled, configured, sessionKe
      <p className="mac-lookup-applied">{c.applied}: <span>{resource.search || c.allRows}</span>{resource.draft !== resource.search && <span> · {c.draftPending}</span>}</p>
     </form>}
     <div className="mac-inventory-table" data-testid="mac-inventory-scroll">{page ? <Rows page={page} section={section} c={c} locale={locale}/> : !loading && !error ? <p className="mac-inventory-empty">{c.noData}</p> : null}</div>
-    {page && section !== 'hardware' && page.sources?.[section].quality === 'observed' && count > 0 && <nav className="mac-pagination" aria-label={locale === 'de' ? 'Inventarseiten' : 'Inventory pages'}><button type="button" className="button small" disabled={loading || page.offset === 0} onClick={resource.previous}>{c.previous}</button><span>{page.offset + 1}–{page.offset + (section === 'receipts' ? page.receiptIds.length : section === 'processes' ? page.processes.length : page.interfaces.length)} / {count}</span><button type="button" className="button small" disabled={loading || page.nextOffset === null} onClick={resource.next}>{c.next}</button></nav>}
-    <details className="mac-inventory-notes"><summary>{c.scope}<ChevronDown size={14}/></summary><p>{c.selected}</p><p>{c.retention}</p>{summary?.sources && <code>{summary.sources[section].source}</code>}</details>
+    <p className="mac-scope-line">{limits}</p>
+    {page && section !== 'hardware' && page.sources?.[section].quality === 'observed' && count > 0 && <nav className="mac-pagination" aria-label={locale === 'de' ? 'Inventarseiten' : 'Inventory pages'}><button type="button" className="button small" disabled={loading || page.offset === 0} onClick={resource.previous}>{c.previous}</button><span>{page.offset + 1} {locale === 'de' ? 'bis' : 'to'} {page.offset + (section === 'receipts' ? page.receiptIds.length : section === 'processes' ? page.processes.length : page.interfaces.length)} {locale === 'de' ? 'von' : 'of'} {count}</span><button type="button" className="button small" disabled={loading || page.nextOffset === null} onClick={resource.next}>{c.next}</button></nav>}
+    <details className="mac-inventory-notes"><summary>{c.scope}<ChevronDown size={14} aria-hidden="true"/></summary>
+     <p>{c.private}</p><p>{c.selected}</p><p>{c.retention}</p>
+     {summary?.sources && <><div className="mac-source-strip" aria-label={c.coverage}>{macInventorySections.map(key => <div key={key}><strong>{c[key]}</strong><SourceStatus source={summary.sources![key]} c={c}/></div>)}</div><code>{summary.sources[section].source}</code></>}
+    </details>
    </div>
   </>}
  </section>;

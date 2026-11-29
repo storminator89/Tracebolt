@@ -11,7 +11,8 @@ import (
 
 func TestBoundedTwoPhaseNativeFormatting(t *testing.T) {
 	want := "synthetic 😀 message\r\n"
-	units := append(utf16.Encode([]rune(want)), 0)
+	// Successful calls on Windows can count two trailing NULs in BufferUsed.
+	units := append(utf16.Encode([]rune(want)), 0, 0)
 	calls := 0
 	got, err := formatMessage(context.Background(), func(buffer []uint16) (uint32, error) {
 		calls++
@@ -106,6 +107,7 @@ func TestFormatCancellationNoSecondNativeCall(t *testing.T) {
 
 func FuzzFormattedMessage(f *testing.F) {
 	f.Add([]byte{'a', 0, 0, 0}, uint32(2))
+	f.Add([]byte{'a', 0, 0, 0, 0, 0}, uint32(3))
 	f.Add([]byte{}, uint32(0))
 	f.Fuzz(func(t *testing.T, b []byte, used uint32) {
 		if len(b) > 2*(maxNativeMessageUnits+1) {

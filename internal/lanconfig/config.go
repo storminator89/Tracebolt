@@ -32,6 +32,7 @@ type Config struct {
 	WindowsSoftwareJobsConfigFile   string `json:"windowsSoftwareJobsConfigFile,omitempty"`
 	WindowsManagedMSIConfigFile     string `json:"windowsManagedMSIConfigFile,omitempty"`
 	WindowsInventoryEnabled         bool   `json:"windowsInventoryEnabled,omitempty"`
+	WindowsAccountUpdatesEnabled    bool   `json:"windowsAccountUpdatesEnabled,omitempty"`
 	PackageActionsConfigFile        string `json:"packageActionsConfigFile,omitempty"`
 	ServiceActionsConfigFile        string `json:"serviceActionsConfigFile,omitempty"`
 	SchemaVersion                   string `json:"schemaVersion"`
@@ -147,6 +148,9 @@ func (c *Config) Validate() error {
 	if (c.MacOSBasicEnabled || c.MacOSInventoryEnabled) && c.Profile != TLS {
 		return ErrConfiguration
 	}
+	if c.WindowsAccountUpdatesEnabled && (c.Profile != TLS || !c.WindowsInventoryEnabled) {
+		return ErrConfiguration
+	}
 	if c.WindowsUpdateJobsConfigFile != "" && (c.Profile != TLS || !c.WindowsInventoryEnabled || !filepath.IsAbs(c.WindowsUpdateJobsConfigFile) || filepath.Clean(c.WindowsUpdateJobsConfigFile) != c.WindowsUpdateJobsConfigFile) {
 		return ErrConfiguration
 	}
@@ -208,7 +212,7 @@ func (c *Config) Validate() error {
 // It performs no filesystem, credential, state or network operation.
 func Parse(raw []byte) (Config, error) {
 	var c Config
-	if StrictObject(raw, &c, "schemaVersion", "profile", "operatorListen", "agentListen", "operatorOrigin", "agentOrigin", "tlsCertificateFile", "tlsPrivateKeyFile", "agentClientCAFile", "operatorAuthFile", "stateDirectory", "webDirectory", "insecureHTTPAcknowledged", "serviceActionsConfigFile", "windowsServiceActionsConfigFile", "windowsUpdateJobsConfigFile", "windowsSoftwareJobsConfigFile", "windowsManagedMSIConfigFile", "windowsInventoryEnabled", "macosBasicEnabled", "macosInventoryEnabled", "packageActionsConfigFile") != nil || c.Validate() != nil {
+	if StrictObject(raw, &c, "schemaVersion", "profile", "operatorListen", "agentListen", "operatorOrigin", "agentOrigin", "tlsCertificateFile", "tlsPrivateKeyFile", "agentClientCAFile", "operatorAuthFile", "stateDirectory", "webDirectory", "insecureHTTPAcknowledged", "serviceActionsConfigFile", "windowsServiceActionsConfigFile", "windowsUpdateJobsConfigFile", "windowsSoftwareJobsConfigFile", "windowsManagedMSIConfigFile", "windowsInventoryEnabled", "windowsAccountUpdatesEnabled", "macosBasicEnabled", "macosInventoryEnabled", "packageActionsConfigFile") != nil || c.Validate() != nil {
 		return Config{}, ErrConfiguration
 	}
 	return c, nil

@@ -38,6 +38,10 @@ const grantId = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]
 const generationId = (v: unknown): v is string => typeof v === 'string' && /^sample_[a-f0-9]{32}$/.test(v);
 const timestamp = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(v) && Number.isFinite(Date.parse(v)) && Number(v.slice(0, 4)) >= 2020 && new Date(Date.parse(v)).toISOString().slice(0, 19) === v.slice(0, 19);
 export const validFullSoftwareSearch = (v: unknown): v is string => text(v, 256);
+export function fullSoftwareRegistrationSearchPrefix(value: string): string {
+    const match = /^id:([a-f0-9]{12,64})$/i.exec(value);
+    return match?.[0] === value ? match[1].toLowerCase() : '';
+}
 export const validFullSoftwareSort = (v: unknown): v is FullSoftwareSort => member(v, fullSoftwareSorts);
 export const validFullSoftwareCursor = (v: unknown): v is string => typeof v === 'string' && v.length <= 4096 && (v === '' || /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(v));
 export function validFullSoftwareRow(v: unknown): v is FullSoftwareRow {
@@ -95,6 +99,8 @@ export function validFullSoftwarePage(v: unknown, deviceId: string, query: FullS
     if (!authority || !validFullSoftwareComplete(v.complete, deviceId, v.serverNow) || !timestamp(v.cursorExpiresAt) || inventoryAge(v.cursorExpiresAt, v.serverNow) <= 0 || inventoryAge(v.cursorExpiresAt, v.serverNow) > 900000 || inventoryAge(v.complete.manifest.expiresAt, v.cursorExpiresAt) < 0 || inventoryAge(v.authorityUntil as string, v.cursorExpiresAt) < 0 || v.complete.manifest.grantId !== v.grantId || v.complete.manifest.grantRevision !== v.grantRevision || v.offset !== expectedOffset || v.matchingCount > v.complete.manifest.rowCount || v.offset > v.matchingCount || v.rows.length > Math.min(query.limit, v.matchingCount - v.offset) || v.rows.length === 0 && v.offset < v.matchingCount || (v.nextCursor !== '') !== (v.offset + v.rows.length < v.matchingCount) || v.nextCursor !== '' && v.nextCursor === query.cursor || new Set(v.rows.map(row => row.registrationId)).size !== v.rows.length) return false;
     const rows = v.rows as FullSoftwareRow[];
     if (!rows.every((row, i) => i === 0 || compareFullSoftwareRows(rows[i - 1], row, query.sort) < 0)) return false;
+    const registrationPrefix = fullSoftwareRegistrationSearchPrefix(query.search);
+    if (registrationPrefix && rows.some(row => !row.registrationId.startsWith(registrationPrefix))) return false;
     if (v.search === '' && v.matchingCount !== v.complete.manifest.rowCount) return false;
     if (!v.latestAttempt || (v.latestAttempt as FullSoftwareAttempt).sequence < v.complete.manifest.sequence) return false;
     const attempt = v.latestAttempt as FullSoftwareAttempt;

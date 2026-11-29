@@ -1,21 +1,23 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Tracebolt · redesign: full · v2.0.0
+ * Critique: Defender state and firewall profile settings have parallel sources, with limits at each source. */
 .windows-security-posture{min-width:0}
-.windows-security-posture>.windows-inventory-section-header{flex-wrap:wrap;gap:8px 18px;margin-bottom:16px}
-.windows-security-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
-.windows-security-card{min-width:0;padding:18px;border:1px solid var(--line);border-radius:12px}
-.windows-security-card-header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px}
-.windows-security-card h4{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:600}
+.windows-security-posture>.windows-inventory-section-header{flex-wrap:wrap;gap:var(--space-xs) var(--space-md);margin-bottom:var(--space-xs)}
+.windows-security-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-md);align-items:start}
+.windows-security-card{min-width:0;padding-block:var(--space-sm);border-block:1px solid var(--line)}
+.windows-security-card-header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--space-xs) var(--space-sm)}
+.windows-security-card h4{display:flex;align-items:center;gap:var(--space-xs);margin:0;font-size:14px;font-weight:600}
 .windows-security-card h4 svg{flex-shrink:0;color:var(--secondary)}
-.windows-security-quality{font-size:11px;color:var(--secondary);border:1px solid var(--line);border-radius:20px;padding:3px 8px}
-.windows-security-mode{margin:20px 0 12px;font-size:19px;font-weight:600;letter-spacing:-.02em}
-.windows-security-fields{margin:12px 0;display:grid;gap:10px;font-size:12px}
-.windows-security-fields>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.windows-security-quality{font-size:11px;color:var(--secondary);}
+.windows-security-mode{margin:var(--space-xs) 0;font-size:var(--text-value);font-weight:600;letter-spacing:-.02em}
+.windows-security-fields{margin:var(--space-sm) 0;display:grid;gap:var(--space-xs);font-size:12px}
+.windows-security-fields>div{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-sm)}
 .windows-security-fields dt{color:var(--secondary)}
 .windows-security-fields dd{margin:0;text-align:right;overflow-wrap:anywhere;min-width:0}
-.windows-security-note{font-size:12px;color:var(--secondary);line-height:1.6;margin:16px 0 12px}
-.windows-security-details{padding-top:12px;border-top:1px solid var(--line);font-size:12px;line-height:1.6}
+.windows-security-note{font-size:12px;color:var(--secondary);line-height:1.6;margin:var(--space-xs) 0}
+.windows-security-details{padding-top:var(--space-sm);border-top:1px solid var(--line);font-size:12px;line-height:1.6}
 .windows-security-details summary{cursor:pointer;overflow-wrap:anywhere}
 .windows-security-details summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-.windows-security-firewall-table{margin-top:14px;font-size:12px}
-.windows-security-firewall-table th,.windows-security-firewall-table td{white-space:normal;overflow-wrap:anywhere;padding:10px 6px}
+.windows-security-firewall-table{margin-block:var(--space-xs);font-size:12px}
+.windows-security-firewall-table th,.windows-security-firewall-table td{white-space:normal;overflow-wrap:anywhere;padding:var(--space-xs)}
 @media(max-width:900px){.windows-security-grid{grid-template-columns:1fr}}
-@media(max-width:600px){.windows-security-card{padding:14px}.windows-security-firewall-table td{padding:6px 0}.windows-security-firewall-table tbody tr{padding:9px 0}.windows-security-firewall-table td::before{flex-basis:52%;min-width:0}.windows-security-fields>div{flex-wrap:wrap;gap:4px 12px}}
+@media(max-width:600px){.windows-security-firewall-table td{padding:var(--space-2xs) 0}.windows-security-firewall-table tbody tr{padding:var(--space-xs) 0}.windows-security-firewall-table td::before{flex-basis:52%;min-width:0}.windows-security-fields>div{flex-wrap:wrap;gap:var(--space-2xs) var(--space-sm)}}

@@ -161,9 +161,9 @@ describe('complete process and mount panels', () => {
         expect(JSON.parse(vi.mocked(mutateRaw).mock.calls.at(-1)![1])).toEqual({ section: 'processes', generationId: view.processes.complete!.binding.generationId, cursor: 'cursor_2048', search: 'fixture-process-002199', limit: 100 });
         fireEvent.click(screen.getByText('Capture details')); expect(screen.getByText('Capture started').nextElementSibling).toHaveTextContent(view.processes.complete!.manifest.captureStartedAt); expect(screen.getByText('Original retention deadline').nextElementSibling).toHaveTextContent(view.processes.complete!.retainedUntil); expect(request).toHaveBeenCalledTimes(1);
     });
-    it('distinguishes successful zero from awaiting or expired observations', async () => {
+    it('distinguishes a successful empty generation from the bounded sample while awaiting full collection', async () => {
         view = overviewView(0); vi.mocked(mutateRaw).mockImplementation(async (_path, raw) => overviewPage(view, [], volumeRows(), raw)); const rendered = open(); await screen.findByText('Successful complete enumeration contained zero rows.'); rendered.unmount();
-        view.processes = { status: 'awaiting', complete: null, transfer: null, failure: null }; vi.mocked(mutateRaw).mockClear(); open(); await screen.findByText('No complete generation is available. Missing or failed collection is not a successful zero-row capture.'); expect(mutateRaw).not.toHaveBeenCalled();
+        view.processes = { status: 'awaiting', complete: null, transfer: null, failure: null }; vi.mocked(mutateRaw).mockClear(); open(); await screen.findByText(/Sample from the latest agent report/); expect(screen.queryByText(/Successful complete enumeration/)).not.toBeInTheDocument(); expect(mutateRaw).not.toHaveBeenCalled();
     });
     it('retains independent pending transfer counts without using them as complete row counts', async () => {
         const c = structuredClone(view.processes.complete!); c.binding.sequence = '5'; c.binding.generationId = c.manifest.generationId = 'sample_' + 'e'.repeat(32);

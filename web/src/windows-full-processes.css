@@ -1,7 +1,9 @@
-.windows-full-processes{min-width:0;padding:4px 0 0}
-.windows-full-processes-header,.windows-full-processes-header>div{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px}
-.windows-full-processes-header{justify-content:space-between;gap:12px}
-.windows-full-processes-header h3{margin:0;font-size:15px}
+.windows-full-processes{min-width:0;padding-block-start:var(--space-2xs)}
+.windows-full-processes-header,.windows-full-processes-header>div{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-xs)}
+.windows-full-processes-header{justify-content:space-between;gap:var(--space-sm);margin-block-end:var(--space-xs)}
+.windows-full-processes-header h3{margin:0;font-size:var(--text-section);scroll-margin-top:var(--space-lg)}
+.windows-full-processes-header h3:focus-visible{outline:2px solid var(--accent);outline-offset:var(--space-2xs)}
+.windows-full-processes-header button[aria-disabled=true]{opacity:.65;cursor:wait}
 .windows-full-processes-source,.windows-full-processes-view,.windows-full-processes-complete{display:inline-flex;align-items:center;white-space:nowrap;font-size:11px;line-height:1.5;border:1px solid var(--line);border-radius:5px;padding:2px 6px;color:var(--secondary)}
 .windows-full-processes-complete{border-color:transparent;color:var(--accent)}
 .windows-full-processes-meta{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 18px;margin:12px 0}
@@ -18,12 +20,16 @@
 .windows-full-processes td{white-space:pre-wrap;unicode-bidi:plaintext}
 .windows-full-processes td:first-child{font-weight:500}
 .windows-full-processes-missing{color:var(--secondary);font-weight:400;font-size:12px}
-.windows-full-processes-pagination{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:14px 0;font-size:12px;color:var(--secondary);font-variant-numeric:tabular-nums}
-.windows-full-processes-pagination>span{margin-right:5px}
-.windows-full-processes-pagination button{min-width:36px;min-height:36px;justify-content:center}
-.windows-full-processes-status{padding:14px 0;margin:0;color:var(--secondary);font-size:13px}
+.windows-full-processes-status,.windows-full-processes>.windows-inventory-caution{padding-block:var(--space-2xs);margin-block:var(--space-xs);font-size:var(--text-meta)}
+.windows-full-processes-status{color:var(--secondary)}
 .windows-full-processes-attempt{margin:12px 0;color:var(--warning);font-size:12px}
 .windows-full-processes-details{margin-top:10px;padding:10px 0}
 .windows-full-processes-details dl{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
-.windows-full-processes-preview{margin-top:0}
+.windows-full-processes-preview{margin-block:var(--space-sm)}
+.windows-full-processes-coverage{display:inline-flex;flex-wrap:wrap;gap:var(--space-2xs) var(--space-xs);margin-inline-start:var(--space-xs);font-weight:400;color:var(--secondary)}
+.windows-full-processes :is(.windows-inventory-scope,.windows-process-watches)>summary{width:fit-content;max-width:100%;min-height:40px;align-content:center}
+.windows-full-processes .windows-process-source-notes{grid-template-columns:minmax(0,1fr);gap:var(--space-xs);max-width:68ch}
+.windows-process-source-notes>div{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(0,3fr);gap:var(--space-xs)}
+.windows-process-source-notes dd{margin:0}
 @media(max-width:600px){.windows-full-processes-controls{flex-wrap:wrap}.windows-full-processes-search{flex-basis:100%}.windows-full-processes-controls select{flex:1}.windows-full-processes-counts{gap:18px}.windows-full-processes-header>div{gap:6px 8px}.windows-full-processes-header h3{flex-basis:100%}.windows-full-processes-header{align-items:flex-start}.windows-full-processes-view{justify-self:start}.windows-full-processes-details dl{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.windows-process-source-notes>div{grid-template-columns:minmax(0,1fr);gap:var(--space-2xs)}}

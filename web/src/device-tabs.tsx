@@ -13,12 +13,9 @@ function revealTab(list: HTMLElement, item: HTMLElement) {
     if (delta) list.scrollLeft = Math.max(0, Math.min(list.scrollWidth - list.clientWidth, list.scrollLeft + delta));
 }
 
-export function DeviceTabs({ tabs, selected, onSelect }: { tabs: DeviceTab[]; selected: string; onSelect: (id: string) => void }) {
-    const [locale] = useLocale();
+export function useTabOverflow(selected: string, layoutKey: string) {
     const listRef = useRef<HTMLDivElement>(null);
     const [overflow, setOverflow] = useState({ visible: false, previous: false, next: false });
-    // Metadata polling must not reset a manually scrolled strip with unchanged labels.
-    const layoutKey = JSON.stringify(tabs.map(({ id, name, short, count }) => [id, name, short, count]));
     useLayoutEffect(() => {
         const list = listRef.current;
         if (!list) return;
@@ -49,6 +46,19 @@ export function DeviceTabs({ tabs, selected, onSelect }: { tabs: DeviceTab[]; se
         // Browsing reveals choices only. It never selects a panel or starts a read.
         list.dispatchEvent(new Event('scroll'));
     };
+    const focus = (item: HTMLElement | null) => {
+        item?.focus({ preventScroll: true });
+        const list = listRef.current;
+        if (list && item) { revealTab(list, item); list.dispatchEvent(new Event('scroll')); }
+    };
+    return { listRef, overflow, browse, focus };
+}
+
+export function DeviceTabs({ tabs, selected, onSelect }: { tabs: DeviceTab[]; selected: string; onSelect: (id: string) => void }) {
+    const [locale] = useLocale();
+    // Metadata polling must not reset a manually scrolled strip with unchanged labels.
+    const layoutKey = JSON.stringify(tabs.map(({ id, name, short, count }) => [id, name, short, count]));
+    const { listRef, overflow, browse, focus } = useTabOverflow(selected, layoutKey);
     return <div className="device-tab-navigation">
         {overflow.visible && <button type="button" className="device-tab-scroll" disabled={!overflow.previous} onClick={() => browse(-1)} aria-label={locale === 'de' ? 'Vorherige Gerätebereiche anzeigen' : 'Show previous device sections'}><ChevronLeft size={17} aria-hidden="true"/></button>}
         <div ref={listRef} className="drawer-tabs" role="tablist" aria-label={t('Gerätedaten')}>
@@ -56,11 +66,9 @@ export function DeviceTabs({ tabs, selected, onSelect }: { tabs: DeviceTab[]; se
                 const target = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
                 if (target !== null) {
                     event.preventDefault(); onSelect(tabs[target].id);
-                    const next = document.getElementById(`tab-${tabs[target].id}`), list = listRef.current;
-                    next?.focus({ preventScroll: true });
-                    if (list && next) { revealTab(list, next); list.dispatchEvent(new Event('scroll')); }
+                    focus(document.getElementById(`tab-${tabs[target].id}`));
                 }
-            }}><item.icon size={15} aria-hidden="true"/>{item.short ?? item.name}{item.count !== undefined && <span>{item.count}</span>}</button>)}
+            }}>{item.id === 'logs' ? <i className="workbench-icon workbench-icon-logs" aria-hidden="true"/> : <item.icon size={15} aria-hidden="true"/>}{item.short ?? item.name}{item.count !== undefined && <span>{item.count}</span>}</button>)}
         </div>
         {overflow.visible && <button type="button" className="device-tab-scroll" disabled={!overflow.next} onClick={() => browse(1)} aria-label={locale === 'de' ? 'Weitere Gerätebereiche anzeigen' : 'Show more device sections'}><ChevronRight size={17} aria-hidden="true"/></button>}
     </div>;

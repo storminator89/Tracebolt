@@ -223,7 +223,7 @@ describe('loaded-page incident investigation workflow', () => {
         const current = screen.getByRole('region', { name: 'Current check, separate from this episode' });
         expect(within(current).getByText('Unknown: current evidence is missing or stale')).toBeInTheDocument();
         expect(within(current).queryByText('Qualified current generation')).not.toBeInTheDocument(); expect(document.querySelector('.incident-timeline-events')!.textContent).toBe(episode);
-        act(() => setLocale('de', false)); expect(screen.getByText('Vorfall-Zeitverlauf')).toBeInTheDocument(); expect(screen.getByText(/^Weiter offen: 1/)).toBeInTheDocument();
+        act(() => setLocale('de', false)); expect(screen.getByText('Vorfall-Zeitverlauf')).toBeInTheDocument(); expect(document.querySelector('.incident-queue-result-summary p')).toHaveTextContent('1 Auf den geladenen Seiten');
         expect(request).not.toHaveBeenCalled(); expect(mutate).not.toHaveBeenCalled();
     });
 });

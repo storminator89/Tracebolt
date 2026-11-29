@@ -25,6 +25,7 @@ describe('read-only resource interval exploration', () => {
         expect(compare).toBeDisabled();
         fireEvent.change(screen.getByRole('combobox', { name: 'History time window' }), { target: { value: '1' } });
         expect(compare).toBeEnabled(); fireEvent.click(compare);
+        expect(screen.getByRole('heading', { name: 'Last hour', level: 3 })).toBeVisible();
         expect(screen.getByRole('img', { name: /^CPU · Last hour\. 3 observations/ })).toBeVisible();
         openStatistics();
         const cpu = screen.getByRole('region', { name: 'CPU usage' });
@@ -48,7 +49,10 @@ describe('read-only resource interval exploration', () => {
         const { rerender } = render(<ResourceHistoryCharts deviceId={historyDevice} sessionKey="session" ready/>);
         fireEvent.change(screen.getByRole('combobox'), { target: { value: '12' } });
         openStatistics();
-        expect(document.querySelector('.resource-history-snapshot time')).toHaveAttribute('datetime', '2026-10-07T12:00:00Z');
+        const originalTime = document.querySelector('.resource-history-snapshot time');
+        expect(originalTime).toHaveAttribute('datetime', '2026-10-07T12:00:00Z');
+        expect(originalTime).toHaveAttribute('title', '2026-10-07T12:00:00Z');
+        expect(originalTime).not.toHaveTextContent('2026-10-07T12:00:00Z');
         vi.mocked(useResourceHistory).mockReturnValue({ view: null, loading: false, error: 'unavailable', retry });
         rerender(<ResourceHistoryCharts deviceId={historyDevice} sessionKey="session" ready/>);
         expect(screen.queryByText('Sample statistics')).toBeNull(); expect(screen.queryByRole('img')).toBeNull();

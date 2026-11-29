@@ -5,7 +5,7 @@ import { cancelEventContent, createEventContent, queryEventContent, readEventCon
 import { eventContentAge, sameContentIdentity, sameSelectedEvent, validEventContentResult, validEventContentView, validSelectedEvents } from './windows-event-content-types';
 import type { EventContentIdentity, EventContentRecord, EventContentReport, EventContentView, SelectedEvent } from './windows-event-content-types';
 import type { WindowsEvents } from './windows-events-types';
-export type EventContentFailure = 'invalid' | 'session' | 'unavailable' | 'timeout' | 'uncertain' | 'conflict' | 'clock' | 'expired';
+export type EventContentFailure = 'invalid' | 'session' | 'unavailable' | 'status-unavailable' | 'timeout' | 'uncertain' | 'conflict' | 'clock' | 'expired';
 type Anchor = { mono: number; wall: number };
 const clock = (): Anchor => ({ mono: performance.now(), wall: Date.now() });
 const elapsed = (a: Anchor) => { const mono = performance.now() - a.mono, wall = Date.now() - a.wall; return Number.isFinite(mono) && mono >= 0 && Math.abs(wall - mono) <= 1500 ? mono : Infinity; };
@@ -158,8 +158,14 @@ export function useWindowsEventContent(deviceId: string, enabled: boolean, insec
             // record reconciles it; absence remains ambiguous until user clears.
             const target = reconcile.current, record = current.current?.request;
             if (uncertainRef.current && target && record && (target.identity ? sameContentIdentity(record.description.identity, target.identity) : target.intent && matchesApproval(record, target.intent)) && (target.action === 'create' || ['canceled', 'expired'].includes(record.state))) { uncertainRef.current = false; reconcile.current = null; setUncertain(false); }
-        } catch (error) { if (op.active()) fail(error); } finally { op.finish(); }
-    }, [accept, begin, deviceId, fail, insecure, sessionKey]);
+        } catch (error) {
+            if (!op.active()) return;
+            // An idle status check can return 409 when the manager's content
+            // authority is unavailable. There is no selection to invalidate.
+            if (error instanceof APIError && error.status === 409 && !approval.current && !owned.current && !activeState(current.current?.request) && !uncertainRef.current) clear('status-unavailable', false);
+            else fail(error);
+        } finally { op.finish(); }
+    }, [accept, begin, clear, deviceId, fail, insecure, sessionKey]);
     const create = useCallback(async (selected: SelectedEvent[], headers: WindowsEvents, acknowledge: boolean, plaintext: boolean) => {
         const v = current.current;
         if (!v || pending.current || uncertainRef.current || contentFences.has(fenceKey) || !v.configured || v.localStatus !== 'enabled' || !v.capability?.enabled || !v.headers || activeState(v.request) || !validSelectedEvents(selected) || !acknowledge || plaintext !== insecure || v.headers.generationId !== headers.generationId || v.headers.collectedAt !== headers.collectedAt || eventContentAge(v.headers.expiresAt, v.serverNow) <= 0 || selected.some(e => !headers.channels.some(c => c.channel === e.channel && c.rows.some(r => sameSelectedEvent({ ...r, channel: c.channel }, e))))) return;
@@ -210,7 +216,15 @@ export function useWindowsEventContent(deviceId: string, enabled: boolean, insec
             if (anchor && !Number.isFinite(elapsed(anchor))) { clear('clock'); return; }
             if (performance.now() >= Math.min(deadline.current, capabilityDeadline.current) && (owned.current || approval.current)) { clear('expired'); return; }
         }, 250);
-        const poll = window.setInterval(() => { if (approval.current || owned.current || uncertainRef.current) void refresh(); }, 3000);
+        let lastPoll = performance.now();
+        const poll = window.setInterval(() => {
+            if (!approval.current && !owned.current && !uncertainRef.current) return;
+            const waitingForResult = owned.current?.state === 'pending' || owned.current?.state === 'claimed';
+            const now = performance.now();
+            if (now - lastPoll < (waitingForResult ? 1000 : 3000)) return;
+            lastPoll = now;
+            void refresh();
+        }, 1000);
         void refresh();
         return () => { const intent = approval.current, record = owned.current ?? current.current?.request; const identity = record && activeState(record) && (!intent || matchesApproval(record, intent)) ? record.description.identity : undefined; alive.current = false; abort(); current.current = null; approval.current = null; owned.current = null; bestEffortCancel(identity, intent); window.clearInterval(timer); window.clearInterval(poll); window.removeEventListener(AUTH_REQUIRED_EVENT, lock); window.removeEventListener('blur', suspend); window.removeEventListener('focus', restore); window.removeEventListener('pagehide', suspend); window.removeEventListener('pageshow', restore); window.removeEventListener('hashchange', suspend); document.removeEventListener('visibilitychange', visibility); };
     }, [abort, bestEffortCancel, clear, discard, enabled, key, refresh]);

@@ -9,7 +9,7 @@ import { windowsHardwareContextView } from './windows-hardware-context-fixture';
 vi.mock('./api', async original => ({ ...await original<typeof import('./api')>(), request: vi.fn(), mutate: vi.fn() }));
 const flush = () => act(async () => {});
 function Harness({ session = 'fixture', device = windowsDeviceId, enabled = true }: { session?: string; device?: string; enabled?: boolean }) { return <WindowsInventoryWorkspace resource={useWindowsInventory(device, enabled, session)}/>; }
-const ready = async (locale = 'en') => { await flush(); fireEvent.click(screen.getByRole('tab', { name: locale === 'de' ? 'Gerät' : 'Device' })); };
+const ready = async () => { await flush(); fireEvent.click(screen.getByRole('tab', { name: 'System' })); };
 const refresh = () => fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' }));
 const details = () => document.querySelector<HTMLDetailsElement>('.windows-hardware-details')!;
 const namesGone = () => { expect(screen.queryByText('Example Laptop 14')).toBeNull(); expect(screen.queryByText('FIXTURE-CHASSIS-0042')).toBeNull(); expect(document.querySelector('.windows-hardware-details')).toBeNull(); };
@@ -17,7 +17,7 @@ beforeEach(() => { setLocale('en', false); vi.mocked(request).mockReset().mockRe
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 describe('Compact private Device tab', () => {
     it.each(['en', 'de'] as const)('shows hardware/power summary and optional source details in %s', async locale => {
-        setLocale(locale, false); render(<Harness/>); await ready(locale); const de = locale === 'de', panel = screen.getByRole('region', { name: de ? 'Gerät' : 'Device' });
+        setLocale(locale, false); render(<Harness/>); await ready(); const de = locale === 'de', panel = screen.getByRole('region', { name: de ? 'Gerät' : 'Device' });
         for (const value of ['Fixture Devices', 'Example Laptop 14', 'FIXTURE-CHASSIS-0042', 'F.42', '2026-08-15', '74%']) expect(within(panel).getByText(value)).toBeVisible();
         expect(within(panel).getByText(de ? 'Gehäuseseriennummer (Win32_SystemEnclosure)' : 'Chassis serial (Win32_SystemEnclosure)')).toBeVisible();
         expect(within(panel).getByText(de ? 'BIOS-Seriennummer (Win32_BIOS)' : 'BIOS serial (Win32_BIOS)')).not.toBeVisible();
@@ -33,11 +33,11 @@ describe('Compact private Device tab', () => {
         Object.assign(v.hardwareContext.power, { quality: 'partial', reason: 'windows_hardware_context_partial_result', batteryPresence: 'unknown' }); vi.mocked(request).mockResolvedValue(structuredClone(v)); refresh(); await flush(); expect(screen.queryByText('No battery reported')).toBeNull(); expect(within(screen.getByRole('region', { name: 'Power' })).getAllByText('Unknown').length).toBeGreaterThan(0);
     });
     it('resets disclosures after navigation and replacement generation', async () => {
-        render(<Harness/>); await ready(); fireEvent.click(details().querySelector('summary')!); fireEvent.click(screen.getByRole('tab', { name: 'Hostname' })); namesGone(); await ready(); expect(details().open).toBe(false); fireEvent.click(details().querySelector('summary')!);
+        render(<Harness/>); await ready(); fireEvent.click(details().querySelector('summary')!); fireEvent.click(screen.getByRole('tab', { name: 'Processes' })); namesGone(); await ready(); expect(details().open).toBe(false); fireEvent.click(details().querySelector('summary')!);
         const v = windowsHardwareContextView(); v.hardwareContext.generationId = v.snapshot!.generationId = `sample_${'9'.repeat(32)}`; vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(details().open).toBe(false);
     });
     it('shows consent absence and rejects unknown fields without rendering them', async () => {
-        vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); expect(screen.getByText(/Separate local approval/)).toBeVisible(); const v = windowsHardwareContextView(); Object.assign(v.hardwareContext, { uniqueDeviceId: 'private-marker' }); vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private-marker'); namesGone();
+        vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); expect(screen.getByText(/Hardware and power context is unavailable/)).toBeVisible(); const v = windowsHardwareContextView(); Object.assign(v.hardwareContext, { uniqueDeviceId: 'private-marker' }); vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private-marker'); namesGone();
     });
     it('ages and expires private fields using original capture time', async () => {
         vi.useFakeTimers(); vi.setSystemTime(windowsNow); const v = windowsHardwareContextView(); v.snapshot!.collectedAt = v.hardwareContext.collectedAt = '2026-10-07T11:58:10Z'; vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await ready(); expect(screen.queryByText(/Stale observation;/)).toBeNull(); await act(async () => vi.advanceTimersByTimeAsync(1000)); expect(screen.getByText(/Stale observation;/)).toBeVisible(); cleanup();

@@ -26,6 +26,8 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) int {
 	f.SetOutput(io.Discard)
 	inventory := f.Bool("macos-read-inventory", false, "Select fresh macOS inventory; requires separate typed local approval before private state or keys")
 	bootstrap := f.String("bootstrap", "", "Absolute public bootstrap JSON path")
+	localContainer := f.String("local-pairing-container", "", "Pair through an explicitly enabled private socket in this local Docker container")
+	managedMetadata := f.Bool("ack-managed-metadata", false, "Select fresh complete Linux inventory and acknowledge its operational and package metadata over HTTP (local pairing only)")
 	state := f.String("state-directory", "", "Absolute dedicated private enrollment directory")
 	automaticRenewal := f.Bool("automatic-certificate-renewal", false, enrollmentclient.AutomaticRenewalPrivacy)
 	insecure := f.Bool("insecure-http-test", false, "Acknowledge visible invitations and unauthenticated HTTP test responses")
@@ -33,8 +35,8 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) int {
 	validateService := f.Bool("validate-service", false, "Read-only validation of existing service-bound enrollment; no network or initialization")
 	serviceIdentity := f.String("service-identity", "", "Expected numeric service UID:GID for offline service validation")
 	timeout := f.Duration("timeout", 15*time.Minute, "Approval timeout, at most 30m")
-	if f.Parse(args) != nil || f.NArg() != 0 || *bootstrap == "" || *state == "" {
-		fmt.Fprintln(errOut, "Usage: enroll-agent --bootstrap ABS_PATH --state-directory ABS_PATH [--automatic-certificate-renewal] [--insecure-http-test] [--timeout 15m]. Automatic bootstrap registers without a token; optional invitation input is hidden; there is no invitation argument, environment or stdin mode.")
+	if f.Parse(args) != nil || f.NArg() != 0 || (*bootstrap == "") == (*localContainer == "") || *state == "" {
+		fmt.Fprintln(errOut, "Usage: enroll-agent (--bootstrap ABS_PATH | --local-pairing-container NAME) --state-directory ABS_PATH [--automatic-certificate-renewal] [--insecure-http-test] [--timeout 15m]. Automatic bootstrap registers without a token; optional invitation input is hidden; there is no invitation argument, environment or stdin mode.")
 		return 2
 	}
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
@@ -56,6 +58,42 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) int {
 	if *validateService && (*automaticRenewal || *claimOnly || *timeout != 15*time.Minute || !agentidentity.Validate(*serviceIdentity)) || !*validateService && *serviceIdentity != "" {
 		fmt.Fprintln(errOut, "Service validation identity or flags rejected before private-state access.")
 		return 2
+	}
+	if *managedMetadata && *localContainer == "" {
+		fmt.Fprintln(errOut, "Managed metadata acknowledgement requires local pairing.")
+		return 2
+	}
+	if *localContainer != "" {
+		if runtime.GOOS != "linux" || !*insecure || *claimOnly || *validateService || *inventory || *automaticRenewal {
+			fmt.Fprintln(errOut, "Local pairing requires Linux and explicit HTTP-test acknowledgement.")
+			return 2
+		}
+		result, err := enrollmentclient.RunLocalPairing(ctx, *localContainer, *managedMetadata, enrollmentclient.Options{
+			StateDirectory: *state, InsecureHTTPAcknowledged: true, Timeout: *timeout,
+			Display: func(display enrollmentclient.TrustDisplay) error {
+				if _, err := fmt.Fprintf(out, "Pairing this Linux device with %s (%s). Reports are unencrypted.\n", display.EnrollmentOrigin, display.CollectionProfile); err != nil {
+					return err
+				}
+				if display.CollectionPrivacy != "" {
+					_, err := fmt.Fprintln(out, display.CollectionPrivacy)
+					return err
+				}
+				return nil
+			},
+			Notify: func(progress enrollmentclient.Progress) error {
+				if progress.Phase == "pending_approval" {
+					_, err := fmt.Fprintln(out, "Select this locally paired device in the signed-in dashboard to add it.")
+					return err
+				}
+				return nil
+			},
+		})
+		if err != nil {
+			fmt.Fprintln(errOut, "Local pairing could not finish:", err)
+			return 1
+		}
+		fmt.Fprintf(out, "Start reporting with: lan-agent --config %s --foreground\n", shellQuote(result.ConfigPath))
+		return 0
 	}
 	b, e := enrollmentclient.LoadBootstrap(*bootstrap)
 	if e != nil {

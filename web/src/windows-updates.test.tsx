@@ -42,6 +42,8 @@ describe('read-only cached Windows Updates panel', () => {
         const before = JSON.stringify(v), ui = render(<WindowsUpdatesPanel resource={{ ...resource(v), elapsedMS: 60000 }}/>);
         const evidence = () => screen.getByLabelText(de ? 'Update-Nachweis' : 'Update evidence');
         const fact = (label: string) => within(evidence()).getByText(label).closest('div')!.querySelector('dd')!;
+        expect(evidence()).not.toBeVisible();
+        fireEvent.click(screen.getByText(de ? 'Umfang & Grenzen' : 'Scope & limits', { selector: 'summary' }));
         expect(evidence()).toBeVisible();
         expect(fact(de ? 'Quelle' : 'Source')).toHaveTextContent('wua-cache');
         expect(fact(de ? 'Quelle' : 'Source')).toHaveTextContent(de ? 'Cache-Aktualität: unbekannt' : 'cache freshness: unknown');
@@ -60,6 +62,7 @@ describe('read-only cached Windows Updates panel', () => {
     it.each(['en', 'de'] as const)('does not label unavailable, denied or offline-unverified attempts as successful inspection in %s', locale => {
         setLocale(locale, false); const de = locale === 'de', v = windowsUpdatesView(0);
         const ui = render(<WindowsUpdatesPanel resource={resource(v)}/>);
+        fireEvent.click(screen.getByText(de ? 'Umfang & Grenzen' : 'Scope & limits', { selector: 'summary' }));
         for (const [quality, reason] of [
             ['denied', 'windows_updates_access_denied'], ['unavailable', 'windows_updates_unsupported_platform'],
             ['unavailable', 'windows_updates_budget_exhausted'], ['partial', 'windows_updates_offline_not_verified'],
@@ -77,6 +80,7 @@ describe('read-only cached Windows Updates panel', () => {
     });
     it('keeps invalid inspection age unknown and omits evidence when the resource supplies no eligible update report', () => {
         const r = resource(), ui = render(<WindowsUpdatesPanel resource={{ ...r, elapsedMS: Infinity }}/>);
+        fireEvent.click(screen.getByText('Scope & limits', { selector: 'summary' }));
         expect(within(screen.getByLabelText('Update evidence')).getByText('Unknown')).toBeVisible();
         for (const flags of [{}, { updatesExpired: true }, { updatesAhead: true }]) {
             ui.rerender(<WindowsUpdatesPanel resource={{ ...r, ...flags, updates: null }}/>);
@@ -88,7 +92,7 @@ describe('read-only cached Windows Updates panel', () => {
         setLocale(locale, false); const de = locale === 'de'; render(<WindowsInventoryWorkspace resource={resource()}/>); select();
         expect(screen.getByRole('heading', { name: de ? 'Windows-Updates aus dem Cache' : 'Cached Windows Updates' })).toBeVisible();
         expect(screen.getByText(de ? /Die Aktualität des Caches ist unbekannt/ : /Cache freshness is unknown/)).toBeVisible();
-        expect(screen.getByText(de ? /es sucht und installiert keine Updates/ : /it does not scan or install/)).toBeVisible();
+        expect(screen.getByText(de ? /es sucht und installiert keine Updates/ : /it does not scan or install/)).not.toBeVisible();
         expect(screen.getByText(de ? /weitere Updates können fehlen/ : /other updates may be missing/)).toBeVisible();
         expect(screen.getByText(de ? /Es startet keine Online-Suche/ : /It does not start an online scan/)).not.toBeVisible();
         expect(screen.getByText(de ? /Höchstens 128 native Einträge/ : /At most 128 native entries/)).not.toBeVisible();
@@ -102,6 +106,7 @@ describe('read-only cached Windows Updates panel', () => {
         for (const row of rows()) expect(within(row).getAllByRole('cell').map(cell => cell.getAttribute('data-label'))).toEqual(headers);
         expect(within(rows()[0]).getByText(de ? 'Ja' : 'Yes')).toBeVisible(); expect(within(rows()[1]).getByText(de ? 'Nein' : 'No')).toBeVisible();
         fireEvent.click(screen.getByText(de ? 'Umfang & Grenzen' : 'Scope & limits'));
+        expect(screen.getByText(de ? /es sucht und installiert keine Updates/ : /it does not scan or install/)).toBeVisible();
         expect(screen.getByText(de ? /kein CVE-Abgleich/ : /not a CVE match/)).toBeVisible(); expect(screen.getByText(de ? /Beobachtungsumfang umfasst keine Updateaktionen/ : /observation scope performs no update actions/)).toBeVisible();
         expect(screen.getByText(de ? /Es startet keine Online-Suche/ : /It does not start an online scan/)).toBeVisible();
         expect(screen.getByText(de ? /Höchstens 128 native Einträge/ : /At most 128 native entries/)).toBeVisible();
@@ -111,13 +116,21 @@ describe('read-only cached Windows Updates panel', () => {
         const v = windowsUpdatesView(); v.updates.rows[0].title = '<img src=x onerror=alert(1)> & <script>alert(1)</script> <a href="https://untrusted.invalid/">not a link</a>'; const before = JSON.stringify(v);
         render(<WindowsInventoryWorkspace resource={resource(v)}/>); select(); expect(screen.getByText(v.updates.rows[0].title)).toBeVisible(); expect(document.querySelector('img, script, iframe')).toBeNull(); expectOnlySetupGuide(); expect(JSON.stringify(v)).toBe(before);
     });
-    it('uses keyboard tab selection and leaves other Windows subviews intact', async () => {
-        render(<Harness/>); await flush(); fireEvent.keyDown(screen.getByRole('tab', { name: 'Software' }), { key: 'ArrowRight' }); expect(screen.getByRole('tab', { name: 'Updates' })).toHaveFocus(); expect(screen.getByText('Synthetic cached update 001')).toBeVisible();
-        fireEvent.keyDown(screen.getByRole('tab', { name: 'Updates' }), { key: 'ArrowRight' }); expect(screen.getByRole('tab', { name: 'Security' })).toHaveFocus(); expect(screen.getByText(/Separate local approval/)).toBeVisible();
-        fireEvent.keyDown(screen.getByRole('tab', { name: 'Security' }), { key: 'ArrowRight' }); expect(screen.getByRole('tab', { name: 'Users / Sessions' })).toHaveFocus(); expect(screen.getByText(/Separate local approval/)).toBeVisible();
-        fireEvent.keyDown(screen.getByRole('tab', { name: 'Users / Sessions' }), { key: 'ArrowRight' }); expect(screen.getByRole('tab', { name: 'Hostname' })).toHaveFocus(); expect(screen.getByText('fixture-windows')).toBeVisible();
-        fireEvent.keyDown(screen.getByRole('tab', { name: 'Hostname' }), { key: 'Home' }); expect(screen.getByRole('tab', { name: 'Device' })).toHaveFocus(); expect(screen.getByText(/Separate local approval/)).toBeVisible();
-        fireEvent.keyDown(screen.getByRole('tab', { name: 'Device' }), { key: 'ArrowRight' }); expect(screen.getByRole('tab', { name: 'Processes' })).toHaveFocus(); expect(screen.getByText('fixture.exe')).toBeVisible();
+    it('uses keyboard navigation between the seven inventory areas', async () => {
+        render(<Harness/>); await flush();
+        fireEvent.keyDown(screen.getByRole('tab', { name: 'Storage' }), { key: 'ArrowRight' });
+        expect(screen.getByRole('tab', { name: 'Updates' })).toHaveFocus(); expect(screen.getByText('Synthetic cached update 001')).toBeVisible();
+        fireEvent.keyDown(screen.getByRole('tab', { name: 'Updates' }), { key: 'ArrowRight' });
+        expect(screen.getByRole('tab', { name: 'System' })).toHaveFocus(); expect(screen.getByText('fixture-windows')).toBeVisible();
+        fireEvent.keyDown(screen.getByRole('tab', { name: 'System' }), { key: 'ArrowRight' });
+        expect(screen.getByRole('tab', { name: 'Processes' })).toHaveFocus(); expect(screen.getByText('fixture.exe')).toBeVisible();
+    });
+    it('lands on the Updates heading without a separate patch menu', () => {
+        render(<WindowsInventoryWorkspace resource={resource()} initialTab="updates"/>);
+        expect(screen.getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { name: 'Cached Windows Updates' })).toHaveFocus();
+        expect(screen.getByText('Synthetic cached update 001')).toBeVisible();
+        expect(request).not.toHaveBeenCalled();
     });
     it.each(['en', 'de'] as const)('pages only retained rows and resets page on literal localized filtering and sorting in %s', locale => {
         setLocale(locale, false); const de = locale === 'de', v = windowsUpdatesView(61); v.updates.observedCount = 1000; v.updates.truncated = true; v.updates.rows[59].title = 'Literal [.*] update';
@@ -164,20 +177,22 @@ describe('Updates share the existing private resource and expiry', () => {
         const history = historyFixture(); history.deviceId = windowsDeviceId;
         vi.mocked(request).mockImplementation(async path => path === `/devices/${windowsDeviceId}` ? windowsDevice() : path.endsWith('/windows-inventory') ? windowsUpdatesView() : path.endsWith('/resource-history') ? history : Promise.reject(new Error('Unexpected fixture route')));
         render(<DeviceDetail id={windowsDeviceId} onClose={vi.fn()} onCase={vi.fn()}/>); await screen.findByRole('heading', { name: 'fixture-windows' }); fireEvent.click(screen.getByRole('tab', { name: de ? 'Inventar' : 'Inventory' })); select(); expect(screen.getByText('Synthetic cached update 001')).toBeVisible();
-        expect(document.querySelector('.drawer-footer')).toHaveTextContent(de ? 'Inventarbeobachtungen sind nur lesend' : 'Inventory observations are read-only');
-        expect(document.querySelector('.drawer-footer span')?.textContent).not.toBe(de ? 'Nur lesend' : 'Read-only');
+        const cache = screen.getByRole('region', { name: de ? 'Windows-Updates aus dem Cache' : 'Cached Windows Updates' });
+        expect(within(cache).getByText(de ? /Nur Cache-Daten/ : /Cached data only/)).toBeVisible();
+        fireEvent.click(within(cache).getByText(de ? 'Umfang & Grenzen' : 'Scope & limits', { selector: 'summary' }));
+        expect(within(cache).getByText(de ? /Aktualisieren liest nur die gespeicherte Meldung/ : /Refresh reads the saved report only/)).toBeVisible();
         expect(vi.mocked(request).mock.calls.map(([path]) => path).every(path => path === `/devices/${windowsDeviceId}` || path.endsWith('/windows-inventory') || path.endsWith('/resource-history'))).toBe(true); expect(mutate).not.toHaveBeenCalled(); expect(screen.queryByRole('tab', { name: /CVE|Security coverage/ })).toBeNull();
-        fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
+        fireEvent.click(screen.getByRole('tab', { name: de ? 'Geräteprofil' : 'Device profile' }));
         const scope = screen.getByText(de ? /Die Abdeckung hängt von lokalen APIs/ : /Coverage depends on the local APIs/);
         expect(scope).not.toBeVisible();
-        fireEvent.click(screen.getByText(de ? 'Hinweise zu diesen Messungen' : 'About these measurements', { selector: 'summary' }));
+        fireEvent.click(screen.getByText(de ? 'Geräteprofil & technische Details' : 'Device profile & technical details', { selector: 'summary' }));
         expect(scope).toBeVisible();
     });
     it('keeps filters for a same-generation reread but clears them on changed generation/grant/capture and tab departure', async () => {
         vi.mocked(request).mockResolvedValue(windowsUpdatesView(61)); render(<Harness/>); await ready();
         fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Synthetic' } }); fireEvent.change(screen.getByRole('combobox'), { target: { value: 'title-desc' } }); fireEvent.click(screen.getByRole('button', { name: 'Next page' })); refresh(); expect(screen.queryByRole('table')).toBeNull(); await flush(); expect(screen.getByRole('searchbox')).toHaveValue('Synthetic'); expect(screen.getByRole('combobox')).toHaveValue('title-desc'); expect(screen.getByText('Page 2 of 3')).toBeVisible();
         for (const kind of ['generation', 'grant', 'capture']) { const v = windowsUpdatesView(61); if (kind === 'generation') v.snapshot!.generationId = v.updates.generationId = `sample_${'b'.repeat(32)}`; if (kind === 'grant') v.updates.grantId = 'e'.repeat(32); if (kind === 'capture') v.snapshot!.collectedAt = v.updates.collectedAt = '2026-10-07T12:00:01Z'; vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(screen.getByRole('searchbox')).toHaveValue(''); expect(screen.getByRole('combobox')).toHaveValue('title-asc'); expect(screen.getByText('Page 1 of 3')).toBeVisible(); fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'private filter' } }); }
-        fireEvent.click(screen.getByRole('tab', { name: 'Hostname' })); select(); expect(screen.getByRole('searchbox')).toHaveValue('');
+        fireEvent.click(screen.getByRole('tab', { name: 'System' })); select(); expect(screen.getByRole('searchbox')).toHaveValue('');
     });
     it.each(['blur', 'pagehide', 'hashchange', AUTH_REQUIRED_EVENT])('clears rows and private filters immediately on %s', async event => {
         render(<Harness/>); await ready(); fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Synthetic' } }); act(() => window.dispatchEvent(new Event(event))); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByRole('searchbox')).toBeNull(); expect(screen.queryByText('Synthetic cached update 001')).toBeNull();
@@ -209,8 +224,8 @@ describe('Updates share the existing private resource and expiry', () => {
     });
     it('expires the original capture at 24h without minting age from receipt, hiding all private sibling rows', async () => {
         vi.useFakeTimers(); vi.setSystemTime(windowsNow); const v = windowsUpdatesView(); v.snapshot!.collectedAt = v.updates.collectedAt = '2026-10-06T12:00:11Z'; v.status = 'stale'; vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await ready(); expect(screen.getByText('Synthetic cached update 001')).toBeVisible(); expect(screen.getByText(/Stale inspection/)).toBeVisible();
-        expect(screen.getByLabelText('Update evidence')).toBeVisible();
-        await act(async () => vi.advanceTimersByTimeAsync(1000)); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByRole('searchbox')).toBeNull(); expect(screen.getByText(/Rows are hidden 24 hours/)).toBeVisible(); fireEvent.click(screen.getByRole('tab', { name: 'Processes' })); expect(screen.queryByText('fixture.exe')).toBeNull();
+        expect(screen.getByLabelText('Update evidence')).not.toBeVisible();
+        await act(async () => vi.advanceTimersByTimeAsync(1000)); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByRole('searchbox')).toBeNull(); expect(screen.getByText(/Cache report expired after 24 hours/)).toBeVisible(); fireEvent.click(screen.getByRole('tab', { name: 'Processes' })); expect(screen.queryByText('fixture.exe')).toBeNull();
         select(); expect(screen.queryByLabelText('Update evidence')).toBeNull();
         expect(screen.queryByText('Offline WUA cache inspection only; no online scan.')).toBeNull();
     });
@@ -222,7 +237,7 @@ describe('Updates share the existing private resource and expiry', () => {
         expect(screen.queryByLabelText('Update evidence')).toBeNull();
         expect(screen.queryByText('Offline WUA cache inspection only; no online scan.')).toBeNull();
         expect(screen.queryByRole('alert')).toBeNull(); expect(screen.getByText(/capture time is ahead/)).toBeVisible(); expect(screen.queryByRole('table')).toBeNull(); fireEvent.click(screen.getByRole('tab', { name: 'Processes' })); expect(screen.getByText('fixture.exe')).toBeVisible(); select(); await act(async () => vi.advanceTimersByTimeAsync(1000)); expect(screen.getByText('Synthetic cached update 001')).toBeVisible(); expect(screen.getByText(/Stale inspection/)).toBeVisible(); expect(request).toHaveBeenCalledTimes(1);
-        expect(screen.getByLabelText('Update evidence')).toBeVisible();
+        expect(screen.getByLabelText('Update evidence')).not.toBeVisible();
         expect(screen.getByLabelText('Update evidence').querySelector('time')).toHaveAttribute('datetime', v.updates.collectedAt);
     });
     it('does not use request latency to reveal a still-future capture early', async () => {
@@ -230,7 +245,7 @@ describe('Updates share the existing private resource and expiry', () => {
         const v = windowsUpdatesView(); v.snapshot!.collectedAt = v.updates.collectedAt = '2026-10-07T12:00:11Z'; v.status = 'stale'; await act(async () => resolve(v)); expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByText(/capture time is ahead/)).toBeVisible();
         expect(screen.queryByLabelText('Update evidence')).toBeNull();
         await act(async () => vi.advanceTimersByTimeAsync(999)); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByLabelText('Update evidence')).toBeNull(); await act(async () => vi.advanceTimersByTimeAsync(1)); expect(screen.getByText('Synthetic cached update 001')).toBeVisible();
-        expect(screen.getByLabelText('Update evidence')).toBeVisible();
+        expect(screen.getByLabelText('Update evidence')).not.toBeVisible();
     });
     it('withholds future rows when a two-stage clock shift invalidates only the response-acceptance anchor', async () => {
         vi.useFakeTimers(); vi.setSystemTime(windowsNow); const origin = Date.parse(windowsNow); let resolve!: (v: WindowsInventoryView) => void; vi.mocked(request).mockReturnValue(new Promise(done => { resolve = done; })); render(<Harness/>); await ready();

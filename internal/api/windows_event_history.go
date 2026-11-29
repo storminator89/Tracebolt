@@ -45,7 +45,7 @@ func windowsHistoryOwner(r *http.Request) (windowshistorycache.Owner, bool) {
 	if !ok || o.session.Named() {
 		return windowshistorycache.Owner{}, false
 	}
-	return windowshistorycache.Owner{ID: o.session.ID, ExpiresAt: o.session.ExpiresAt, Lifetime: o.session.Lifetime(), Active: o.active}, true
+	return windowshistorycache.Owner{ID: o.session.ID, ExpiresAt: o.session.ExpiresAt.UTC(), Lifetime: o.session.Lifetime(), Active: o.active}, true
 }
 func windowsHistorySessionBinding(id string) string {
 	s := sha256.Sum256([]byte("windows-event-history-session-v1:" + id))

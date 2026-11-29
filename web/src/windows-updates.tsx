@@ -3,13 +3,13 @@ import { useLocale } from './i18n';
 import { fullDate, relativeTime } from './utils';
 import { inventoryAge } from './complete-packages-types';
 import type { WindowsInventoryResource } from './windows-inventory-resource';
-import type { WindowsUpdate, WindowsUpdates } from './windows-updates-types';
+import type { WindowsUpdate, WindowsUpdateCache } from './windows-updates-types';
 import './windows-inventory-tables.css';
 import './windows-updates.css';
 
 const copy = {
     en: {
-        title: 'Cached Windows Updates', missing: 'Cached Windows Update inspection is not included in this report. It requires separate local consent.', unavailable: 'No accepted cached update report is available.', expired: 'This cached update report expired. Rows are hidden 24 hours after the original capture.',
+        title: 'Cached Windows Updates', missing: 'No cache data in this report. Collection requires separate local consent.', unavailable: 'No cache report available.', expired: 'Cache report expired after 24 hours.',
         caution: 'Cached data only. Cache freshness is unknown; this is not a current patch assessment. An empty result does not mean the device is fully patched.',
         refreshSummary: 'Refresh reads the saved report only; it does not scan or install.',
         refresh: 'Refresh checks only the latest accepted manager report. It does not start an online scan, refresh the Windows cache, download or install updates.',
@@ -31,7 +31,7 @@ const copy = {
         previous: 'Previous page', next: 'Next page', pages: 'Captured update pages', count: (start: number, end: number, matches: number, captured: number) => `Rows ${start}–${end} of ${matches} matching · ${captured} captured`, page: (current: number, total: number) => `Page ${current} of ${total}`,
     },
     de: {
-        title: 'Windows-Updates aus dem Cache', missing: 'Die Prüfung des Windows-Update-Caches ist in dieser Meldung nicht enthalten. Sie benötigt eine separate lokale Zustimmung.', unavailable: 'Keine akzeptierte Meldung zum Update-Cache verfügbar.', expired: 'Diese Meldung zum Update-Cache ist abgelaufen. Zeilen werden 24 Stunden nach der ursprünglichen Erfassung ausgeblendet.',
+        title: 'Windows-Updates aus dem Cache', missing: 'Keine Cache-Daten in dieser Meldung. Die Erfassung braucht eine eigene lokale Freigabe.', unavailable: 'Keine Meldung zum Update-Cache.', expired: 'Cache-Meldung nach 24 Stunden abgelaufen.',
         caution: 'Nur Cache-Daten. Die Aktualität des Caches ist unbekannt; dies ist keine aktuelle Patch-Bewertung. Ein leeres Ergebnis bedeutet nicht, dass das Gerät vollständig gepatcht ist.',
         refreshSummary: 'Aktualisieren liest nur die gespeicherte Meldung; es sucht und installiert keine Updates.',
         refresh: 'Aktualisieren prüft nur die neueste akzeptierte Manager-Meldung. Es startet keine Online-Suche, aktualisiert den Windows-Cache nicht und lädt oder installiert keine Updates.',
@@ -59,7 +59,7 @@ type Locale = 'en' | 'de';
 const severityRank = { unspecified: 0, low: 1, moderate: 2, important: 3, critical: 4 };
 const tie = (a: WindowsUpdate, b: WindowsUpdate) => a.updateId < b.updateId ? -1 : a.updateId > b.updateId ? 1 : a.revision - b.revision;
 /** Pure local operations over accepted rows, never source lookups or joins. */
-export function capturedWindowsUpdateRows(updates: WindowsUpdates, query: string, sort: WindowsUpdatesSort, locale: Locale) {
+export function capturedWindowsUpdateRows(updates: Pick<WindowsUpdateCache, 'rows'>, query: string, sort: WindowsUpdatesSort, locale: Locale) {
     const c = copy[locale], filter = query.trim().toLocaleLowerCase(locale), compare = new Intl.Collator(locale).compare;
     return updates.rows.filter(row => [row.title, row.updateId, String(row.revision), ...row.kbArticleIds, row.severity, c[row.severity], row.downloaded ? c.yes : c.no, row.metadataTruncated ? c.shortened : ''].some(value => value.toLocaleLowerCase(locale).includes(filter))).sort((a, b) => {
         // An absent vendor label stays last in either severity direction.
@@ -70,7 +70,7 @@ export function capturedWindowsUpdateRows(updates: WindowsUpdates, query: string
 }
 interface Controls { query: string; sort: WindowsUpdatesSort; page: number }
 const initialControls = (): Controls => ({ query: '', sort: 'title-asc', page: 0 });
-function UpdatesTable({ updates, locale, controls, onChange }: { updates: WindowsUpdates; locale: Locale; controls: Controls; onChange: (value: Controls) => void }) {
+function UpdatesTable({ updates, locale, controls, onChange }: { updates: Pick<WindowsUpdateCache, 'rows'>; locale: Locale; controls: Controls; onChange: (value: Controls) => void }) {
     const id = useId(), c = copy[locale], { query, sort, page } = controls;
     const rows = useMemo(() => capturedWindowsUpdateRows(updates, query, sort, locale), [updates, query, sort, locale]);
     const pages = Math.max(1, Math.ceil(rows.length / 25)), current = Math.min(page, pages - 1), start = current * 25, visible = rows.slice(start, start + 25);
@@ -100,26 +100,43 @@ export function WindowsUpdatesPanel({ resource }: { resource: WindowsInventoryRe
     const reset = scope !== null ? state.scope !== scope : !resource.loading && state.scope !== null;
     const controls = reset ? { ...initialControls(), scope } : state;
     if (reset) setState(controls);
-    const quality = updates?.quality === 'unavailable' ? c.unavailableQuality : updates?.quality === 'observed' && updates.truncated ? c.bounded : updates ? c[updates.quality] : null;
     // Use the retained manager clock and the resource's existing monotonic anchor,
     // never the browser wall clock or the latest receipt as a new capture time.
     const inspectionAge = updates && resource.view ? inventoryAge(resource.view.serverNow, updates.collectedAt) + resource.elapsedMS : Infinity;
     const inspected = updates && (updates.quality === 'observed' || updates.quality === 'partial') && updates.reason !== 'windows_updates_offline_not_verified';
     return <section className="windows-updates" aria-label={c.title}>
-        <div className="windows-inventory-section-header"><h3>{c.title}</h3>{quality && <span className="windows-inventory-quality">{quality}</span>}</div>
-        <p className="windows-inventory-caution">{c.caution}</p><p className="windows-inventory-exclusions">{c.refreshSummary}</p>
-        {!updates ? <p role="status" className="windows-inventory-empty">{resource.updatesExpired ? c.expired : resource.updatesAhead ? c.ahead : resource.snapshot ? c.missing : c.unavailable}</p> : <>
+        <div className="windows-inventory-section-header"><h3>{c.title}</h3>{updates && <span className="windows-inventory-times"><time dateTime={updates.collectedAt} title={c.captured}>{fullDate(updates.collectedAt)}</time></span>}</div>
+        {!updates ? <p role="status" className="windows-inventory-empty">{resource.updatesExpired ? c.expired : resource.updatesAhead ? c.ahead : resource.snapshot ? c.missing : c.unavailable}</p> :
+            <UpdateCacheRows updates={updates} stale={resource.updatesStale} controls={controls} onChange={value => setState({ ...value, scope: controls.scope })}/>}
+        {updates && <details className="windows-inventory-scope"><summary>{c.bounds}</summary>
             <dl className="windows-updates-evidence" aria-label={c.evidence}>
                 <div><dt>{c.sourceLabel}</dt><dd>{c.source}</dd></div>
                 <div><dt>{c.method}</dt><dd>{inspected ? c.offline : c.notVerified}</dd></div>
                 <div><dt>{c.captured}</dt><dd><time dateTime={updates.collectedAt}>{fullDate(updates.collectedAt)}</time></dd></div>
                 <div><dt>{c.inspectionAge}</dt><dd>{Number.isFinite(inspectionAge) && inspectionAge >= 0 ? relativeTime(updates.collectedAt, Date.parse(updates.collectedAt) + inspectionAge) : c.unknownAge}</dd></div>
             </dl>
-            {resource.updatesStale && <p role="status" className="windows-inventory-caution">{c.stale}</p>}
-            {(updates.quality === 'observed' || updates.quality === 'partial') && <p className="windows-inventory-count">{updates.rows.length} {c.retained} · {updates.countExact ? '' : `${c.atLeast} `}{updates.observedCount} {c.observedCount}</p>}
-            {updates.reason && <p className="windows-inventory-caution">{c.reasons[updates.reason]}</p>}{updates.truncated && <p className="windows-inventory-caution">{c.omitted}</p>}
-            {updates.rows.length ? <UpdatesTable updates={updates} locale={locale} controls={controls} onChange={value => setState({ ...value, scope: controls.scope })}/> : <p className="windows-inventory-empty">{updates.quality === 'observed' && updates.observedCount === 0 ? c.empty : c.failed}</p>}
-        </>}
-        <details className="windows-inventory-scope"><summary>{c.bounds}</summary><p>{c.scope}</p><p>{c.refresh}</p><p>{c.counts}</p><p>{c.limits}</p><p>{c.meaning}</p><p>{c.privacy}</p></details>
+            <p>{c.refreshSummary}</p><p>{c.scope}</p><p>{c.refresh}</p><p>{c.counts}</p><p>{c.limits}</p><p>{c.meaning}</p><p>{c.privacy}</p>
+        </details>}
     </section>;
+}
+
+function UpdateCacheRows({ updates, stale, controls, onChange }: { updates: WindowsUpdateCache; stale?: boolean; controls: Controls; onChange: (value: Controls) => void }) {
+    const [locale] = useLocale(), c = copy[locale];
+    const quality = updates.quality === 'unavailable' ? c.unavailableQuality : updates.quality === 'observed' && updates.truncated ? c.bounded : c[updates.quality];
+    const inspected = (updates.quality === 'observed' || updates.quality === 'partial') && updates.reason !== 'windows_updates_offline_not_verified';
+    return <>
+        <p className="windows-inventory-quality" role="status">{quality}</p>
+        {stale && <p role="status" className="windows-inventory-caution">{c.stale}</p>}
+        {(updates.quality === 'observed' || updates.quality === 'partial') && <p className="windows-inventory-count">{updates.rows.length} {c.retained} · {updates.countExact ? '' : `${c.atLeast} `}{updates.observedCount} {c.observedCount}</p>}
+        {updates.reason && <p className="windows-inventory-caution">{c.reasons[updates.reason]}</p>}{updates.truncated && <p className="windows-inventory-caution">{c.omitted}</p>}
+        {updates.rows.length ? <UpdatesTable updates={updates} locale={locale} controls={controls} onChange={onChange}/> : <p className="windows-inventory-empty">{updates.quality === 'observed' && updates.observedCount === 0 ? c.empty : c.failed}</p>}
+        {inspected && <p className="windows-inventory-exclusions">{c.caution}</p>}
+    </>;
+}
+export function WindowsAccountCacheResult({ cache }: { cache: WindowsUpdateCache }) {
+    const [locale] = useLocale(), [controls, setControls] = useState(initialControls);
+    return <div className="windows-updates">
+        <h4>{copy[locale].title}</h4>
+        <UpdateCacheRows updates={cache} controls={controls} onChange={setControls}/>
+    </div>;
 }

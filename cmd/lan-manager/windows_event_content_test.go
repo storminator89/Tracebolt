@@ -10,6 +10,11 @@ import (
 	"localrmm/internal/enrollmentcrypto"
 	"localrmm/internal/lanconfig"
 	"localrmm/internal/windowseventwire"
+	"localrmm/internal/windowsfullprocesseswire"
+	"localrmm/internal/windowsfullserviceswire"
+	"localrmm/internal/windowsfullsoftwarewire"
+	"localrmm/internal/windowshistorywire"
+	"localrmm/internal/windowsnetworkcontextwire"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -26,6 +31,14 @@ func TestWindowsEventOuterMuxExactNamespaceIsolation(t *testing.T) {
 		w.WriteHeader(203)
 	})
 	paths := []string{windowseventwire.CapabilityPath, windowseventwire.PeekPath, windowseventwire.ClaimPath, windowseventwire.ResultPath, windowseventwire.StatusPath, "/v1/windows/agent/telemetry"}
+	paths = append(paths, windowshistorywire.CapabilityPath, windowshistorywire.PeekPath, windowshistorywire.ClaimPath, windowshistorywire.ResultPath, windowshistorywire.StatusPath)
+	unknown := []string{windowseventwire.PathPrefix, windowseventwire.PeekPath + "/", windowseventwire.PathPrefix + "unknown", windowshistorywire.CapabilityPath + "/", "/v1/windows/agent/journal", "/v1/windows/agent/actions"}
+	for _, prefix := range []string{windowsfullserviceswire.PathPrefix, windowsfullsoftwarewire.PathPrefix, windowsfullprocesseswire.PathPrefix, windowsnetworkcontextwire.PathPrefix} {
+		for _, operation := range []string{"scope", "chunk", "failure"} {
+			paths = append(paths, prefix+operation)
+		}
+		unknown = append(unknown, prefix, prefix+"scope/extra")
+	}
 	for _, path := range paths {
 		for _, method := range []string{http.MethodPost, http.MethodGet} {
 			w := httptest.NewRecorder()
@@ -40,7 +53,7 @@ func TestWindowsEventOuterMuxExactNamespaceIsolation(t *testing.T) {
 			t.Fatal("disabled Windows scope fell through to primary", path)
 		}
 	}
-	for _, path := range []string{windowseventwire.PathPrefix, windowseventwire.PeekPath + "/", windowseventwire.PathPrefix + "unknown", "/v1/windows/agent/journal", "/v1/windows/agent/actions"} {
+	for _, path := range unknown {
 		w := httptest.NewRecorder()
 		withWindowsIngress(primary, windows).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "https://manager.test"+path, nil))
 		if w.Code != 404 || w.Header().Get("fixture-route") != "" {

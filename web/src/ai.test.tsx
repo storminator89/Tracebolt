@@ -22,6 +22,20 @@ describe('endpoint and secret handling',()=>{
   it('redacts a known secret from displayed errors',()=>expect(safeAIError(new Error('Rejected TEST_FAKE_KEY'),'TEST_FAKE_KEY')).toBe('Rejected [Schlüssel entfernt]'));
 });
 describe('provider settings',()=>{
+  it.each([
+    { state: config, label: 'Nicht eingerichtet' },
+    { state: configured, label: 'Konfiguriert · ungetestet' },
+  ])('shows $label with the provider form closed', async ({ state, label }) => {
+    vi.mocked(request).mockResolvedValue(state);
+    render(<AIProviderSettings disclosureTitle="KI-Anbieter verwalten"/>);
+    const status = await screen.findByText(label);
+    const summary = status.closest('summary');
+    expect(summary).toHaveTextContent('KI-Anbieter verwalten');
+    expect(summary?.closest('details')).not.toHaveAttribute('open');
+    expect(status).toBeVisible();
+    expect(request).toHaveBeenCalledExactlyOnceWith('/ai/config', { signal: expect.any(AbortSignal) });
+    expect(mutate).not.toHaveBeenCalled();
+  });
   it('does not contact a provider or claim connectivity on load',async()=>{render(<AIProviderSettings/>);await readyProviderForm();expect(mutate).not.toHaveBeenCalled();expect(screen.getByText('Nicht eingerichtet')).toBeVisible();expect(screen.getByText('Nur für diese Manager-Sitzung')).toBeVisible();});
   it('saves a local provider, clears password, and never stores credentials in browser storage',async()=>{const storage=vi.spyOn(Storage.prototype,'setItem');vi.mocked(mutate).mockResolvedValue({...configured,revision:'cfg-two',keyConfigured:true});render(<AIProviderSettings/>);await readyProviderForm();fireEvent.change(screen.getByLabelText('KI Modell'),{target:{value:'local-test-model'}});fireEvent.change(screen.getByLabelText('KI API-Schlüssel'),{target:{value:'TEST_FAKE_KEY_NEVER_REAL'}});fireEvent.click(screen.getByRole('button',{name:'Konfiguration speichern'}));await screen.findByText('Konfiguration gespeichert. Der Anbieter wurde noch nicht kontaktiert.');expect(screen.getByLabelText('KI API-Schlüssel')).toHaveValue('');expect(mutate).toHaveBeenCalledWith('/ai/config',expect.objectContaining({expectedRevision:'cfg-one',apiKey:'TEST_FAKE_KEY_NEVER_REAL',approvedOrigin:'http://127.0.0.1:11434',allowRemoteEvidence:false}),expect.any(AbortSignal));expect(storage).not.toHaveBeenCalled();expect(screen.getByText('Konfiguriert · ungetestet')).toBeVisible();});
   it('requires fresh key plus explicit remote opt-in for HTTPS',async()=>{render(<AIProviderSettings/>);await readyProviderForm();fireEvent.change(screen.getByLabelText('KI Basis-URL'),{target:{value:'https://api.example.com/v1'}});fireEvent.change(screen.getByLabelText('KI Modell'),{target:{value:'test-model'}});const save=screen.getByRole('button',{name:'Konfiguration speichern'});expect(save).toBeDisabled();fireEvent.change(screen.getByLabelText('KI API-Schlüssel'),{target:{value:'TEST_FAKE_KEY'}});expect(save).toBeDisabled();fireEvent.click(screen.getByRole('checkbox',{name:/Fallbelege für manuelle/}));expect(save).toBeEnabled();expect(mutate).not.toHaveBeenCalled();});

@@ -8,7 +8,7 @@ import './windows-processes.css';
 const PAGE_SIZE = 25;
 const copy = {
     en: {
-        title: 'Processes', name: 'Name', parent: 'Parent PID', threads: 'Threads', search: 'Filter captured processes by name or PID', sort: 'Sort captured processes',
+        title: 'Processes', name: 'Name', parent: 'Parent PID', threads: 'Threads', search: 'Filter captured processes by name or PID', placeholder: 'Name or PID', sort: 'Sort captured processes',
         'pid-asc': 'PID: lowest first', 'pid-desc': 'PID: highest first', 'name-asc': 'Name: A to Z', 'name-desc': 'Name: Z to A',
         'cpu-desc': 'CPU: highest first', 'cpu-asc': 'CPU: lowest first', 'ram-desc': 'Working-set RAM: highest first', 'ram-asc': 'Working-set RAM: lowest first',
         bounded: 'Search, sorting and pages apply only to this bounded snapshot, with at most 128 captured process rows. Other device processes may be omitted. Unavailable measurements sort last.',
@@ -17,7 +17,7 @@ const copy = {
         page: (current: number, total: number) => `Page ${current} of ${total}`,
     },
     de: {
-        title: 'Prozesse', name: 'Name', parent: 'Übergeordnete PID', threads: 'Threads', search: 'Erfasste Prozesse nach Name oder PID filtern', sort: 'Erfasste Prozesse sortieren',
+        title: 'Prozesse', name: 'Name', parent: 'Übergeordnete PID', threads: 'Threads', search: 'Erfasste Prozesse nach Name oder PID filtern', placeholder: 'Name oder PID', sort: 'Erfasste Prozesse sortieren',
         'pid-asc': 'PID: niedrigste zuerst', 'pid-desc': 'PID: höchste zuerst', 'name-asc': 'Name: A bis Z', 'name-desc': 'Name: Z bis A',
         'cpu-desc': 'CPU: höchste zuerst', 'cpu-asc': 'CPU: niedrigste zuerst', 'ram-desc': 'RAM-Arbeitssatz: größter zuerst', 'ram-asc': 'RAM-Arbeitssatz: kleinster zuerst',
         bounded: 'Suche, Sortierung und Seiten gelten nur für diesen begrenzten Snapshot mit höchstens 128 erfassten Prozesszeilen. Weitere Prozesse des Geräts können fehlen. Nicht verfügbare Messwerte stehen zuletzt.',
@@ -78,10 +78,9 @@ export function WindowsProcessTable({ snapshot, metrics, locale, controls, onCha
     const start = currentPage * PAGE_SIZE, visible = rows.slice(start, start + PAGE_SIZE);
     const headers = [c.name, 'PID', c.parent, c.threads, processMetricsCopy[locale].cpu, processMetricsCopy[locale].ram];
     return <>
-        <p className="windows-inventory-exclusions" id={`${id}-bounds`}>{c.bounded}</p>
         <div className="windows-process-controls">
-            <label className="windows-inventory-search" htmlFor={`${id}-search`}>{c.search}<input id={`${id}-search`} type="search" value={query} maxLength={256} aria-describedby={`${id}-bounds`} onChange={event => { onChange({ ...controls, query: event.target.value, page: 0 }); }}/></label>
-            <label className="windows-process-sort" htmlFor={`${id}-sort`}>{c.sort}<select id={`${id}-sort`} value={sort} onChange={event => { onChange({ ...controls, sort: event.target.value as WindowsProcessSort, page: 0 }); }}>{sorts.map(value => <option key={value} value={value}>{c[value]}</option>)}</select></label>
+            <label className="windows-inventory-search" htmlFor={`${id}-search`}><span className="sr-only">{c.search}</span><input id={`${id}-search`} type="search" placeholder={c.placeholder} value={query} maxLength={256} aria-describedby={`${id}-bounds`} onChange={event => { onChange({ ...controls, query: event.target.value, page: 0 }); }}/></label>
+            <label className="windows-process-sort" htmlFor={`${id}-sort`}><span className="sr-only">{c.sort}</span><select id={`${id}-sort`} value={sort} onChange={event => { onChange({ ...controls, sort: event.target.value as WindowsProcessSort, page: 0 }); }}>{sorts.map(value => <option key={value} value={value}>{c[value]}</option>)}</select></label>
         </div>
         <p className="windows-inventory-count" role="status" aria-live="polite" aria-atomic="true">{c.count(visible.length ? start + 1 : 0, start + visible.length, rows.length, snapshot.processes.rows.length)}</p>
         {visible.length ? <div className="windows-inventory-table-wrap"><table className="windows-inventory-table"><caption className="sr-only">{c.title}</caption><thead><tr>{headers.map((header, column) => <th key={header} scope="col" aria-sort={column === 0 && sort.startsWith('name-') || column === 1 && sort.startsWith('pid-') || column === 4 && sort.startsWith('cpu-') || column === 5 && sort.startsWith('ram-') ? sort.endsWith('-desc') ? 'descending' : 'ascending' : undefined}>{header}</th>)}</tr></thead><tbody>{visible.map(({ process, metric }, index) => <tr key={`${process.pid}:${index}`}>{[process.name, String(process.pid), String(process.parentPid), String(process.threads), ...processMetricCells(metric, locale)].map((value, column) => <td key={column} data-label={headers[column]}>{value}</td>)}</tr>)}</tbody></table></div> : <p>{c.noMatches}</p>}
@@ -90,5 +89,6 @@ export function WindowsProcessTable({ snapshot, metrics, locale, controls, onCha
             <span>{c.page(currentPage + 1, pageCount)}</span>
             <button type="button" className="button small" disabled={currentPage + 1 >= pageCount} onClick={() => onChange({ ...controls, page: currentPage + 1 })}>{c.next}</button>
         </nav>
+        <p className="windows-inventory-exclusions" id={`${id}-bounds`}>{c.bounded}</p>
     </>;
 }

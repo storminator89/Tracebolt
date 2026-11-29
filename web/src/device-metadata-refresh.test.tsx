@@ -52,7 +52,7 @@ describe('explicit device metadata refresh', () => {
         const expiresAt = '2026-10-04T12:01:00Z';
         vi.mocked(request).mockImplementation(async path => path === `/devices/${id}` ? { ...device(), agentCertificate: { source: 'guided-enrollment', expiresAt, checkedAt: journalNow } } : answer(path));
         await start();
-        fireEvent.click(screen.getByRole('tab', { name: 'Details' })); await flush();
+        fireEvent.click(screen.getByRole('tab', { name: 'Device profile' })); await flush();
         const region = screen.getByRole('region', { name: 'Agent certificate' });
         expect(within(region).getByText('Expires within 48 hours')).toBeVisible();
         const calls = vi.mocked(request).mock.calls.length, held = holdRefresh();
@@ -68,7 +68,7 @@ describe('explicit device metadata refresh', () => {
 
     it('updates metrics and contact from one bounded GET without remounting Details or collapsing its disclosure', async () => {
         await start();
-        fireEvent.click(screen.getByRole('tab', { name: 'Details' })); await flush();
+        fireEvent.click(screen.getByRole('tab', { name: 'Device profile' })); await flush();
         const metrics = document.querySelector('.device-metrics')!, technical = screen.getByText('Device profile & technical details').closest('details')!;
         fireEvent.click(within(technical).getByText('Device profile & technical details'));
         expect(technical).toHaveAttribute('open'); expect(metrics.textContent).toContain('11%');
@@ -81,9 +81,9 @@ describe('explicit device metadata refresh', () => {
         await act(async () => held.resolve(device(id, true)));
         expect(metrics.textContent).toContain('42%'); expect(metrics.textContent).not.toContain('11%');
         expect(document.querySelector('.detail-time')).toHaveTextContent(relativeTime(newContact));
-        expect(within(technical).getByText(fullDate(newContact))).toBeVisible(); expect(technical).toHaveAttribute('open');
+        expect(within(screen.getByRole('region', { name: 'Device profile' })).getByText(fullDate(newContact))).toBeVisible(); expect(technical).toHaveAttribute('open');
         expect(document.querySelector('#device-metadata-status time')!.getAttribute('datetime')).not.toBe(lastCheck);
-        expect(refresh()).toBeEnabled(); expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+        expect(refresh()).toBeEnabled(); expect(screen.getByRole('tab', { name: 'Device profile' })).toHaveAttribute('aria-selected', 'true');
         await advance(30000); expect(metadataCalls()).toHaveLength(4); expect(mutateRaw).not.toHaveBeenCalled();
         expect(document.querySelector('.device-metrics')).toBe(metrics); expect(technical).toHaveAttribute('open');
     });
@@ -135,16 +135,16 @@ describe('explicit device metadata refresh', () => {
         expect(mounts).toHaveAttribute('aria-selected', 'true'); expect(request).toHaveBeenCalledTimes(calls + 2); expect(mutateRaw).toHaveBeenCalledTimes(queries);
     });
     it('retains the previous snapshot and successful-check time outside Overview on a refresh failure, then permits a fresh click', async () => {
-        await start(); fireEvent.click(screen.getByRole('tab', { name: 'Details' })); await flush(); const time = document.querySelector('#device-metadata-status time')!.getAttribute('datetime');
+        await start(); fireEvent.click(screen.getByRole('tab', { name: 'Device profile' })); await flush(); const time = document.querySelector('#device-metadata-status time')!.getAttribute('datetime');
         const held = holdRefresh(); await act(async () => held.reject(new APIError('Synthetic unavailable', 503)));
-        expect(screen.getByRole('alert')).toHaveTextContent('Refresh failed. Displayed device metadata is unchanged.');
+        expect(screen.getByRole('alert')).toHaveTextContent('Last confirmed data.');
         expect(document.querySelector('.device-metrics')).toHaveTextContent('11%'); expect(document.querySelector('#device-metadata-status time')).toHaveAttribute('datetime', time);
         await advance(29999); expect(metadataCalls()).toHaveLength(2); expect(refresh()).toBeEnabled();
         vi.mocked(request).mockImplementation(async path => path === `/devices/${id}` ? device(id, true) : answer(path)); fireEvent.click(refresh()); await flush();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument(); expect(document.querySelector('.device-metrics')).toHaveTextContent('42%'); expect(metadataCalls()).toHaveLength(3);
     });
     it('aborts at ten seconds, rejects a late reply and resumes polling after backoff on Details', async () => {
-        await start(); fireEvent.click(screen.getByRole('tab', { name: 'Details' })); await flush(); const held = holdRefresh(), signal = metadataCalls()[1][1]!.signal as AbortSignal;
+        await start(); fireEvent.click(screen.getByRole('tab', { name: 'Device profile' })); await flush(); const held = holdRefresh(), signal = metadataCalls()[1][1]!.signal as AbortSignal;
         await advance(9999); expect(signal.aborted).toBe(false); expect(refresh()).toBeDisabled();
         await advance(1); expect(signal.aborted).toBe(true); expect(refresh()).toBeEnabled(); expect(screen.getByRole('alert')).toHaveTextContent(/not responding/i);
         await act(async () => held.resolve(device(id, true))); expect(document.querySelector('.device-metrics')).toHaveTextContent('11%');

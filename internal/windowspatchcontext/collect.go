@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -47,24 +48,71 @@ func CollectWithSources(ctx context.Context, req Request, open OpenSource, machi
 	}
 	bounded, cancel := context.WithTimeout(ctx, CollectionBudget)
 	defer cancel()
-	finish := func(e error) (Snapshot, error) {
-		if ctx.Err() != nil {
-			return Snapshot{}, ctx.Err()
+	s.OS, s.Reboot = machine(bounded)
+	history, e := readHistory(ctx, bounded, req.CollectedAt, open, func(ctx context.Context, source Source) {
+		reboot, e := source.RebootRequired(ctx)
+		if e == nil {
+			if reboot {
+				s.Reboot.WindowsUpdate = "pending"
+			} else {
+				s.Reboot.WindowsUpdate = "clear"
+			}
+		} else if errors.Is(e, ErrDenied) {
+			s.Reboot.WindowsUpdate = "denied"
+		}
+	})
+	if e != nil {
+		return Snapshot{}, e
+	}
+	s.History = history
+	return fit(s, MaxBytes)
+}
+
+// CaptureHistory is the bounded observation without a telemetry identity.
+// Its caller provides the fixed provider open operation and authenticates any
+// separate report. This path does not inspect machine registry or reboot state.
+func CaptureHistory(ctx context.Context, at time.Time, open OpenSource) (History, error) {
+	if ctx == nil || !validTime(at) || open == nil {
+		return History{}, ErrInvalid
+	}
+	if e := ctx.Err(); e != nil {
+		return History{}, e
+	}
+	bounded, cancel := context.WithTimeout(ctx, CollectionBudget)
+	defer cancel()
+	history, e := readHistory(ctx, bounded, at, open, nil)
+	if e != nil {
+		return History{}, e
+	}
+	if e = validateHistory(history, at); e != nil {
+		return History{}, e
+	}
+	for ValidateHistory(history, at) != nil && len(history.Rows) > 0 {
+		history.Rows = history.Rows[:len(history.Rows)-1]
+		history.Truncated = true
+	}
+	return history, ValidateHistory(history, at)
+}
+
+func readHistory(outer, ctx context.Context, at time.Time, open OpenSource, onReady func(context.Context, Source)) (History, error) {
+	history := History{Quality: "unavailable", Reason: ErrUnavailable.Error(), Rows: []Entry{}}
+	finish := func(e error) (History, error) {
+		if outer.Err() != nil {
+			return History{}, outer.Err()
 		}
 		if e != nil {
-			s.History.Reason = SafeReason(e)
-			if s.History.Quality == "observed" {
-				s.History.Quality = "partial"
+			history.Reason = SafeReason(e)
+			if history.Quality == "observed" {
+				history.Quality = "partial"
 			}
-			if s.History.Quality == "unavailable" && errors.Is(e, ErrDenied) {
-				s.History.Quality = "denied"
+			if history.Quality == "unavailable" && errors.Is(e, ErrDenied) {
+				history.Quality = "denied"
 			}
 		}
-		s.History.Truncated = s.History.TotalCount > uint32(len(s.History.Rows))
-		return fit(s, MaxBytes)
+		history.Truncated = history.TotalCount > uint32(len(history.Rows))
+		return history, nil
 	}
-	s.OS, s.Reboot = machine(bounded)
-	source, e := open(bounded)
+	source, e := open(ctx)
 	if source != nil {
 		defer source.Close()
 	}
@@ -74,44 +122,37 @@ func CollectWithSources(ctx context.Context, req Request, open OpenSource, machi
 	if source == nil {
 		return finish(ErrUnavailable)
 	}
-	if e = source.SetOnline(bounded, false); e != nil {
+	if e = source.SetOnline(ctx, false); e != nil {
 		return finish(e)
 	}
-	online, e := source.Online(bounded)
+	online, e := source.Online(ctx)
 	if e != nil {
 		return finish(e)
 	}
 	if online {
 		return finish(ErrOffline)
 	}
-	if e = source.SetAutomaticUpgrade(bounded, false); e != nil {
+	if e = source.SetAutomaticUpgrade(ctx, false); e != nil {
 		return finish(e)
 	}
-	upgrade, e := source.AutomaticUpgrade(bounded)
+	upgrade, e := source.AutomaticUpgrade(ctx)
 	if e != nil {
 		return finish(e)
 	}
 	if upgrade {
 		return finish(ErrOffline)
 	}
-	reboot, e := source.RebootRequired(bounded)
-	if e == nil {
-		if reboot {
-			s.Reboot.WindowsUpdate = "pending"
-		} else {
-			s.Reboot.WindowsUpdate = "clear"
-		}
-	} else if errors.Is(e, ErrDenied) {
-		s.Reboot.WindowsUpdate = "denied"
+	if onReady != nil {
+		onReady(ctx, source)
 	}
-	total, e := source.Total(bounded)
+	total, e := source.Total(ctx)
 	if e != nil {
 		return finish(e)
 	}
 	if total < 0 {
 		return finish(ErrMetadata)
 	}
-	s.History = History{Quality: "observed", CountExact: true, TotalCount: uint32(total), Rows: []Entry{}}
+	history = History{Quality: "observed", CountExact: true, TotalCount: uint32(total), Rows: []Entry{}}
 	if total == 0 {
 		return finish(nil)
 	}
@@ -119,7 +160,7 @@ func CollectWithSources(ctx context.Context, req Request, open OpenSource, machi
 	if limit > MaxRows {
 		limit = MaxRows
 	}
-	rows, e := source.Query(bounded, limit)
+	rows, e := source.Query(ctx, limit)
 	if rows != nil {
 		defer rows.Close()
 	}
@@ -129,7 +170,7 @@ func CollectWithSources(ctx context.Context, req Request, open OpenSource, machi
 	if rows == nil {
 		return finish(ErrUnavailable)
 	}
-	count, e := rows.Count(bounded)
+	count, e := rows.Count(ctx)
 	if e != nil {
 		return finish(e)
 	}
@@ -137,36 +178,36 @@ func CollectWithSources(ctx context.Context, req Request, open OpenSource, machi
 		return finish(ErrMetadata)
 	}
 	if count != limit {
-		s.History.Quality = "partial"
-		s.History.Reason = ErrPartial.Error()
-		s.History.CountExact = false
-		s.History.TotalCount = uint32(count)
+		history.Quality = "partial"
+		history.Reason = ErrPartial.Error()
+		history.CountExact = false
+		history.TotalCount = uint32(count)
 	}
 	for i := int32(0); i < count; i++ {
-		if e = bounded.Err(); e != nil {
+		if e = ctx.Err(); e != nil {
 			return finish(e)
 		}
-		row, itemErr := rows.Item(bounded, i)
+		row, itemErr := rows.Item(ctx, i)
 		if itemErr == nil {
 			row.Index = uint32(i)
 			row, itemErr = normalize(row)
-			if itemErr == nil && (!validEntry(row, req.CollectedAt) || len(s.History.Rows) > 0 && s.History.Rows[len(s.History.Rows)-1].OccurredAt.Before(row.OccurredAt)) {
+			if itemErr == nil && (!validEntry(row, at) || len(history.Rows) > 0 && history.Rows[len(history.Rows)-1].OccurredAt.Before(row.OccurredAt)) {
 				itemErr = ErrMetadata
 			}
 		}
 		if itemErr != nil {
-			s.History.Quality = "partial"
-			s.History.Reason = SafeReason(itemErr)
+			history.Quality = "partial"
+			history.Reason = SafeReason(itemErr)
 			continue
 		}
-		s.History.Rows = append(s.History.Rows, row)
+		history.Rows = append(history.Rows, row)
 	}
-	after, e := source.Total(bounded)
+	after, e := source.Total(ctx)
 	if e != nil || after != total {
-		s.History.Quality = "partial"
-		s.History.Reason = ErrPartial.Error()
-		s.History.CountExact = false
-		s.History.TotalCount = uint32(count)
+		history.Quality = "partial"
+		history.Reason = ErrPartial.Error()
+		history.CountExact = false
+		history.TotalCount = uint32(count)
 	}
 	return finish(nil)
 }

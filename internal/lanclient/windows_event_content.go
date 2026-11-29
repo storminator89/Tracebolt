@@ -164,6 +164,9 @@ func (s *windowsEventContentSender) reportCapability(ctx context.Context, c wind
 	})
 }
 func (s *windowsEventContentSender) Run(ctx context.Context) string {
+	return s.run(ctx, nil)
+}
+func (s *windowsEventContentSender) run(ctx context.Context, heartbeat *windowsLogCapability[windowseventrequest.Consent]) string {
 	if s == nil {
 		return "disabled"
 	}
@@ -182,7 +185,7 @@ func (s *windowsEventContentSender) Run(ctx context.Context) string {
 	if !c.Enabled {
 		s.discard()
 	}
-	if e := s.reportCapability(ctx, c); e != nil {
+	if e := heartbeat.report(ctx, s.now().UTC(), c, s.reportCapability); e != nil {
 		if errors.Is(e, errEventContentRejected) || errors.Is(e, ErrState) || errors.Is(e, windowseventstate.ErrState) {
 			s.discard()
 			return "denied"
@@ -370,7 +373,7 @@ func runWindowsEventContentAttempt(ctx context.Context, s *windowsEventContentSe
 	if s == nil {
 		return ""
 	}
-	bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
+	bounded, cancel := context.WithTimeout(ctx, windowsLogAttemptBudget)
 	defer cancel()
 	return s.Run(bounded)
 }

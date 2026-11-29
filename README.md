@@ -50,7 +50,7 @@ is not automatically present in an older package or an installed manager.
   The [Manager status panel](docs/manager-status-panel.md) shows bounded core checks
   and loaded certificate dates on demand. Neither gives a whole-fleet health score
   or substitutes for native/deployment acceptance.
-- **Patch and job review:** a [Patch evidence tab](docs/patch-evidence-overview.md)
+- **Patch and job review:** [Inventory → Updates](docs/patch-evidence-overview.md)
   separates Linux cached APT and Windows cached-update/history evidence. Windows
   [retained update events](docs/windows-update-history-review.md) have local text,
   outcome and date filters. Separately, [saved update jobs](docs/windows-selected-update-jobs.md#local-review-of-saved-jobs)

@@ -89,9 +89,13 @@ the frame. Historical v15 keeps its 28 KiB reservation. The conservative
 composed residual allowance remains 73,472 bytes below the 73,728-byte ceiling;
 fitting stops earlier when the actual frame fits. Sender and manager validators
 independently enforce the frame ceiling. Wire v16 requires the separate
-grant; earlier wire/retry bytes retain their exact meanings. Pending retry bytes and independent complete
-process/service/software/network generations remain unchanged. The frame remains
-72 KiB, the observation 16 KiB, and optional retained-context storage 80 KiB.
+grant; earlier wire/retry bytes retain their exact meanings. In a fresh v16
+capture with storage context enabled, the sender can fit later populated
+sources by reducing the service-startup preview as needed. The base service
+array, its digest, row indices, requested count and original capture time are
+preserved. Pending retry bytes and independent complete process/service/software/
+network generations remain unchanged. The frame remains 72 KiB, the observation
+16 KiB, and optional retained-context storage 80 KiB.
 
 Only the authenticated private Windows Storage view exposes this context.
 Original generation, grant, capture age and sample interval remain visible.

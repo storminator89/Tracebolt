@@ -28,8 +28,7 @@ function historyView() {
 function Harness({ session = 'fixture', device = windowsDeviceId, enabled = true }: { session?: string; device?: string; enabled?: boolean }) {
     return <WindowsInventoryWorkspace resource={useWindowsInventory(device, enabled, session)}/>;
 }
-const details = () => document.querySelector<HTMLDetailsElement>('.windows-patch-details')!;
-const openHistory = async () => { await flush(); fireEvent.click(screen.getByRole('tab', { name: 'Updates' })); fireEvent.click(details().querySelector('summary')!); };
+const openHistory = async () => { await flush(); fireEvent.click(screen.getByRole('tab', { name: 'Updates' })); };
 const table = () => screen.getByRole('table', { name: 'Retained update history' });
 const query = (value: string) => fireEvent.change(screen.getByRole('searchbox', { name: 'Search retained events' }), { target: { value } });
 const choose = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -89,7 +88,7 @@ describe('Private on-device update-history review', () => {
         expect(screen.getByRole('group', { name: de ? 'Gespeicherte Updateereignisse prüfen' : 'Review retained update events' })).toBeVisible();
         expect(screen.getByRole('searchbox', { name: de ? 'Gespeicherte Ereignisse durchsuchen' : 'Search retained events' })).toHaveAttribute('maxlength', '256');
         expect(screen.getByText(de ? '64 passende von 64 gespeicherten Zeilen' : '64 matching of 64 retained rows')).toBeVisible();
-        expect(details().querySelector('summary')).toHaveTextContent(de ? '64 gespeicherte Zeilen · mindestens 90 Quellereignisse' : '64 retained rows · at least 90 source events');
+        expect(document.querySelector('.windows-patch-history-count')).toHaveTextContent(de ? '64 gespeicherte Zeilen · mindestens 90 Quellereignisse' : '64 retained rows · at least 90 source events');
         const t = screen.getByRole('table', { name: de ? 'Gespeicherter Updateverlauf' : 'Retained update history' }); expect(within(t).getAllByRole('row')).toHaveLength(21);
         const headers = within(t).getAllByRole('columnheader').map(cell => cell.textContent);
         for (const row of within(t).getAllByRole('row').slice(1)) expect(within(row).getAllByRole('cell').map(cell => cell.dataset.label)).toEqual(headers);
@@ -100,7 +99,7 @@ describe('Private on-device update-history review', () => {
         render(<Harness/>); await openHistory(); const pageStatus = screen.getByText('Page 1 of 4 · rows 1–20'); expect(pageStatus).toHaveAttribute('role', 'status'); expect(pageStatus).toHaveAttribute('aria-live', 'polite'); expect(pageStatus).toHaveAttribute('aria-atomic', 'true');
         fireEvent.click(screen.getByRole('button', { name: 'Next events' })); expect(within(table()).getByText('Synthetic event 20')).toBeVisible(); expect(pageStatus).toHaveTextContent('Page 2 of 4 · rows 21–40');
         choose('Event result', 'failed'); expect(screen.getByText('11 matching of 64 retained rows')).toBeVisible(); expect(screen.queryByRole('button', { name: 'Next events' })).toBeNull();
-        expect(details().querySelector('summary')).toHaveTextContent('64 retained rows · at least 90 source events');
+        expect(document.querySelector('.windows-patch-history-count')).toHaveTextContent('64 retained rows · at least 90 source events');
         expect(within(table()).getAllByRole('row')).toHaveLength(12);
         choose('Event operation', 'installation'); choose('From (UTC)', '2026-10-06'); choose('Through (UTC)', '2026-10-06'); choose('Event order', 'oldest'); query('event 0');
         expect(within(table()).getAllByRole('row')).toHaveLength(3); expect(within(table()).getAllByRole('row')[1]).toHaveTextContent('Synthetic event 06');
@@ -128,9 +127,9 @@ describe('Private on-device update-history review', () => {
         expect(within(table()).getByText(title)).toBeVisible(); expect(document.querySelector('img, script, iframe')).toBeNull(); expect(storage).not.toHaveBeenCalled();
     });
     it('restarts controls on tab navigation and source reread, without changing the existing request', async () => {
-        render(<Harness/>); await openHistory(); query('private query'); fireEvent.click(screen.getByRole('tab', { name: 'Hostname' })); fireEvent.click(screen.getByRole('tab', { name: 'Updates' }));
-        expect(details().open).toBe(false); fireEvent.click(details().querySelector('summary')!); expect(screen.getByRole('searchbox')).toHaveValue('');
-        query('private query'); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' })); await flush(); fireEvent.click(details().querySelector('summary')!); expect(screen.getByRole('searchbox')).toHaveValue('');
+        render(<Harness/>); await openHistory(); query('private query'); fireEvent.click(screen.getByRole('tab', { name: 'System' })); fireEvent.click(screen.getByRole('tab', { name: 'Updates' }));
+        expect(screen.getByRole('searchbox')).toHaveValue('');
+        query('private query'); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' })); await flush(); expect(screen.getByRole('searchbox')).toHaveValue('');
         expect(vi.mocked(request)).toHaveBeenCalledTimes(2); expect(vi.mocked(request).mock.calls.every(call => call[0] === `/devices/${windowsDeviceId}/windows-inventory`)).toBe(true);
     });
     it.each(['blur', 'pagehide', 'hashchange', AUTH_REQUIRED_EVENT])('discards private filters and rows on %s', async event => {
@@ -140,11 +139,11 @@ describe('Private on-device update-history review', () => {
     it('clears private filters on hidden visibility and never restores them on return', async () => {
         render(<Harness/>); await openHistory(); query('private query'); const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
         act(() => document.dispatchEvent(new Event('visibilitychange'))); expect(screen.queryByRole('searchbox')).toBeNull(); visibility.mockReturnValue('visible'); act(() => document.dispatchEvent(new Event('visibilitychange'))); await flush();
-        fireEvent.click(details().querySelector('summary')!); expect(screen.getByRole('searchbox')).toHaveValue('');
+        expect(screen.getByRole('searchbox')).toHaveValue('');
     });
     it('clears controls on scope loss, failed refresh and session replacement with a late response', async () => {
         const rendered = render(<Harness/>); await openHistory(); query('private query'); vi.mocked(request).mockResolvedValue(windowsView()); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' })); await flush(); expect(screen.queryByRole('searchbox')).toBeNull();
-        vi.mocked(request).mockResolvedValue(historyView()); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' })); await flush(); fireEvent.click(details().querySelector('summary')!); expect(screen.getByRole('searchbox')).toHaveValue(''); query('private query');
+        vi.mocked(request).mockResolvedValue(historyView()); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' })); await flush(); expect(screen.getByRole('searchbox')).toHaveValue(''); query('private query');
         let resolve!: (v: ReturnType<typeof historyView>) => void; vi.mocked(request).mockReturnValueOnce(new Promise(done => { resolve = done; })); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' }));
         vi.mocked(request).mockResolvedValue(windowsView()); rendered.rerender(<Harness session="replacement"/>); await act(async () => resolve(historyView())); expect(screen.queryByRole('searchbox')).toBeNull(); expect(document.body).not.toHaveTextContent('Synthetic event');
         vi.mocked(request).mockRejectedValue(new Error('unavailable')); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' })); await flush(); expect(screen.queryByRole('searchbox')).toBeNull();
@@ -160,7 +159,6 @@ describe('Private on-device update-history review', () => {
         vi.mocked(request).mockResolvedValue({ ...view, retainedContext: { patchContext: old } }); render(<Harness/>); await openHistory();
         fireEvent.click(screen.getByText('Show previous capture'));
         const panels = screen.getAllByRole('region', { name: 'Patch context' }); expect(panels).toHaveLength(2);
-        const previousDetails = panels[1].querySelector<HTMLDetailsElement>('.windows-patch-details')!; fireEvent.click(previousDetails.querySelector('summary')!);
         fireEvent.change(within(panels[0]).getByRole('searchbox'), { target: { value: 'Synthetic event 00' } });
         fireEvent.change(within(panels[1]).getByRole('searchbox'), { target: { value: 'Earlier capture' } });
         expect(within(panels[0]).getByRole('table')).toHaveTextContent('Synthetic event 00'); expect(within(panels[0]).getByRole('table')).not.toHaveTextContent('Earlier capture');

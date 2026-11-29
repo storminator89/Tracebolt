@@ -44,7 +44,7 @@ func windowsEventOwner(r *http.Request) (windowseventcache.Owner, bool) {
 	if !ok || o.session.Named() {
 		return windowseventcache.Owner{}, false
 	}
-	return windowseventcache.Owner{ID: o.session.ID, ExpiresAt: o.session.ExpiresAt, Lifetime: o.session.Lifetime(), Active: o.active}, true
+	return windowseventcache.Owner{ID: o.session.ID, ExpiresAt: o.session.ExpiresAt.UTC(), Lifetime: o.session.Lifetime(), Active: o.active}, true
 }
 func windowsEventSessionBinding(id string) string {
 	s := sha256.Sum256([]byte("windows-event-content-session-v1:" + id))

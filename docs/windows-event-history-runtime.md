@@ -54,8 +54,12 @@ does not reset, regrant or start automatically.
 
 ## Serialized request and isolated worker
 
-The current one-shot and foreground Windows sender runs a bounded history stage
-with capability, peek, claim, isolated worker and result delivery. This stage has
+The one-shot Windows sender runs a bounded history stage with capability, peek,
+claim, isolated worker and result delivery. The foreground HTTPS agent runs
+that same sequence independently of ordinary telemetry, with one joined poller
+for the history scope and a three-second idle poll interval. Acknowledged
+capability reuse is bounded to 30 seconds and exact current consent. The existing
+per-attempt deadline and separate HTTP-test schedule remain unchanged. This stage has
 its own monotonic capability sequence and exact pending metadata. It adds no
 historical rows or message text to ordinary telemetry or sender diagnostics.
 
@@ -127,10 +131,12 @@ local grant and durable floors. Maintenance uses the current credential without
 substituting it into scope identity. Receipt publication precedes private memory;
 exact delivery retry cannot repopulate lost bytes or create a new native read.
 
-The compact English/German Logs search form explicitly names UTC. Status, row
-count, captured-only filter and ten-row paging use accepted memory. Only a
-separate checkbox selection and sensitive-message acknowledgement triggers
-historical messages. Row details do not trigger reads. Navigation, visibility,
+The English/German Logs search form names UTC. The search button acknowledges
+one read of the displayed time window for the operator's private session. Counts,
+filtering and ten-row paging use accepted memory. Opening a search result in the
+browser requests one exact message against that search's receipt, with the
+sensitive-message warning beside the results. HTTP-test separately acknowledges
+plaintext for the search and for the selected message. Navigation, visibility,
 logout, identity replacement and original expiry discard private state; an
 interrupted message-create cleanup cancels the exact predecessor search and
 reconciles any replacement without resubmitting creation.

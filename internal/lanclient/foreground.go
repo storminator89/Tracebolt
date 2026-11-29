@@ -145,9 +145,25 @@ func runForeground(ctx context.Context, m Material, interval time.Duration, obse
 		go func() { defer close(actionsDone); runWindowsActionLoop(actionContext, actions) }()
 		defer func() { stopActions(); <-actionsDone; actions.Close() }()
 	}
+	// TLS log requests keep one owner per scope and can be claimed without
+	// waiting for unrelated native observations and telemetry backoff. Join
+	// both loops before closing their senders or releasing the OS ledger.
+	fastLogs := m.config.Profile == "tls" && events != nil && history != nil
+	if fastLogs {
+		logContext, cancelLogs := context.WithCancel(ctx)
+		stopContent := startWindowsLogPoll(logContext, events.run)
+		stopHistory := startWindowsLogPoll(logContext, history.run)
+		defer func() {
+			cancelLogs()
+			stopContent()
+			stopHistory()
+		}()
+	}
 	return agentloop.Run(ctx, agentloop.Config{Interval: interval}, agentloop.Dependencies{Clock: clock, Random: random, Observe: observe, Attempt: func(parent context.Context) agentloop.Result {
 		journal.prune()
-		events.prune()
+		if !fastLogs {
+			events.prune()
+		}
 		report, err := runPreparedAttemptWithSystem(parent, m, state, system, inventory, runUsingState)
 		if err == nil {
 			err = runCompleteUpdatesAttempt(parent, updates, &report)
@@ -165,8 +181,10 @@ func runForeground(ctx context.Context, m Material, interval time.Duration, obse
 			report.JournalStatus = journal.prune()
 		}
 		if parent.Err() == nil {
-			report.WindowsEventContentStatus = runWindowsEventContentAttempt(parent, events)
-			report.WindowsEventHistoryStatus = runWindowsEventHistoryAttempt(parent, history)
+			if !fastLogs {
+				report.WindowsEventContentStatus = runWindowsEventContentAttempt(parent, events)
+				report.WindowsEventHistoryStatus = runWindowsEventHistoryAttempt(parent, history)
+			}
 			if e := runWindowsFullServicesAttempt(parent, fullServices, &report); e != nil {
 				err = e
 			}

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { useLocale } from './i18n';
+import { fullDate } from './utils';
 import { inventoryAge } from './complete-packages-types';
 import { completeUpdatesGenerationVisible, completeUpdatesTransferExpired } from './complete-updates-types';
 import { useCompleteUpdates } from './complete-updates-resource';
@@ -8,7 +10,7 @@ import './patch-evidence.css';
 
 const copy = {
     en: {
-        title: 'Patch evidence', intro: 'Saved observations, with each source and original capture kept separate. No current patch-compliance or security verdict.',
+        title: 'Patch evidence', intro: 'Saved update observations.', details: 'Source & limits',
         boundary: 'Opening or refreshing this view only reads the manager. It does not refresh a package cache, start a scan, install updates or reboot.',
         linux: 'Linux · complete known APT candidates', windows: 'Windows · cached update results', history: 'Windows · retained history and reboot context',
         source: 'Source / scope', method: 'Method', captured: 'Original capture time', status: 'Observation', recent: 'Recent capture', stale: 'Historical capture',
@@ -21,7 +23,7 @@ const copy = {
         lower: 'Some packages could not be compared. The known-candidate count is a lower bound, including when it is zero.',
         cache: 'Cache freshness', unknownFreshness: 'Unknown; a capture or file timestamp does not prove a successful source refresh.', staleCache: 'Stale at capture (at least 48 hours old).',
         index: 'Oldest package-index modification time', metadataAge: 'Oldest package-index age at capture (hours)',
-        aptLimit: 'Candidates include held packages. Installability, dependencies, phased rollout, CVEs and reboot needs are unchecked. Zero candidates is not proof of a fully patched device.',
+        aptLimit: 'Candidates include held packages. Installability, dependencies, phased rollout, CVEs and reboot needs are unchecked.',
         transfer: 'Latest transfer', pending: 'Pending', complete: 'Complete', failed: 'Failed', transferExpired: 'Expired', transferCapture: 'Latest transfer capture time',
         failure: 'Latest failed capture attempt', attempt: 'Attempted at', attemptLimit: 'An unfinished or failed newer attempt does not refresh or replace the displayed complete capture.',
         wuaSource: 'Windows Update Agent cache (wua-cache); caller-visible, non-hidden, not-installed software updates',
@@ -36,7 +38,7 @@ const copy = {
         unsupported: 'OS release or APT configuration unsupported', sourceMissing: 'Source unavailable', sourceInvalid: 'Source invalid or unsupported', sourceChanged: 'Source changed during capture', resourceLimit: 'Resource limit reached', collectionFailed: 'Capture failed',
     },
     de: {
-        title: 'Patch-Belege', intro: 'Gespeicherte Beobachtungen mit getrennten Quellen und ursprünglichen Erfassungszeiten. Keine aktuelle Aussage zu Patch-Konformität oder Sicherheit.',
+        title: 'Patch-Belege', intro: 'Gespeicherte Update-Beobachtungen.', details: 'Quelle & Grenzen',
         boundary: 'Öffnen und Aktualisieren lesen nur den Manager. Paket-Caches werden nicht erneuert; keine Suche, Updateinstallation oder Neustarts.',
         linux: 'Linux · vollständige bekannte APT-Kandidaten', windows: 'Windows · Updateergebnisse aus dem Cache', history: 'Windows · gespeicherter Verlauf und Neustartkontext',
         source: 'Quelle / Umfang', method: 'Methode', captured: 'Ursprünglicher Erfassungszeitpunkt', status: 'Beobachtung', recent: 'Aktuelle Erfassung', stale: 'Historische Erfassung',
@@ -49,7 +51,7 @@ const copy = {
         lower: 'Einige Pakete konnten nicht verglichen werden. Die Zahl bekannter Kandidaten ist eine Untergrenze, auch bei null.',
         cache: 'Cache-Aktualität', unknownFreshness: 'Unbekannt; Erfassungs- und Dateizeiten belegen keine erfolgreiche Quellenaktualisierung.', staleCache: 'Bei Erfassung veraltet (mindestens 48 Stunden alt).',
         index: 'Änderungszeit des ältesten Paketindex', metadataAge: 'Alter des ältesten Paketindex bei Erfassung (Stunden)',
-        aptLimit: 'Zurückgehaltene Pakete sind enthalten. Installierbarkeit, Abhängigkeiten, gestaffelte Freigabe, CVEs und Neustartbedarf sind ungeprüft. Null Kandidaten belegt keinen vollständigen Patchstand.',
+        aptLimit: 'Zurückgehaltene Pakete sind enthalten. Installierbarkeit, Abhängigkeiten, gestaffelte Freigabe, CVEs und Neustartbedarf sind ungeprüft.',
         transfer: 'Neueste Übertragung', pending: 'Ausstehend', complete: 'Abgeschlossen', failed: 'Fehlgeschlagen', transferExpired: 'Abgelaufen', transferCapture: 'Erfassungszeit der neuesten Übertragung',
         failure: 'Neuester fehlgeschlagener Erfassungsversuch', attempt: 'Versuch am', attemptLimit: 'Ein neuerer unvollständiger oder fehlgeschlagener Versuch erneuert und ersetzt die angezeigte vollständige Erfassung nicht.',
         wuaSource: 'Windows Update Agent-Cache (wua-cache); für den Aufrufer sichtbare, nicht ausgeblendete, nicht installierte Softwareupdates',
@@ -68,10 +70,37 @@ type Labels = typeof copy.en;
 type Facts = [string, ReactNode][];
 const time = (value: string) => <time dateTime={value}>{value}</time>;
 function FactsList({ facts }: { facts: Facts }) {
-    return <dl className="patch-evidence-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+    return facts.length > 0 && <dl className="patch-evidence-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }
 function Heading({ labels, loading, refresh, disabled, onOpenSource }: { labels: Labels; loading: boolean; refresh: () => void; disabled: boolean; onOpenSource: () => void }) {
-    return <><div className="patch-evidence-heading"><h2>{labels.title}</h2><button type="button" className="button small" disabled={loading || disabled} onClick={refresh}>{labels.refresh}</button></div><p>{labels.intro}</p><p className="patch-evidence-boundary">{labels.boundary}</p><button type="button" className="text-button" disabled={disabled} onClick={onOpenSource}>{labels.open}</button></>;
+    const [locale] = useLocale();
+    return <header className="patch-evidence-heading">
+        <div><h2>{labels.title}</h2><p>{labels.intro}</p></div>
+        <div className="patch-evidence-actions">
+            <button type="button" className="button small" aria-label={labels.refresh} disabled={loading || disabled} onClick={refresh}><RefreshCw size={14} aria-hidden="true"/>{locale === 'de' ? 'Aktualisieren' : 'Refresh'}</button>
+            <button type="button" className="button small" aria-label={labels.open} disabled={disabled} onClick={onOpenSource}>{locale === 'de' ? 'Zu den Updates' : 'Open updates'}</button>
+        </div>
+    </header>;
+}
+
+function EvidenceSource({ name, title, status, capture, historical, caution, error, children }: { name: string; title: string; status: string; capture?: string; historical?: string; caution?: boolean; error?: boolean; children: ReactNode }) {
+    return <section className="patch-evidence-source" aria-label={name}>
+        <header className="patch-evidence-source-heading">
+            <h3>{title}</h3>
+            {capture && <p className="patch-evidence-time"><time dateTime={capture} title={capture}>{fullDate(capture)}</time>{historical && <span>{historical}</span>}</p>}
+        </header>
+        <p className={caution ? 'patch-evidence-status caution' : 'patch-evidence-status'} role={error ? 'alert' : 'status'}>{status}</p>
+        {children}
+    </section>;
+}
+
+function SourceDetails({ labels, facts, children }: { labels: Labels; facts: Facts; children: ReactNode }) {
+    return <details className="patch-evidence-details">
+        <summary>{labels.details}</summary>
+        <FactsList facts={facts}/>
+        {children}
+        <p>{labels.boundary}</p>
+    </details>;
 }
 
 /** Metadata-only reader: no candidate-row query, package action or new endpoint. */
@@ -80,17 +109,24 @@ export function LinuxPatchEvidence({ deviceId, onOpenSource }: { deviceId: strin
     const visible = !resource.error && view && completeUpdatesGenerationVisible(view, resource.elapsed), manifest = visible ? view.complete!.manifest : null;
     const age = manifest && view ? inventoryAge(view.serverNow, manifest.collectedAt) + resource.elapsed : Infinity;
     const status = resource.error ? resource.error === 'session' ? c.session : resource.error === 'clock' ? c.clock : c.error : resource.loading ? c.loading : manifest ? age > 120000 ? c.stale : c.recent : view?.status === 'not_configured' ? c.notConfigured : view?.status === 'revoked' ? c.revoked : view?.complete?.state === 'expired' || view?.status === 'available' ? c.expired : view?.status === 'awaiting' ? c.awaiting : c.missing;
-    const facts: Facts = [[c.source, c.aptSource], [c.method, manifest ? c.aptMethod : c.unverified]];
-    if (manifest) facts.push([c.captured, time(manifest.collectedAt)], [c.candidates, manifest.candidateCount], [c.held, manifest.heldCount], [c.unknown, manifest.unknownCount], [c.compared, `${manifest.checkedCount} / ${manifest.installedCount}`], [c.cache, manifest.metadata.freshness === 'stale' ? c.staleCache : c.unknownFreshness], [c.index, manifest.metadata.oldestIndexModifiedAt ? time(manifest.metadata.oldestIndexModifiedAt) : c.unknownFreshness], [c.metadataAge, manifest.metadata.ageSeconds === null ? c.unknownFreshness : new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(manifest.metadata.ageSeconds / 3600)]);
+    const facts: Facts = manifest ? [[c.candidates, manifest.candidateCount], [c.held, manifest.heldCount], [c.unknown, manifest.unknownCount], [c.compared, `${manifest.checkedCount} / ${manifest.installedCount}`], [c.cache, manifest.metadata.freshness === 'stale' ? c.staleCache : c.unknownFreshness]] : [];
+    const details: Facts = [[c.source, c.aptSource], [c.method, manifest ? c.aptMethod : c.unverified]];
+    if (manifest) details.push([c.captured, time(manifest.collectedAt)], [c.index, manifest.metadata.oldestIndexModifiedAt ? time(manifest.metadata.oldestIndexModifiedAt) : c.unknownFreshness], [c.metadataAge, manifest.metadata.ageSeconds === null ? c.unknownFreshness : new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(manifest.metadata.ageSeconds / 3600)]);
     const transfer = !resource.error && view?.transfer, failure = !resource.error && view?.failure;
     const failureLabels = { not_supported: c.unsupported, source_missing: c.sourceMissing, source_invalid: c.sourceInvalid, source_changed: c.sourceChanged, resource_limit: c.resourceLimit, collection_failed: c.collectionFailed };
     return <section className="patch-evidence" aria-label={c.title} aria-busy={resource.loading}>
         <Heading labels={c} loading={resource.loading} refresh={resource.refresh} disabled={resource.error === 'session'} onOpenSource={onOpenSource}/>
-        <section className="patch-evidence-card" aria-label={c.linux}><h3>{c.linux}</h3><p role={resource.error ? 'alert' : 'status'}>{status}</p><FactsList facts={facts}/>{manifest && manifest.unknownCount > 0 && <p className="patch-evidence-caution">{c.lower}</p>}<p>{c.aptLimit}</p>
-            {transfer && <FactsList facts={[[c.transfer, transfer.state === 'expired' || view && completeUpdatesTransferExpired(view, resource.elapsed) ? c.transferExpired : c[transfer.state]], [c.transferCapture, time(transfer.collectedAt)]]}/>}
-            {failure && <FactsList facts={[[c.failure, failureLabels[failure.reason]], [c.attempt, time(failure.attemptedAt)]]}/>}
-            {(transfer || failure) && <p className="patch-evidence-caution">{c.attemptLimit}</p>}
-        </section>
+        <EvidenceSource name={c.linux} title={locale === 'de' ? 'APT-Kandidaten' : 'APT candidates'} status={status} capture={manifest?.collectedAt} caution={Boolean(resource.error || manifest && age > 120000)} error={Boolean(resource.error)}>
+            <FactsList facts={facts}/>
+            {manifest && manifest.unknownCount > 0 && <p className="patch-evidence-caution">{c.lower}</p>}
+            {manifest && <p className="patch-evidence-note">{locale === 'de' ? 'Null Kandidaten belegt keinen vollständigen Patchstand.' : 'Zero candidates is not proof of a fully patched device.'}</p>}
+            <SourceDetails labels={c} facts={details}>
+                <p>{c.aptLimit}</p>
+                {transfer && <FactsList facts={[[c.transfer, transfer.state === 'expired' || view && completeUpdatesTransferExpired(view, resource.elapsed) ? c.transferExpired : c[transfer.state]], [c.transferCapture, time(transfer.collectedAt)]]}/>}
+                {failure && <FactsList facts={[[c.failure, failureLabels[failure.reason]], [c.attempt, time(failure.attemptedAt)]]}/>}
+            </SourceDetails>
+            {(transfer || failure) && <p className="patch-evidence-note">{c.attemptLimit}</p>}
+        </EvidenceSource>
     </section>;
 }
 
@@ -105,20 +141,26 @@ export function WindowsPatchEvidence({ resource, onOpenSource }: { resource: Win
     const absent = (expired: boolean, ahead: boolean) => resource.error ? resource.error === 'session' ? c.session : resource.error === 'clock' ? c.clock : c.error : resource.loading ? c.loading : resource.status === 'revoked' ? c.revoked : expired ? c.expired : ahead ? c.clock : resource.snapshot ? c.absentScope : c.missing;
     const observed = updates && ['observed', 'partial'].includes(updates.quality), historyObserved = context && ['observed', 'partial'].includes(context.history.quality);
     const count = (total: number, exact: boolean) => `${exact ? '' : `${c.atLeast} `}${new Intl.NumberFormat(locale).format(total)}`;
-    const updateFacts: Facts = [[c.source, c.wuaSource], [c.method, observed && updates.reason !== 'windows_updates_offline_not_verified' ? c.wuaMethod : c.unverified], [c.cache, c.unknownFreshness]];
-    if (updates) updateFacts.push([c.captured, time(updates.collectedAt)], [c.status, c[updates.quality]]);
-    if (observed) updateFacts.push([c.observedCount, count(updates.observedCount, updates.countExact)], [c.retained, updates.rows.length]);
-    const historyFacts: Facts = [[c.source, c.historySource], [c.method, historyObserved && context.history.reason !== 'windows_patch_context_offline_not_verified' ? context.history.totalCount === 0 && context.history.quality === 'observed' ? c.emptyHistoryMethod : context.history.rows.length > 0 ? c.historyMethod : c.partialHistoryMethod : c.unverified]];
+    const updateFacts: Facts = observed ? [[c.observedCount, count(updates.observedCount, updates.countExact)], [c.retained, updates.rows.length]] : [];
+    const updateDetails: Facts = [[c.source, c.wuaSource], [c.method, observed && updates.reason !== 'windows_updates_offline_not_verified' ? c.wuaMethod : c.unverified], [c.cache, c.unknownFreshness]];
+    const historyFacts: Facts = historyObserved ? [[c.events, count(context.history.totalCount, context.history.countExact)], [c.retained, context.history.rows.length]] : [];
+    const historyDetails: Facts = [[c.source, c.historySource], [c.method, historyObserved && context.history.reason !== 'windows_patch_context_offline_not_verified' ? context.history.totalCount === 0 && context.history.quality === 'observed' ? c.emptyHistoryMethod : context.history.rows.length > 0 ? c.historyMethod : c.partialHistoryMethod : c.unverified]];
     if (context) {
         const reboot = Object.values(context.reboot), display = (field: typeof context.os.build) => field.quality === 'observed' ? field.value : field.quality === 'absent' ? c.missing : c[field.quality];
-        historyFacts.push([c.captured, time(context.collectedAt)], [c.status, c[context.history.quality]], [c.build, `${display(context.os.build)} / ${display(context.os.revision)}`], [c.reboot, reboot.includes('pending') ? c.pendingReboot : reboot.every(state => state === 'clear') ? c.clearReboot : c.unknownReboot]);
+        historyFacts.push([c.reboot, reboot.includes('pending') ? c.pendingReboot : reboot.every(state => state === 'clear') ? c.clearReboot : c.unknownReboot]);
+        historyDetails.push([c.build, `${display(context.os.build)} / ${display(context.os.revision)}`]);
     }
-    if (historyObserved) historyFacts.push([c.events, count(context.history.totalCount, context.history.countExact)], [c.retained, context.history.rows.length]);
     return <section className="patch-evidence" aria-label={c.title} aria-busy={resource.loading}>
         <Heading labels={c} loading={resource.loading} refresh={resource.refresh} disabled={resource.error === 'session'} onOpenSource={onOpenSource}/>
         <div className="patch-evidence-grid">
-            <section className="patch-evidence-card" aria-label={c.windows}><h3>{c.windows}</h3><p role={resource.error ? 'alert' : 'status'}>{updates ? resource.updatesStale ? c.stale : c.recent : absent(resource.updatesExpired, resource.updatesAhead)}</p><FactsList facts={updateFacts}/><p>{c.countLimit}</p><p>{c.wuaLimit}</p></section>
-            <section className="patch-evidence-card" aria-label={c.history}><h3>{c.history}</h3><p role={resource.error ? 'alert' : 'status'}>{context ? resource.patchContextStale ? c.stale : c.recent : absent(resource.patchContextExpired, resource.patchContextAhead)}</p><FactsList facts={historyFacts}/><p>{c.historyLimit}</p></section>
+            <EvidenceSource name={c.windows} title={locale === 'de' ? 'Update-Cache' : 'Update cache'} status={updates ? c[updates.quality] : absent(resource.updatesExpired, resource.updatesAhead)} capture={updates?.collectedAt} historical={resource.updatesStale ? c.stale : undefined} caution={updates?.quality !== 'observed' && !resource.loading} error={Boolean(resource.error)}>
+                <FactsList facts={updateFacts}/>
+                <SourceDetails labels={c} facts={updateDetails}><p>{c.countLimit}</p><p>{c.wuaLimit}</p></SourceDetails>
+            </EvidenceSource>
+            <EvidenceSource name={c.history} title={locale === 'de' ? 'Updateverlauf' : 'Update history'} status={context ? c[context.history.quality] : absent(resource.patchContextExpired, resource.patchContextAhead)} capture={context?.collectedAt} historical={resource.patchContextStale ? c.stale : undefined} caution={context?.history.quality !== 'observed' && !resource.loading} error={Boolean(resource.error)}>
+                <FactsList facts={historyFacts}/>
+                <SourceDetails labels={c} facts={historyDetails}><p>{c.historyLimit}</p></SourceDetails>
+            </EvidenceSource>
         </div>
     </section>;
 }

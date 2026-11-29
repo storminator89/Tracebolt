@@ -9,7 +9,7 @@ import { windowsSecurityPostureView } from './windows-security-posture-fixture';
 vi.mock('./api', async original => ({ ...await original<typeof import('./api')>(), request: vi.fn() }));
 const flush = () => act(async () => {});
 function Harness({ session = 'fixture', device = windowsDeviceId, enabled = true }: { session?: string; device?: string; enabled?: boolean }) { return <WindowsInventoryWorkspace resource={useWindowsInventory(device, enabled, session)}/>; }
-const ready = async (locale = 'en') => { await flush(); fireEvent.click(screen.getByRole('tab', { name: locale === 'de' ? 'Sicherheit' : 'Security' })); };
+const ready = async () => { await flush(); fireEvent.click(screen.getByRole('tab', { name: 'System' })); };
 const refresh = () => fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' }));
 const details = () => Array.from(document.querySelectorAll<HTMLDetailsElement>('.windows-security-details'));
 beforeEach(() => { setLocale('en', false); vi.mocked(request).mockReset().mockResolvedValue(windowsSecurityPostureView()); });
@@ -17,7 +17,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('Compact private Security tab', () => {
     it.each(['en', 'de'] as const)('shows capture, source qualities, explicit states and collapsed details in %s', async locale => {
-        setLocale(locale, false); render(<Harness/>); await ready(locale); const de = locale === 'de', panel = screen.getByRole('region', { name: de ? 'Sicherheit' : 'Security' });
+        setLocale(locale, false); render(<Harness/>); await ready(); const de = locale === 'de', panel = screen.getByRole('region', { name: de ? 'Sicherheit' : 'Security' });
         expect(within(panel).getByText(de ? 'Normalmodus' : 'Normal mode')).toBeVisible();
         expect(within(panel).getByText(de ? 'Beobachtet' : 'Observed')).toBeVisible(); expect(within(panel).getByText(de ? 'Teilweise' : 'Partial')).toBeVisible();
         expect(panel.querySelector('time')).toHaveAttribute('dateTime', windowsView().snapshot!.collectedAt);
@@ -54,7 +54,7 @@ describe('Compact private Security tab', () => {
             if (source === 'defender') Object.assign(v.securityPosture.defender, unavailable ? { mode: 'unknown', serviceEnabled: 'unknown', antivirusEnabled: 'unknown', realTimeProtectionEnabled: 'unknown', signatureVersion: null, signatureAgeDays: null } : { signatureAgeDays: null });
             else if (unavailable) v.securityPosture.firewall.profiles.forEach(p => { p.active = p.enabled = 'unknown'; });
             Object.assign(v.securityPosture[source], { reason, quality: reason === 'windows_security_posture_access_denied' ? 'denied' : unavailable ? 'unavailable' : 'partial' });
-            setLocale(locale, false); vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await ready(locale);
+            setLocale(locale, false); vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await ready();
             const name = source === 'defender' ? 'Microsoft Defender' : locale === 'de' ? 'Windows-Firewall' : 'Windows Firewall', panel = screen.getByRole('region', { name });
             const summaries = within(panel).getAllByText(new RegExp(locale === 'de' ? de : en));
             expect(summaries).toHaveLength(1); expect(summaries[0]).toBeVisible(); expect(summaries[0]).toHaveTextContent(name); expect(summaries[0]).toHaveTextContent(locale === 'de' ? 'Unbekannt' : 'Unknown');
@@ -79,11 +79,11 @@ describe('Compact private Security tab', () => {
         expect(screen.queryByText(/Check the source status|Check the next capture/)).toBeNull(); expect(request).toHaveBeenCalledTimes(1);
     });
     it('resets details after tab navigation and replacement grant/generation', async () => {
-        render(<Harness/>); await ready(); fireEvent.click(details()[0].querySelector('summary')!); fireEvent.click(screen.getByRole('tab', { name: 'Hostname' })); fireEvent.click(screen.getByRole('tab', { name: 'Security' })); expect(details()[0].open).toBe(false);
+        render(<Harness/>); await ready(); fireEvent.click(details()[0].querySelector('summary')!); fireEvent.click(screen.getByRole('tab', { name: 'Processes' })); fireEvent.click(screen.getByRole('tab', { name: 'System' })); expect(details()[0].open).toBe(false);
         fireEvent.click(details()[0].querySelector('summary')!); const v = windowsSecurityPostureView(); v.securityPosture.grantId = 'd'.repeat(32); v.securityPosture.defender.signatureVersion = '9.9'; vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(details()[0].open).toBe(false); expect(screen.queryByText('1.437.1234.0')).toBeNull();
     });
     it('shows an honest absent-scope state and rejects untrusted fields without rendering them', async () => {
-        vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); expect(screen.getByText(/Separate local approval/)).toBeVisible();
+        vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); expect(screen.getByText(/Security observations are unavailable/)).toBeVisible();
         vi.mocked(request).mockResolvedValue({ ...windowsSecurityPostureView(), securityPosture: { ...windowsSecurityPostureView().securityPosture, raw: 'private raw marker' } }); refresh(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private raw marker');
     });
 });

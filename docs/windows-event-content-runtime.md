@@ -35,8 +35,14 @@ ID and preserves existing sender, capability, claim-attempt and consume state.
 
 ## Claim once, consume before read
 
-The existing one-shot and foreground sender own the serialized event-content
-stage. Capability metadata has an independent durable sequence and exact pending
+The one-shot sender owns the serialized event-content stage. The foreground
+HTTPS agent polls the same admitted route independently of ordinary telemetry
+and joins the single per-scope poller before shutdown. An idle permitted agent
+peeks every three seconds. Acknowledged capability reports are reused for at most
+30 seconds with unchanged consent. Missing consent, denial and transport failures
+back off. The HTTP-test foreground keeps its ordinary reporting schedule.
+Every attempt preserves the existing 20-second bound and the current local
+consent checks. Capability metadata has an independent durable sequence and exact pending
 bytes. Retries preserve original capture; stale reports are replaced only with a
 higher sequence. Disabled consent is reported as disabled. Content never enters
 telemetry or the ordinary sender ledger. The one-shot report adds a bounded stage
@@ -56,7 +62,8 @@ before worker launch; the child never acquires the parent-held sender ledger.
 
 Only the current executable with one fixed private worker argument is launched.
 No shell, executable/path selector, credential, arbitrary query or ambient
-configuration crosses IPC. Windows receives only OS-derived `SystemRoot`. The
+configuration crosses IPC. The worker receives a fixed set of OS-derived system
+paths so Windows can resolve Program Files and ProgramData. The
 private request is bounded to 32 KiB, response to 512 KiB, and stderr goes to the
 null device. The parent applies a ten-second process deadline, shortened by
 original request expiry or caller cancellation, then kills and synchronously

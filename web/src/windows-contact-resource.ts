@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { APIError, AUTH_REQUIRED_EVENT, getProtectedRequestEpoch, request } from './api';
+import { APIError, AUTH_REQUIRED_EVENT, getProtectedRequestEpoch } from './api';
+import { readWindowsHealthView } from './windows-health-read';
 import { hasLogoutIntent } from './auth';
 import { inventoryAge } from './complete-packages-types';
 import { acceptWindowsContactClock, windowsContactElapsed } from './windows-contact-clock';
 import { validWindowsContactDeviceId, validWindowsContactTimestamp, validWindowsContactView, WINDOWS_CONTACT_VIEW_BYTES } from './windows-contact-types';
 import type { WindowsContactView } from './windows-contact-types';
 
-export type WindowsContactFailure = 'invalid' | 'unavailable' | 'timeout' | 'session' | 'authority' | 'clock';
+export type WindowsContactFailure = 'invalid' | 'busy' | 'unavailable' | 'timeout' | 'session' | 'authority' | 'clock';
 type Anchor = { mono: number; wall: number };
 type Accepted = { key: string; epoch: number; view: WindowsContactView; started: Anchor };
 const capture = (): Anchor => ({ mono: performance.now(), wall: Date.now() });
@@ -53,7 +54,7 @@ export function useWindowsContact(deviceId: string, enabled: boolean, sessionKey
                 return true;
             };
             try {
-                const response: unknown = await request(`/devices/${encodeURIComponent(deviceId)}/windows-contact`, { signal: controller.signal }, WINDOWS_CONTACT_VIEW_BYTES);
+                const response = await readWindowsHealthView(`/devices/${encodeURIComponent(deviceId)}/windows-contact`, controller.signal, WINDOWS_CONTACT_VIEW_BYTES, active);
                 if (!active()) return;
                 if (!validWindowsContactView(response, deviceId)) { clear('invalid'); return; }
                 if (!acceptWindowsContactClock(key, epoch, response.serverNow, elapsed(started))) { clear('clock'); return; }
@@ -63,7 +64,8 @@ export function useWindowsContact(deviceId: string, enabled: boolean, sessionKey
             } catch (caught) {
                 if (!active()) return;
                 if (caught instanceof APIError && caught.status === 401) lock();
-                else clear('unavailable');
+                else if (caught instanceof APIError && caught.status === 429) clear('busy');
+                else clear(caught instanceof APIError && [403, 404, 409, 410].includes(caught.status ?? 0) ? 'authority' : 'unavailable');
             } finally {
                 if (current === revision) { window.clearTimeout(pending?.timeout); pending = null; if (alive) setLoading(false); }
             }

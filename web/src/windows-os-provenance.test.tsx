@@ -38,15 +38,21 @@ beforeEach(() => {
 afterEach(() => { cleanup(); abortProtectedRequests(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('existing Windows OS evidence in the shared device view', () => {
+    it('does not present the enrollment placeholder as a reported operating system', async () => {
+        current = { ...windowsDevice(), lastSeen: '0001-01-01T00:00:00Z', os: 'Awaiting Windows agent' };
+        render(<DeviceDetail id={windowsDeviceId} initialTab="details" onClose={vi.fn()} onCase={vi.fn()}/>); await flush();
+        expect(screen.getByText('Reported operating system').nextElementSibling).toHaveTextContent('Not reported');
+        expect(screen.getByText('No report recorded yet', { selector: '.device-record-facts dd span' })).toBeVisible();
+    });
     for (const locale of ['en', 'de'] as const) {
         it.each(['healthy', 'stale', 'unknown', 'denied'] as const)(`retains source, original capture and %s quality in ${locale}`, async quality => {
             setLocale(locale, false); current = device(quality);
             render(<DeviceDetail id={windowsDeviceId} onClose={vi.fn()} onCase={vi.fn()}/>); await flush();
-            fireEvent.click(screen.getByRole('tab', { name: locale === 'de' ? 'Belege' : 'Evidence' })); await flush();
+            fireEvent.click(screen.getByRole('tab', { name: locale === 'de' ? 'Geräteprofil' : 'Device profile' })); await flush();
             const card = document.querySelector<HTMLElement>('#evidence-local-windows-os')!;
-            expect(card).not.toBeNull(); expect(within(card).getByText(source)).toBeVisible();
+            expect(card).not.toBeNull(); expect(within(card).getByText(source)).toBeVisible(); expect(card.querySelector('details')).toBeNull();
             expect(card.querySelector(`.quality-${quality}`)).not.toBeNull();
-            fireEvent.click(within(card).getByText('Windows NT version'));
+            expect(card.querySelector('time')).toHaveAttribute('datetime', originalAt);
             expect(within(card).getByText(current.os)).toBeVisible();
             expect(within(card).getByText(detail)).toBeVisible();
             expect(within(card).getByText(fullDate(originalAt))).toBeVisible();
@@ -57,7 +63,7 @@ describe('existing Windows OS evidence in the shared device view', () => {
     }
     it('replaces successful OS evidence with denial and clears it when operator access ends', async () => {
         render(<DeviceDetail id={windowsDeviceId} onClose={vi.fn()} onCase={vi.fn()}/>); await flush();
-        fireEvent.click(screen.getByRole('tab', { name: 'Evidence' })); await flush();
+        fireEvent.click(screen.getByRole('tab', { name: 'Device profile' })); await flush();
         current = device('denied');
         fireEvent.click(screen.getByRole('button', { name: 'Refresh device metadata' })); await flush();
         const card = document.querySelector<HTMLElement>('#evidence-local-windows-os')!;

@@ -64,7 +64,7 @@ describe('single responsive application table semantics', () => {
         const noCertificate = locale === 'en' ? 'Certificate is not part of this check' : 'Zertifikat nicht Teil dieser Prüfung';
         for (const id of ['fixture-dns', 'fixture-tcp']) {
             const certificate = within(rowFor(id)).getByRole('img', { name: noCertificate });
-            expect(certificate.querySelector('.application-certificate-mark')).toHaveTextContent('—');
+            expect(certificate.querySelector('.application-certificate-mark')).toHaveTextContent(locale === 'en' ? 'Not applicable' : 'Entfällt');
             expect(certificate.querySelector('.application-mobile-certificate')).toHaveTextContent(noCertificate);
             expect(certificate.querySelector('.application-mobile-certificate')).toHaveAttribute('aria-hidden', 'true');
             expect(rowFor(id).querySelectorAll('time')).toHaveLength(1);
@@ -99,7 +99,7 @@ describe('single responsive application table semantics', () => {
         expect(within(rowFor('fixture-plain')).getAllByRole('cell')[1]).toHaveAccessibleName('No TLS');
         const unchecked = within(rowFor('fixture-unchecked')).getAllByRole('cell');
         expect(unchecked[0]).toHaveAccessibleName('Not observed yet');
-        expect(unchecked[2]).toHaveAccessibleName('—');
+        expect(unchecked[2]).toHaveAccessibleName('Unknown');
         expect(rowFor('fixture-unchecked').querySelector('time')).toBeNull();
     });
 });

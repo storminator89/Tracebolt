@@ -68,7 +68,7 @@ describe('strict bounded settings contract', () => {
 
 describe('administrator-only settings', () => {
     it('starts collapsed with one bounded no-store GET and no polling or destination display', async () => {
-        await start(); expect(button('Application check setup')).toHaveAttribute('aria-expanded', 'false'); expect(panel()).toHaveTextContent('1 · Off'); expect(panel()).not.toHaveTextContent('fixture.example.test'); expect(panel().querySelector('input,form')).toBeNull();
+        await start(); expect(button('Application check setup')).toHaveAttribute('aria-expanded', 'false'); expect(panel()).toHaveTextContent('1 target, Off'); expect(panel()).not.toHaveTextContent('fixture.example.test'); expect(panel().querySelector('input,form')).toBeNull();
         expect(request).toHaveBeenCalledExactlyOnceWith('/application-checks/settings', { signal: expect.any(AbortSignal), cache: 'no-store' }, APPLICATION_CHECK_SETTINGS_BYTES); await advance(180000); expect(request).toHaveBeenCalledTimes(1); expect(mutateRaw).not.toHaveBeenCalled();
     });
     it.each([null, { ...operator, mode: 'development' as const }, { ...operator, authenticated: false }])('does not mount/read without authenticated LAN access %#', async value => { vi.mocked(useOperator).mockReturnValue(value); await start(); expect(screen.queryByRole('region')).toBeNull(); expect(request).not.toHaveBeenCalled(); });
@@ -85,7 +85,7 @@ describe('direct add-check entry', () => {
     it('opens one empty local draft after a valid read, with examples and no write or implicit consent', async () => {
         vi.mocked(request).mockResolvedValue(empty()); render(<ApplicationCheckSettingsPanel initialAdd/>); await flush();
         expect(button('Application check setup')).toHaveAttribute('aria-expanded', 'true');
-        expect(screen.getAllByRole('group')).toHaveLength(1); expect(input('Target ID')).toHaveValue(''); expect(input('URL')).toHaveValue(''); expect(input('Allowed IP addresses')).toHaveValue('');
+        expect(screen.getAllByRole('group', { name: /^Target [0-9]+$/ })).toHaveLength(1); expect(input('Target ID')).toHaveValue(''); expect(input('URL')).toHaveValue(''); expect(input('Allowed IP addresses')).toHaveValue('');
         expect(input('Target ID')).toHaveFocus(); expect(screen.getByRole('checkbox')).not.toBeChecked();
         expect(panel()).toHaveTextContent('Website: https://example.org/health · DNS: example.org · Port: example.org:443');
         expect(request).toHaveBeenCalledTimes(1); expect(mutateRaw).not.toHaveBeenCalled();
@@ -94,14 +94,14 @@ describe('direct add-check entry', () => {
     it('adds a blank target beside exact saved destinations without stopping running checks or reusing approvals', async () => {
         const value = { ...on(), targets: [{ ...http(), kind: 'http' as const, url: 'http://fixture.example.test/health', allowedAddresses: ['10.2.3.4'], allowPrivateLAN: true, plaintextHTTPAcknowledged: true }] };
         vi.mocked(request).mockResolvedValue(value); render(<ApplicationCheckSettingsPanel initialAdd/>); await flush();
-        expect(screen.getAllByRole('group')).toHaveLength(2); expect(screen.getAllByLabelText('URL', { exact: true })[0]).toHaveValue(value.targets[0].url); expect(screen.getAllByLabelText('URL', { exact: true })[1]).toHaveValue('');
+        expect(screen.getAllByRole('group', { name: /^Target [0-9]+$/ })).toHaveLength(2); expect(screen.getAllByLabelText('URL', { exact: true })[0]).toHaveValue(value.targets[0].url); expect(screen.getAllByLabelText('URL', { exact: true })[1]).toHaveValue('');
         expect(screen.getAllByLabelText('Target ID', { exact: true })[1]).toHaveFocus(); expect(screen.getAllByRole('checkbox').every(box => !(box as HTMLInputElement).checked)).toBe(true);
-        expect(panel()).toHaveTextContent('1 · On'); expect(mutateRaw).not.toHaveBeenCalled();
+        expect(panel()).toHaveTextContent('1 target, On'); expect(mutateRaw).not.toHaveBeenCalled();
         fireEvent.click(button('Cancel')); expect(screen.queryByRole('form')).toBeNull(); expect(button('Disable checks')).toBeVisible(); expect(mutateRaw).not.toHaveBeenCalled();
     });
     it('respects the existing eight-target limit', async () => {
         vi.mocked(request).mockResolvedValue({ ...configured(), targets: Array.from({ length: 8 }, (_, i) => ({ ...http(), id: `web${i}` })) }); render(<ApplicationCheckSettingsPanel initialAdd/>); await flush();
-        expect(screen.getAllByRole('group')).toHaveLength(8); expect(button('Add target')).toBeDisabled(); expect(mutateRaw).not.toHaveBeenCalled();
+        expect(screen.getAllByRole('group', { name: /^Target [0-9]+$/ })).toHaveLength(8); expect(button('Add target')).toBeDisabled(); expect(mutateRaw).not.toHaveBeenCalled();
     });
     it.each([{ ...configured(), mode: 'external', revision: '' }, { ...empty(), mode: 'unavailable', revision: '' }, { ...configured(), blocked: true }])('does not bypass immutable manager state %#', async value => {
         vi.mocked(request).mockResolvedValue(value); render(<ApplicationCheckSettingsPanel initialAdd/>); await flush(); expect(panel().querySelector('input,form')).toBeNull(); expect(mutateRaw).not.toHaveBeenCalled();
@@ -136,7 +136,7 @@ describe('inert saved drafts and exact consent', () => {
     it('caps targets at eight and clears incompatible fields/approvals on kind changes', async () => {
         await edit(); fill('URL', 'http://fixture.example.test/health'); fill('Allowed IP addresses', '10.2.3.4'); for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
         fill('Type', 'tcp'); expect(screen.queryByLabelText('URL', { exact: true })).toBeNull(); expect(input('Hostname or IP address')).toHaveValue(''); expect(input('Port')).toHaveValue(''); expect(input('Allowed IP addresses')).toHaveValue(''); expect(screen.getByRole('checkbox')).not.toBeChecked();
-        for (let i = 0; i < 10; i++) fireEvent.click(button('Add target')); expect(screen.getAllByRole('group')).toHaveLength(8); expect(button('Add target')).toBeDisabled(); fireEvent.click(button('Remove target 8')); expect(screen.getAllByRole('group')).toHaveLength(7); expect(button('Add target')).toBeEnabled();
+        for (let i = 0; i < 10; i++) fireEvent.click(button('Add target')); expect(screen.getAllByRole('group', { name: /^Target [0-9]+$/ })).toHaveLength(8); expect(button('Add target')).toBeDisabled(); fireEvent.click(button('Remove target 8')); expect(screen.getAllByRole('group', { name: /^Target [0-9]+$/ })).toHaveLength(7); expect(button('Add target')).toBeEnabled();
     });
     it.each(['URL', 'Allowed IP addresses', 'Target ID'])('clears private and HTTP approvals after editing %s', async field => {
         await edit(); fill('URL', 'http://fixture.example.test/health'); fill('Allowed IP addresses', '10.2.3.4'); for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box); expect(screen.getAllByRole('checkbox').every(box => (box as HTMLInputElement).checked)).toBe(true);
@@ -226,7 +226,7 @@ describe('bounded same-origin transport and source layout', () => {
         await enable(); const real = await vi.importActual<typeof import('./api')>('./api'); vi.mocked(mutateRaw).mockImplementation(real.mutateRaw); const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'fixture-csrf' }), { status: 200 })).mockResolvedValueOnce(new Response(JSON.stringify({ ...on(), revision: nextRevision }), { status: 200 })); vi.stubGlobal('fetch', fetch); fireEvent.click(button('Confirm enable')); await flush(); expect(fetch).toHaveBeenCalledTimes(2); expect(fetch.mock.calls[1][0]).toBe('/api/application-checks/settings'); expect(fetch.mock.calls[1][1]).toMatchObject({ method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'fixture-csrf' } }); expect(panel()).toHaveTextContent('Checks enabled');
     });
     it('provides labelled fieldsets and responsive source rules, without claiming browser geometry', async () => {
-        await edit(); expect(screen.getByRole('group', { name: 'Target 1' })).toBeInTheDocument(); expect(within(screen.getByRole('group')).getByLabelText('Allowed IP addresses')).toHaveAccessibleDescription(/1–16 exact IPs/);
-        const { readFileSync } = await vi.importActual<{ readFileSync(path: string, encoding: 'utf8'): string }>('node:fs'); const style = readFileSync('src/application-check-settings.css', 'utf8'); expect(style).toContain('@media(max-width:760px)'); expect(style).toContain('grid-template-columns:minmax(0,1fr)'); expect(style).toContain('overflow-wrap:anywhere'); expect(style).toContain('min-height:44px');
+        await edit(); expect(screen.getByRole('group', { name: 'Target 1' })).toBeInTheDocument(); expect(within(screen.getByRole('group', { name: 'Target 1' })).getByLabelText('Allowed IP addresses')).toHaveAccessibleDescription(/1–16 exact IPs/);
+        const { readFileSync } = await vi.importActual<{ readFileSync(path: string, encoding: 'utf8'): string }>('node:fs'); const style = readFileSync('src/application-check-settings.css', 'utf8'); expect(style).toContain('@media(max-width:760px)'); expect(style).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/); expect(style).toMatch(/overflow-wrap:\s*anywhere/); expect(style).toMatch(/min-height:\s*44px/);
     });
 });

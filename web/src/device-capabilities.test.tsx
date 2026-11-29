@@ -11,6 +11,7 @@ import { overviewView } from './complete-overview-fixtures';
 import { completeView } from './complete-packages-fixtures';
 import { validCompletePackageView } from './complete-packages-types';
 import type { CompletePackageView } from './complete-packages-types';
+import { windowsEventsView } from './windows-events-fixture';
 
 vi.mock('./api', async original => ({ ...await original<typeof import('./api')>(), request: vi.fn() }));
 const authFixture = vi.hoisted(() => ({ expiresAt: '2026-10-05T00:00:00Z' }));
@@ -22,10 +23,28 @@ const device = (): Device => ({ id: systemDevice, name: 'Synthetic fixture', pla
     { id: 'remote_actions', name: 'Remote control', status: 'unsupported', detail: 'Not part of this read profile.' },
 ] } as Device);
 const row = (id: string) => document.querySelector(`[data-capability="${id}"]`)!;
+const diagnosis = (id: string) => document.querySelector(`[data-capability-source="${id}"]`)!;
 beforeEach(() => { authFixture.expiresAt = '2026-10-05T00:00:00Z'; setLocale('en', false); vi.mocked(request).mockReset().mockImplementation(async () => systemView()); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('compact capability collection status', () => {
+    it('distinguishes an observed Windows sample from event text outside the standard report', () => {
+        const view = windowsEventsView();
+        const host = { ...device(), id: view.deviceId, platform: 'windows' as const, capabilities: [{ id: 'logs', name: 'Event content', status: 'unsupported' as const, detail: 'Event content is outside this profile.' }] };
+        const resource = { view, status: 'fresh' as const, loading: false, error: null, events: view.events, eventsStale: false };
+        const onOpenLogs = vi.fn();
+        const screenView = render(<DeviceCapabilities device={host} windowsInventory={resource} onOpenLogs={onOpenLogs}/>);
+        const sample = screen.getByText('Windows event sample').closest('.capability-event-source');
+        expect(sample).toHaveTextContent(/Application\s+12.*System\s+12/);
+        expect(row('logs')).toHaveTextContent('Event text in the standard report');
+        expect(row('logs')).toHaveAttribute('data-state', 'unsupported');
+        fireEvent.click(screen.getByRole('button', { name: 'Open logs' }));
+        expect(onOpenLogs).toHaveBeenCalledOnce();
+        screenView.rerender(<DeviceCapabilities device={host} windowsInventory={{ ...resource, view: { ...view, deviceId: 'agent_other' } }}/>);
+        expect(screen.getByText('Current sample unavailable')).toBeVisible();
+        expect(sample).not.toHaveTextContent('Application');
+        expect(request).not.toHaveBeenCalled();
+    });
     it.each(['en', 'de'] as const)('keeps completed source evidence when a later status read times out (%s)', async locale => {
         setLocale(locale, false);
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'] });
@@ -45,24 +64,24 @@ describe('compact capability collection status', () => {
         await act(async () => { await Promise.resolve(); });
         expect(request).toHaveBeenCalledTimes(2);
         expect(row('complete_process_inventory')).toHaveAttribute('data-state', 'available');
-        const capturedAt = row('complete_process_inventory').querySelector('time')!.dateTime;
+        const capturedAt = diagnosis('complete_process_inventory').querySelector('time')!.dateTime;
         await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
         expect(signal!.aborted).toBe(true);
         expect(row('complete_process_inventory')).toHaveAttribute('data-state', 'available');
-        expect(row('complete_process_inventory').querySelector('time')!.dateTime).toBe(capturedAt);
-        expect(row('complete_process_inventory')).not.toHaveTextContent('timeout');
+        expect(diagnosis('complete_process_inventory').querySelector('time')!.dateTime).toBe(capturedAt);
+        expect(diagnosis('complete_process_inventory')).not.toHaveTextContent('timeout');
         expect(row('systemd')).toHaveAttribute('data-state', 'failed');
         expect(row('socket_inventory')).toHaveAttribute('data-state', 'failed');
         expect(row('package_inventory')).toHaveAttribute('data-state', 'failed');
-        expect(row('systemd')).toHaveTextContent('timeout');
+        expect(diagnosis('systemd')).toHaveTextContent('timeout');
         expect(row('systemd')).toHaveTextContent(locale === 'de' ? 'Technisch fehlgeschlagen' : 'Technical failure');
         // A response ignored by the aborted transport must not replace timeout.
         const late = completeView(); late.deviceId = d.id;
         expect(validCompletePackageView(late, d.id)).toBe(true);
         await act(async () => resolve(late));
         expect(row('package_inventory')).toHaveAttribute('data-state', 'failed');
-        expect(row('package_inventory')).toHaveTextContent('timeout');
-        expect(row('package_inventory').querySelector('time')).toBeNull();
+        expect(diagnosis('package_inventory')).toHaveTextContent('timeout');
+        expect(diagnosis('package_inventory').querySelector('time')).toBeNull();
         expect(row('systemd')).toHaveAttribute('data-state', 'failed');
         expect(request).toHaveBeenCalledTimes(2);
         expect(vi.mocked(request).mock.calls.map(([path]) => path)).toEqual([
@@ -70,7 +89,7 @@ describe('compact capability collection status', () => {
         ]);
         await act(async () => { await vi.advanceTimersByTimeAsync(100001); });
         expect(row('complete_process_inventory')).toHaveAttribute('data-state', 'stale');
-        expect(row('complete_process_inventory').querySelector('time')!.dateTime).toBe(capturedAt);
+        expect(diagnosis('complete_process_inventory').querySelector('time')!.dateTime).toBe(capturedAt);
         expect(vi.mocked(request).mock.calls.every(([, options]) => !options?.method || options.method === 'GET')).toBe(true);
     });
     it.each([
@@ -89,12 +108,12 @@ describe('compact capability collection status', () => {
         render(<DeviceCapabilities device={d}/>);
         await act(async () => { await Promise.resolve(); });
         expect(row('complete_process_inventory')).toHaveAttribute('data-state', state);
-        expect(row('complete_process_inventory')).toHaveTextContent(reason);
+        expect(diagnosis('complete_process_inventory')).toHaveTextContent(reason);
         await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
         expect(row('complete_process_inventory')).toHaveAttribute('data-state', state);
-        expect(row('complete_process_inventory')).toHaveTextContent(reason);
-        expect(row('complete_process_inventory')).not.toHaveTextContent('timeout');
-        expect(row('systemd')).toHaveTextContent('timeout');
+        expect(diagnosis('complete_process_inventory')).toHaveTextContent(reason);
+        expect(diagnosis('complete_process_inventory')).not.toHaveTextContent('timeout');
+        expect(diagnosis('systemd')).toHaveTextContent('timeout');
         expect(document.body).not.toHaveTextContent('DO_NOT_DISPLAY_RAW_SOURCE_ERROR');
     });
     it('replaces static orange scope badges with actual bounded source status', async () => {
@@ -104,9 +123,9 @@ describe('compact capability collection status', () => {
         expect(row('host_inventory')).toHaveAttribute('data-state', 'scope');
         expect(row('remote_actions')).toHaveAttribute('data-state', 'unsupported');
         expect(document.querySelectorAll('.capability-row.attention')).toHaveLength(0);
-        expect(row('systemd').querySelector('details')).not.toHaveAttribute('open');
+        expect(row('systemd').querySelector('details')).toBeNull();
         expect(screen.getByText('Source data must establish this result.')).not.toBeVisible();
-        fireEvent.click(row('systemd').querySelector('summary')!);
+        fireEvent.click(screen.getByText('Sources and permissions'));
         expect(screen.getByText('Source data must establish this result.')).toBeVisible();
         expect(request).toHaveBeenCalledTimes(1);
         expect(vi.mocked(request).mock.calls[0][0]).toBe(`/devices/${systemDevice}/inventory/system`);
@@ -139,7 +158,7 @@ describe('compact capability collection status', () => {
         vi.mocked(request).mockRejectedValue(new APIError('Denied', 403));
         fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
         await waitFor(() => expect(row('systemd')).toHaveAttribute('data-state', 'denied'));
-        expect(row('systemd')).toHaveTextContent('operator_access_denied');
+        expect(diagnosis('systemd')).toHaveTextContent('operator_access_denied');
     });
     it('aborts on suspension and discards late results before a fresh resume read', async () => {
         let resolve!: (value: SystemView) => void, signal: AbortSignal | undefined;
@@ -219,11 +238,11 @@ describe('compact capability collection status', () => {
         const guide = document.querySelector('.capability-gap-guide')!;
         expect(guide.querySelectorAll('[data-gap]')).toHaveLength(5);
         const expected = locale === 'de' ? ['Nicht unterstützt', 'Lokal nicht freigegeben', 'Noch nicht erfasst', 'Veraltet', 'Technisch fehlgeschlagen'] : ['Not supported', 'Not granted locally', 'Not yet collected', 'Stale', 'Technical failure'];
-        expected.forEach(text => expect(within(guide as HTMLElement).getByText(text)).toBeInTheDocument());
-        guide.querySelectorAll('dd').forEach(step => expect(step.textContent!.length).toBeGreaterThan(50));
+        expected.forEach(text => expect(within(guide as HTMLElement).getByText(text, { selector: '[data-gap] dt' })).toBeInTheDocument());
+        guide.querySelectorAll('[data-gap] dd').forEach(step => expect(step.textContent!.length).toBeGreaterThan(50));
         expect(guide).toHaveTextContent(locale === 'de' ? 'Unbekannt oder nicht eingerichtet belegt keine davon.' : 'Unknown or not configured does not establish any of them.');
         expect(document.querySelector('.capability-heading')).toHaveTextContent(locale === 'de' ? 'Diese Ansicht erteilt keine Freigabe.' : 'This view grants no scope.');
-        expect(row('systemd')).toHaveTextContent(locale === 'de' ? 'Im Profil vorgesehen · lokale Freigabe separat' : 'Advertised by profile · local approval separate');
+        expect(diagnosis('systemd')).toHaveTextContent(locale === 'de' ? 'Im Profil vorgesehen. Lokale Freigabe separat.' : 'Advertised by profile. Local approval is separate.');
         expect(document.querySelector('input,select,textarea')).toBeNull();
         expect(vi.mocked(request).mock.calls.every(([, options]) => !options?.method || options.method === 'GET')).toBe(true);
     });
@@ -232,7 +251,7 @@ describe('compact capability collection status', () => {
         vi.mocked(request).mockResolvedValue(v);
         const shown = render(<DeviceCapabilities device={device()}/>);
         await waitFor(() => expect(row('systemd')).toHaveAttribute('data-state', 'not_collected'));
-        expect(row('systemd')).toHaveTextContent('Check the existing agent');
+        expect(diagnosis('systemd')).toHaveTextContent('Check the existing agent');
         const j = journalView('awaiting'); j.deviceId = systemDevice; j.localStatus = 'disabled';
         const reply = async (path: string) => path === '/auth/session' ? { ...journalSession, expiresAt: authFixture.expiresAt } : j;
         vi.mocked(request).mockImplementation(reply);
@@ -240,11 +259,11 @@ describe('compact capability collection status', () => {
         shown.rerender(<DeviceCapabilities device={d}/>);
         await waitFor(() => expect(row('journal_content')).toHaveAttribute('data-state', 'not_granted'));
         expect(row('journal_content')).toHaveTextContent('Not granted locally');
-        expect(row('journal_content')).toHaveTextContent('any new approval starts unchecked');
+        expect(diagnosis('journal_content')).toHaveTextContent('any new approval starts unchecked');
         j.configured = false; vi.mocked(request).mockImplementation(reply);
         fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
         await waitFor(() => expect(row('journal_content')).toHaveAttribute('data-state', 'not_configured'));
-        expect(row('journal_content')).toHaveTextContent('does not prove whether local consent exists');
+        expect(diagnosis('journal_content')).toHaveTextContent('does not prove whether local consent exists');
         vi.mocked(request).mockRejectedValue(new Error('DO_NOT_DISPLAY_RAW_SOURCE_ERROR'));
         fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
         await waitFor(() => expect(row('journal_content')).toHaveAttribute('data-state', 'failed'));

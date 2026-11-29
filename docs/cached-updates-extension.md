@@ -12,9 +12,7 @@ acceptance remain separate gates for both extensions.
 
 ## Collection and meaning
 
-Only exact Debian 13 / `trixie` and Ubuntu 24.04 / `noble` identities are routed to
-the adapter. Fixture coverage is not native acceptance. Mint, Debian/Ubuntu other
-releases, RPM distributions, Windows and macOS remain unsupported. The scope is
+Exact Debian 13 / `trixie`, Ubuntu 24.04 / `noble` and Linux Mint 22.3 / `zena` identities are routed to the adapter. Fixture coverage is not native acceptance. Other releases, RPM distributions, Windows and macOS remain unsupported. The scope is
 the agent-visible namespace; it must not be called host-wide in a container.
 
 The existing protected package reader captures installed/incomplete dpkg rows

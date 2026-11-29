@@ -99,16 +99,16 @@ describe('compact device essentials', () => {
     it('makes Details explicit, preserves disclosure/scroll during metadata refresh and keeps sources accessible', async () => {
         render(panel()); await flush(); expect(screen.queryByRole('region', { name: 'Agent certificate' })).not.toBeInTheDocument();
         fireEvent.click(card('Last report').getByRole('button', { name: 'Device details' })); await flush();
-        expect(screen.getByRole('tab', { name: 'Details' })).toHaveFocus(); expect(screen.getByRole('region', { name: 'Agent certificate' })).toBeVisible(); expect(calls('/inventory/packages')).toHaveLength(1);
-        expect(screen.getAllByText('Invented original source').length).toBe(3); expect(screen.getByText('Stable cryptographic device ID')).toBeVisible();
-        const summary = screen.getByText('Device profile & technical details'), disclosure = summary.closest('details')!, main = screen.getByRole('main'); fireEvent.click(summary); main.scrollTop = 240;
+        expect(screen.getByRole('tab', { name: 'Device profile' })).toHaveFocus(); expect(screen.getByRole('region', { name: 'Agent certificate' })).toBeVisible(); expect(calls('/inventory/packages')).toHaveLength(1);
+        expect(screen.getAllByText('Invented original source').length).toBe(3);
+        const summary = screen.getByText('Device profile & technical details'), disclosure = summary.closest('details')!, main = screen.getByRole('main'); fireEvent.click(summary); expect(within(disclosure).getByText('Device ID')).toBeVisible(); main.scrollTop = 240;
         fireEvent.click(screen.getByRole('button', { name: 'Refresh device metadata' })); await flush();
-        expect(disclosure).toHaveAttribute('open'); expect(main.scrollTop).toBe(240); expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+        expect(disclosure).toHaveAttribute('open'); expect(main.scrollTop).toBe(240); expect(screen.getByRole('tab', { name: 'Device profile' })).toHaveAttribute('aria-selected', 'true');
     });
     it('cancels delayed update metadata on navigation and does not start the queued health read', async () => {
         const held = deferred<unknown>(); let signal: AbortSignal | undefined;
         vi.mocked(request).mockImplementation(async (path, options) => { if (path.endsWith('/inventory/complete-updates')) { signal = options?.signal as AbortSignal; return held.promise; } return answer(path); });
-        render(panel()); await flush(); expect(signal).toBeDefined(); fireEvent.click(screen.getByRole('tab', { name: 'Details' })); await flush(); expect(signal!.aborted).toBe(true);
+        render(panel()); await flush(); expect(signal).toBeDefined(); fireEvent.click(screen.getByRole('tab', { name: 'Device profile' })); await flush(); expect(signal!.aborted).toBe(true);
         await act(async () => held.resolve(updates)); expect(calls('/health')).toHaveLength(0); expect(screen.queryByRole('region', { name: 'Updates' })).not.toBeInTheDocument();
     });
     it('serializes visible-session restoration again and clears all summary counts on access loss', async () => {
@@ -128,10 +128,11 @@ describe('compact device essentials', () => {
         expect(card('Warnings').getByText('Selected checks')).toBeVisible(); expect(card('Warnings').getByText('1 unknown')).toBeVisible();
         expect(card('Updates').getByText('cached candidates')).toBeVisible(); expect(card('Updates').getByText('Cache is stale')).toBeVisible();
         expect(screen.queryByText('No investigation for this device.')).not.toBeInTheDocument();
-        expect(screen.getByRole('heading', { name: 'Investigations' })).toBeVisible(); expect(screen.getByRole('link', { name: 'All investigations' })).toHaveAttribute('href', '#/cases'); expect(screen.queryByRole('heading', { name: /^Related investigations/ })).not.toBeInTheDocument();
-        expect(screen.getByText('Read-only', { selector: '.drawer-footer span' })).toBeVisible();
+        expect(screen.getByRole('link', { name: 'All investigations' })).toHaveAttribute('href', '#/cases');
+        expect(screen.getByRole('button', { name: 'Process watches' })).toBeEnabled();
+        expect(screen.queryByRole('heading', { name: /^Related investigations/ })).not.toBeInTheDocument();
         fireEvent.click(within(report).getByRole('button', { name: 'Device details' })); await flush();
-        const summary = screen.getByText('About these values', { selector: 'summary' }), disclosure = summary.closest('details')!;
+        const summary = screen.getByText('Device profile & technical details', { selector: 'summary' }), disclosure = summary.closest('details')!;
         expect(disclosure).not.toHaveAttribute('open'); expect(within(disclosure).getByText(/Live reachability is not checked/)).not.toBeVisible();
         const reads = vi.mocked(request).mock.calls.length; summary.focus(); fireEvent.click(summary);
         expect(summary).toHaveFocus(); expect(disclosure).toHaveAttribute('open');
@@ -139,7 +140,7 @@ describe('compact device essentials', () => {
         expect(within(disclosure).getByText(/Unknown checks are not a healthy result/)).toBeVisible(); expect(within(disclosure).getByText(/existing APT cache/)).toBeVisible();
         fireEvent.click(screen.getByRole('button', { name: 'Refresh device metadata' })); await flush();
         expect(disclosure).toHaveAttribute('open'); expect(request).toHaveBeenCalledTimes(reads + 1);
-        act(() => setLocale('de', false)); expect(screen.getByText('Hinweise zu den Werten', { selector: 'summary' })).toBe(summary);
+        act(() => setLocale('de', false)); expect(screen.getByText('Geräteprofil & technische Details', { selector: 'summary' })).toBe(summary);
         expect(disclosure).toHaveAttribute('open'); expect(within(disclosure).getByText(/Aktuelle Erreichbarkeit wird nicht geprüft/)).toBeVisible();
         fireEvent.click(summary); expect(disclosure).not.toHaveAttribute('open'); expect(request).toHaveBeenCalledTimes(reads + 1); expect(mutate).not.toHaveBeenCalled(); expect(mutateRaw).not.toHaveBeenCalled();
     });

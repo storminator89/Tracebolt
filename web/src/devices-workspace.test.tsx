@@ -59,7 +59,7 @@ describe('local device workspaces', () => {
         expect(changed).not.toHaveBeenCalled(); expect(mutate).not.toHaveBeenCalled();
     });
     it('scrolls the existing main container after focus without moving browser history', async () => {
-        render(<main id="main-content"><StableWorkspace/></main>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review · 1'));
+        render(<main id="main-content"><StableWorkspace/></main>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review (1)'));
         const main = document.getElementById('main-content')!, heading = document.getElementById('devices-setup-heading')!;
         main.scrollTop = 200; heading.style.scrollMarginBlockStart = '16px';
         vi.spyOn(main, 'getBoundingClientRect').mockReturnValue({ top: 50 } as DOMRect);
@@ -70,27 +70,27 @@ describe('local device workspaces', () => {
         expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled(); expect(request).toHaveBeenCalledTimes(1);
     });
     it('projects only the selected profile and source state; checking, failures and suspension never retain a count', async () => {
-        render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review · 1'));
-        expect(summary()).toHaveTextContent('Linux · Basic read-only'); expect(summary()).not.toHaveTextContent('invite_'); expect(summary()).not.toHaveTextContent('ab'.repeat(32));
+        render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review (1)'));
+        expect(summary()).toHaveTextContent('Linux, Basic read-only'); expect(summary()).not.toHaveTextContent('invite_'); expect(summary()).not.toHaveTextContent('ab'.repeat(32));
         let release!: (value: EnrollmentList) => void; vi.mocked(request).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
         fireEvent.click(screen.getByRole('button', { name: 'Refresh enrollment status' }));
-        expect(summary()).toHaveAttribute('data-state', 'checking'); expect(summary()).not.toHaveTextContent('· 1');
-        await act(async () => release(structuredClone(current))); expect(summary()).toHaveTextContent('Awaiting review · 1');
-        act(() => window.dispatchEvent(new Event('pagehide'))); expect(summary()).toHaveAttribute('data-state', 'unknown'); expect(summary()).not.toHaveTextContent('· 1');
+        expect(summary()).toHaveAttribute('data-state', 'checking'); expect(summary()).not.toHaveTextContent('(1)');
+        await act(async () => release(structuredClone(current))); expect(summary()).toHaveTextContent('Awaiting review (1)');
+        act(() => window.dispatchEvent(new Event('pagehide'))); expect(summary()).toHaveAttribute('data-state', 'unknown'); expect(summary()).not.toHaveTextContent('(1)');
         vi.mocked(request).mockRejectedValueOnce(new Error('Synthetic lost status'));
         fireEvent.click(screen.getByRole('button', { name: 'Refresh enrollment status' })); await flush();
-        expect(summary()).toHaveAttribute('data-state', 'unknown'); expect(summary()).not.toHaveTextContent('· 1'); expect(summary()).toHaveTextContent('Profile not checked');
+        expect(summary()).toHaveAttribute('data-state', 'unknown'); expect(summary()).not.toHaveTextContent('(1)'); expect(summary()).toHaveTextContent('Profile not checked');
     });
     it('keeps automatic polling visible without a second live announcement channel', async () => {
         vi.useFakeTimers(); vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-        render(<StableWorkspace/>); await flush(); expect(summary()).toHaveTextContent('Awaiting review · 1');
+        render(<StableWorkspace/>); await flush(); expect(summary()).toHaveTextContent('Awaiting review (1)');
         const currentSummary = summary();
         expect(currentSummary).not.toHaveAttribute('role'); expect(currentSummary).not.toHaveAttribute('aria-live'); expect(currentSummary).not.toHaveAttribute('aria-atomic');
         let release!: (value: EnrollmentList) => void; vi.mocked(request).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
         await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
         expect(request).toHaveBeenCalledTimes(2); expect(currentSummary).toHaveAttribute('data-state', 'checking');
         await act(async () => release(structuredClone(current)));
-        expect(summary()).toBe(currentSummary); expect(currentSummary).toHaveTextContent('Awaiting review · 1');
+        expect(summary()).toBe(currentSummary); expect(currentSummary).toHaveTextContent('Awaiting review (1)');
         expect(currentSummary.closest('[role="status"],[aria-live]')).toBeNull();
         expect(within(screen.getByRole('navigation', { name: 'Device workspaces' })).getByRole('button', { name: 'Setup' })).toHaveAttribute('aria-describedby', currentSummary.id);
     });
@@ -100,7 +100,7 @@ describe('local device workspaces', () => {
         expect(request).not.toHaveBeenCalled();
     });
     it('keeps a pending fingerprint and unchecked comparison in the original dialog, restoring the trigger', async () => {
-        const user = userEvent.setup(); render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review · 1'));
+        const user = userEvent.setup(); render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review (1)'));
         fireEvent.click(screen.getByRole('button', { name: /Invitations/ }));
         const trigger = screen.getByRole('button', { name: /^Review invitation/ }); trigger.focus(); fireEvent.click(trigger);
         const dialog = screen.getByRole('dialog', { name: 'Review invitation' });
@@ -112,52 +112,52 @@ describe('local device workspaces', () => {
         current = fixture(false); vi.mocked(mutate).mockRejectedValue(new Error('Synthetic lost response'));
         render(<StableWorkspace/>); await waitFor(() => expect(screen.getByRole('button', { name: 'Add device' })).toBeEnabled());
         fireEvent.click(screen.getByRole('button', { name: 'Add device' })); fireEvent.click(screen.getByRole('button', { name: 'Create invitation' })); await flush();
-        expect(summary()).toHaveAttribute('data-state', 'unconfirmed'); expect(summary()).toHaveTextContent('Action unconfirmed'); expect(summary()).not.toHaveTextContent('· 0');
+        expect(summary()).toHaveAttribute('data-state', 'unconfirmed'); expect(summary()).toHaveTextContent('Action unconfirmed'); expect(summary()).not.toHaveTextContent('(0)');
         expect(document.querySelector('.enrollment-panel [role="status"]')).toHaveTextContent('Creation is unconfirmed');
         fireEvent.keyDown(document, { key: 'Escape' }); fireEvent.click(within(screen.getByRole('navigation', { name: 'Device workspaces' })).getByRole('button', { name: 'Inventory' }));
         expect(summary()).toHaveAttribute('data-state', 'unconfirmed'); expect(mutate).toHaveBeenCalledTimes(1);
     });
     it('drops the former platform count immediately and uses only the newly selected source', async () => {
-        render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review · 1'));
+        render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review (1)'));
         let release!: (value: EnrollmentList) => void; vi.mocked(request).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
         fireEvent.change(screen.getByRole('combobox', { name: 'Operating system' }), { target: { value: 'darwin' } });
-        expect(summary()).toHaveTextContent('macOS · Basic read-only'); expect(summary()).not.toHaveTextContent('· 1');
+        expect(summary()).toHaveTextContent('macOS, Basic read-only'); expect(summary()).not.toHaveTextContent('(1)');
         await act(async () => release(macOSFixtureList())); expect(summary()).toHaveAttribute('data-state', 'manual');
         expect(vi.mocked(request).mock.calls.map(([path]) => path)).toEqual(['/enrollment', '/macos/enrollment']); expect(mutate).not.toHaveBeenCalled();
     });
     it('drops the basic macOS count when only the selected profile changes', async () => {
-        render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review · 1'));
+        render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review (1)'));
         vi.mocked(request).mockResolvedValueOnce(macOSFixtureList([macOSFixtureRecord(window.location.origin, 'claimed_pending')]));
         fireEvent.change(screen.getByRole('combobox', { name: 'Operating system' }), { target: { value: 'darwin' } }); await flush();
-        expect(summary()).toHaveTextContent('macOS · Basic read-only'); expect(summary()).toHaveTextContent('Awaiting review · 1');
+        expect(summary()).toHaveTextContent('macOS, Basic read-only'); expect(summary()).toHaveTextContent('Awaiting review (1)');
         let release!: (value: EnrollmentList) => void; vi.mocked(request).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
         fireEvent.change(screen.getByRole('combobox', { name: 'macOS collection scope' }), { target: { value: 'macos-read-inventory-v1' } });
-        expect(summary()).toHaveTextContent('macOS · macOS inventory'); expect(summary()).not.toHaveTextContent('· 1');
+        expect(summary()).toHaveTextContent('macOS, macOS inventory'); expect(summary()).not.toHaveTextContent('(1)');
         await act(async () => release({ ...macOSFixtureList(), collectionProfile: 'macos-read-inventory-v1', collectionPrivacy: 'macos_inventory_metadata_may_be_sensitive' }));
         expect(summary()).toHaveAttribute('data-state', 'manual');
         expect(vi.mocked(request).mock.calls.map(([path]) => path)).toEqual(['/enrollment', '/macos/enrollment', '/macos-inventory/enrollment']);
     });
     it('invalidates the projected profile and review after a configuration change or access recheck', async () => {
-        const { rerender } = render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review · 1'));
+        const { rerender } = render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review (1)'));
         fireEvent.click(screen.getByRole('button', { name: /Invitations/ })); fireEvent.click(screen.getByRole('button', { name: /^Review invitation/ }));
         current = { ...fixture(false), enabled: false };
         fireEvent.click(screen.getByRole('button', { name: 'Refresh enrollment status' })); await flush();
-        expect(screen.queryByRole('dialog')).toBeNull(); expect(summary()).toHaveAttribute('data-state', 'unavailable'); expect(summary()).not.toHaveTextContent('· 1');
+        expect(screen.queryByRole('dialog')).toBeNull(); expect(summary()).toHaveAttribute('data-state', 'unavailable'); expect(summary()).not.toHaveTextContent('(1)');
         operator.checkingAccess = true; rerender(<StableWorkspace/>); expect(summary()).toHaveAttribute('data-state', 'unknown');
         operator.checkingAccess = false; operator.authenticated = false; rerender(<StableWorkspace/>); expect(summary()).toHaveAttribute('data-state', 'unknown');
     });
     it('does not count passed invitation deadlines as live pending review', async () => {
         current.serverNow = new Date(Date.parse(current.serverNow) + 601000).toISOString();
         render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveAttribute('data-state', 'expired'));
-        expect(summary()).toHaveTextContent('Invitation deadline passed'); expect(summary()).not.toHaveTextContent('· 0'); expect(summary()).not.toHaveTextContent('· 1');
+        expect(summary()).toHaveTextContent('Invitation deadline passed'); expect(summary()).not.toHaveTextContent('(0)'); expect(summary()).not.toHaveTextContent('(1)');
     });
     it('downgrades the old source on session replacement until its existing reader returns', async () => {
-        const { rerender } = render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review · 1'));
+        const { rerender } = render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveTextContent('Awaiting review (1)'));
         operator.actorId = `operator_${'e'.repeat(32)}`; rerender(<StableWorkspace/>);
-        expect(summary()).toHaveAttribute('data-state', 'unknown'); expect(summary()).not.toHaveTextContent('· 1');
+        expect(summary()).toHaveAttribute('data-state', 'unknown'); expect(summary()).not.toHaveTextContent('(1)');
         expect(request).toHaveBeenCalledTimes(1);
         fireEvent.click(screen.getByRole('button', { name: 'Refresh enrollment status' })); await flush();
-        expect(summary()).toHaveTextContent('Awaiting review · 1'); expect(request).toHaveBeenCalledTimes(2);
+        expect(summary()).toHaveTextContent('Awaiting review (1)'); expect(request).toHaveBeenCalledTimes(2);
     });
     it('emits exactly the scalar contract and clears it on unmount', async () => {
         const { unmount } = render(<EnrollmentSection onAttention={attention} onChanged={changed} onDevice={() => {}} deviceIds={[]}/>);
@@ -168,7 +168,7 @@ describe('local device workspaces', () => {
     it('keeps retained invitations from another profile visible without counting them as the selected profile', async () => {
         current.collectionProfile = 'managed-operations-v3'; current.collectionPrivacy = 'complete_system_inventory_metadata_may_be_sensitive';
         render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveAttribute('data-state', 'retained-review'));
-        expect(summary()).toHaveTextContent('Review retained invitations'); expect(summary()).toHaveTextContent('Complete inventory'); expect(summary()).not.toHaveTextContent('· 1');
+        expect(summary()).toHaveTextContent('Review retained invitations'); expect(summary()).toHaveTextContent('Complete inventory'); expect(summary()).not.toHaveTextContent('(1)');
     });
     it('leaves all local-development destinations visible without inventing LAN setup or tool availability', () => {
         render(developmentWorkspace()); expect(screen.getByRole('heading', { name: 'Setup' })).toBeVisible();

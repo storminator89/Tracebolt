@@ -12,6 +12,7 @@ namespace Tracebolt.Installer;
 internal sealed class SetupBridge
 {
     private const string LibraryName = "Tracebolt.Setup.Core.dll";
+    private const int TokenElevation = 20;
     private const int MaxRequest = 16 * 1024;
     private const int MaxResponse = 64 * 1024;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -23,8 +24,9 @@ internal sealed class SetupBridge
 
     internal SetupBridge()
     {
-        using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
-        if (!GetTokenInformation(identity.AccessToken, 20, out uint elevated, sizeof(uint), out uint returned) ||
+        // WindowsPrincipal needs to duplicate a primary token for the role check.
+        using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query | TokenAccessLevels.Duplicate);
+        if (!GetTokenInformation(identity.AccessToken, TokenElevation, out uint elevated, sizeof(uint), out uint returned) ||
             returned != sizeof(uint) || elevated != 0 ||
             new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
             throw new UnauthorizedAccessException();

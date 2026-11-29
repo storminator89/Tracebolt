@@ -20,7 +20,7 @@ describe('Compact adapter context in the existing Network tab', () => {
     it('shows truthful directional speeds and native states alongside unchanged endpoint metadata', async () => {
         render(<Harness/>); await network();
         expect(screen.getAllByRole('tab', { name: 'Network' })).toHaveLength(1);
-        expect(screen.getAllByRole('table')).toHaveLength(2);
+        expect(screen.getAllByRole('table').map(table => table.querySelector('caption')?.textContent)).toEqual(['Interfaces', 'Network', 'Adapters']);
         expect(within(adapterRow()).getByText('Up')).toBeVisible();
         expect(within(adapterRow()).getByText('1 Gbit/s')).toHaveAttribute('title', '1000000000 bit/s');
         expect(within(adapterRow()).getByText('2.5 Gbit/s')).toBeVisible();
@@ -43,12 +43,12 @@ describe('Compact adapter context in the existing Network tab', () => {
         render(<Harness/>); await network(); const row = within(adapterRow()); expect(row.getByText('Down')).toBeVisible(); expect(row.getByText('Unknown')).toBeVisible(); expect(row.queryByText('Up')).toBeNull(); expect(screen.queryByText('0 bit/s')).toBeNull();
     });
     it('supports adapter-only reports and does not invent rows when the scope is absent', async () => {
-        vi.mocked(request).mockResolvedValue(windowsAdapterContextView()); render(<Harness/>); await network(); expect(screen.getByRole('table', { name: 'Adapters' })).toBeVisible(); expect(screen.getByText(/Network endpoints are not configured/)).toBeVisible();
-        vi.mocked(request).mockResolvedValue(windowsView()); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' })); await flush(); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByText('None configured')).toBeNull();
+        vi.mocked(request).mockResolvedValue(windowsAdapterContextView()); render(<Harness/>); await network(); expect(screen.getByRole('table', { name: 'Adapters' })).toBeVisible(); expect(screen.getByText(/No endpoint observations in this report/)).toBeVisible();
+        vi.mocked(request).mockResolvedValue(windowsView()); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' })); await flush(); expect(screen.queryByRole('table', { name: 'Adapters' })).toBeNull(); expect(screen.getByText('No adapter, DNS or gateway observations reported.')).toBeVisible(); expect(screen.getByRole('table', { name: 'Interfaces' })).toBeVisible(); expect(screen.queryByText('None configured')).toBeNull();
     });
     it.each(['denied', 'unavailable', 'unsupported', 'partial'] as const)('replaces old adapters with truthful %s evidence', async quality => {
         render(<Harness/>); await network(); const v = view(); Object.assign(v.adapterContext, { quality, countExact: false, rows: [], observedCount: 0 }); vi.mocked(request).mockResolvedValue(v); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' })); await flush();
-        const section = within(screen.getByRole('region', { name: 'Adapters' })); expect(section.getByText(/No adapter rows available/)).toBeVisible(); expect(section.queryByText('0 shown · 0 observed')).toBeNull(); expect(screen.queryByText('Fixture Ethernet')).toBeNull(); expect(screen.getByText('[2001:db8::80]:443')).toBeVisible();
+        const section = within(screen.getByRole('region', { name: 'Adapters' })); expect(section.getByText(/No adapter rows available/)).toBeVisible(); expect(section.queryByText('0 shown · 0 observed')).toBeNull(); expect(section.queryByText('Fixture Ethernet')).toBeNull(); expect(screen.getByText('[2001:db8::80]:443')).toBeVisible();
     });
     it('distinguishes exact empty and bounded/partial counts', async () => {
         const v = view(); Object.assign(v.adapterContext, { observedCount: 20, truncated: true }); vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await network(); const section = within(screen.getByRole('region', { name: 'Adapters' })); expect(section.getByText('3 shown · 20 observed')).toBeVisible(); expect(section.getByText('Bounded enumeration')).toBeVisible();
@@ -56,13 +56,13 @@ describe('Compact adapter context in the existing Network tab', () => {
         Object.assign(v.adapterContext, { quality: 'observed', countExact: true, rows: [], observedCount: 0, truncated: false }); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' })); await flush(); expect(within(screen.getByRole('region', { name: 'Adapters' })).getByText('0 shown · 0 observed')).toBeVisible(); expect(within(screen.getByRole('region', { name: 'Adapters' })).getByText(/No adapters returned within the caller-visible scope/)).toBeVisible();
     });
     it('uses German labels, decimal formatting and the existing keyboard tab order', async () => {
-        setLocale('de', false); render(<Harness/>); await flush(); fireEvent.keyDown(screen.getByRole('tab', { name: 'Schnittstellen' }), { key: 'ArrowRight' }); expect(screen.getByRole('tab', { name: 'Netzwerk' })).toHaveFocus();
+        setLocale('de', false); render(<Harness/>); await flush(); fireEvent.keyDown(screen.getByRole('tab', { name: 'Software' }), { key: 'ArrowRight' }); expect(screen.getByRole('tab', { name: 'Netzwerk' })).toHaveFocus();
         expect(screen.getByText('Linkrate (TX)')).toBeVisible(); expect(screen.getByText('2,5 Gbit/s')).toBeVisible(); expect(screen.getByText('Inaktiv')).toBeVisible(); expect(screen.getByText('Lokaler Endpunkt')).toBeVisible();
         fireEvent.keyDown(screen.getByRole('tab', { name: 'Netzwerk' }), { key: 'ArrowRight' }); expect(screen.getByRole('tab', { name: 'Speicher' })).toHaveFocus();
     });
     it('renders names as inert text and keeps details collapsed after navigation', async () => {
         const v = view(); v.adapterContext.rows[0].name = '<img src=x onerror=alert(1)>'; vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await network(); expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeVisible(); expect(screen.queryByRole('img')).toBeNull();
-        const row = within(adapterRow('<img src=x onerror=alert(1)>')); fireEvent.click(row.getByText('DNS & gateways')); expect(row.getByText('192.0.2.53')).toBeVisible(); fireEvent.click(screen.getByRole('tab', { name: 'Interfaces' })); fireEvent.click(screen.getByRole('tab', { name: 'Network' })); expect(screen.getByText('192.0.2.53')).not.toBeVisible();
+        const row = within(adapterRow('<img src=x onerror=alert(1)>')); fireEvent.click(row.getByText('DNS & gateways')); expect(row.getByText('192.0.2.53')).toBeVisible(); fireEvent.click(screen.getByRole('tab', { name: 'System' })); fireEvent.click(screen.getByRole('tab', { name: 'Network' })); expect(screen.getByText('192.0.2.53')).not.toBeVisible();
     });
 });
 

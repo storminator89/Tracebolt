@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useLocale } from './i18n';
 import { fullDate } from './utils';
 import type { WindowsEventContentResource } from './windows-event-content-resource';
@@ -25,49 +25,115 @@ const failures = {
     invalid: ['The response was inconsistent. No event messages are displayed.', 'Die Antwort war widersprüchlich. Es werden keine Ereignisnachrichten angezeigt.'],
     session: ['Administrative session ended or access was denied. Sign in again.', 'Die administrative Sitzung ist beendet oder der Zugriff wurde verweigert. Erneut anmelden.'],
     unavailable: ['Event messages are unavailable. Check status to try again.', 'Ereignisnachrichten sind nicht verfügbar. Status erneut prüfen.'],
+    'status-unavailable': ['Event message status is unavailable. Check status to try again.', 'Der Status für Meldungstexte ist nicht verfügbar. Status erneut prüfen.'],
     timeout: ['The request timed out. Private content has been discarded.', 'Die Anfrage hat das Zeitlimit erreicht. Private Inhalte wurden verworfen.'],
     uncertain: ['The request outcome is uncertain. Checking status; the create request will not be sent again. Cancellation may still need verification.', 'Das Ergebnis der Anfrage ist ungewiss. Der Status wird geprüft; die Erstellung wird nicht erneut gesendet. Ein Abbruch muss möglicherweise noch bestätigt werden.'],
     conflict: ['The selected sample, grant or request changed. Review a new selection.', 'Die ausgewählte Stichprobe, Freigabe oder Anfrage hat sich geändert. Eine neue Auswahl prüfen.'],
     clock: ['The time reference changed. Private content has been discarded.', 'Die Zeitreferenz hat sich geändert. Private Inhalte wurden verworfen.'],
     expired: ['The original content window expired. The messages and selection have been discarded.', 'Das ursprüngliche Inhaltsfenster ist abgelaufen. Nachrichten und Auswahl wurden verworfen.'],
 };
-export function WindowsEventContentPanel({ resource, selected, headers, admin, insecure, clearSelection }: { resource: WindowsEventContentResource; selected: SelectedEvent[]; headers: WindowsEvents | null; admin: boolean; insecure: boolean; clearSelection: () => void }) {
+const endpointMessages = {
+    checking: ['Windows is checking this request.', 'Windows prüft diese Anfrage.'],
+    disabled: ['Local permission to read messages is disabled.', 'Die lokale Freigabe für Meldungstexte ist deaktiviert.'],
+    denied: ['Windows denied access to this message.', 'Windows hat den Zugriff auf diese Meldung verweigert.'],
+    reader_unavailable: ['Windows could not complete the message read.', 'Windows konnte die Meldung nicht vollständig lesen.'],
+    result_lost: ['The result is no longer available.', 'Das Ergebnis ist nicht mehr verfügbar.'],
+    expired: ['The request expired on the device.', 'Die Anfrage ist auf dem Gerät abgelaufen.'],
+    canceled: ['The request was canceled on the device.', 'Die Anfrage wurde auf dem Gerät abgebrochen.'],
+} as const;
+const requestProgress = {
+    create: ['Creating one-time request…', 'Einmalige Anfrage wird erstellt …'],
+    query: ['Loading bounded result…', 'Begrenztes Ergebnis wird geladen …'],
+    cancel: ['Checking cancellation…', 'Abbruch wird geprüft …'],
+    status: ['Checking content status…', 'Inhaltsstatus wird geprüft …'],
+} as const;
+
+export function WindowsEventContentPanel({ resource, selected, headers, activeRequest, admin, insecure, bulk, directTarget, directReview, clearSelection, onOpenHistory }: {
+    resource: WindowsEventContentResource; selected: SelectedEvent[]; headers: WindowsEvents | null; activeRequest: boolean; admin: boolean; insecure: boolean;
+    bulk: boolean; directTarget?: SelectedEvent | null; directReview: boolean; clearSelection: () => void; onOpenHistory: () => void;
+}) {
     const [locale] = useLocale(), de = locale === 'de', id = useId();
-    const [review, setReview] = useState(false), [acknowledgedSelection, setAcknowledgedSelection] = useState(''), [plaintextSelection, setPlaintextSelection] = useState(''), [search, setSearch] = useState('');
+    const [bulkReview, setBulkReview] = useState(false), [acknowledgedSelection, setAcknowledgedSelection] = useState(''), [plaintextSelection, setPlaintextSelection] = useState(''), [search, setSearch] = useState('');
     const selectionKey = JSON.stringify(selected);
-    const acknowledge = acknowledgedSelection === selectionKey, plaintext = plaintextSelection === selectionKey;
+    const review = directReview || bulk && bulkReview && selected.length > 0;
+    const acknowledge = directReview || acknowledgedSelection === selectionKey, plaintext = plaintextSelection === selectionKey;
+    const heading = useRef<HTMLHeadingElement>(null);
+    const plaintextInput = useRef<HTMLInputElement>(null);
+    useEffect(() => { if (directTarget || !bulk && resource.report) heading.current?.focus(); }, [bulk, directTarget, resource.report]);
+    useEffect(() => { if (directReview) plaintextInput.current?.focus(); }, [directReview, selectionKey]);
     const v = resource.view, r = v?.request;
-    const open = Boolean(r && ['pending', 'claimed', 'accepted'].includes(r.state));
+    const open = activeRequest;
+    const direct = !bulk && (directTarget || resource.report?.events[0]?.event);
     const eligible = admin && v?.configured && v.localStatus === 'enabled' && v.capability?.enabled && v.headers && headers && v.headers.generationId === headers.generationId && v.headers.collectedAt === headers.collectedAt;
     const canReview = Boolean(eligible && selected.length && !resource.busy && !resource.uncertain && !open);
+    const canClose = open || resource.busy === 'create' || resource.busy === 'query' || resource.uncertain;
+    const endpointStatus = v?.endpointStatus;
+    const lost = v?.contentStatus === 'result_lost';
+    const finished = Boolean(resource.report || lost || endpointStatus && endpointStatus !== 'checking');
+    const requestStatus = r?.state === 'pending'
+        ? (de ? 'Windows hat die Anfrage noch nicht abgeholt.' : 'Waiting for Windows to pick up the request.')
+        : r?.state === 'claimed' ? (de ? 'Windows liest die ausgewählte Meldung …' : 'Windows is reading the selected message…')
+            : null;
+    const historyAlternative = v?.localStatus === 'unavailable' || v?.localStatus === 'disabled';
     const rowState = (quality: string) => ({ observed: de ? 'Vollständig für diese Auswahl' : 'Complete for this selection', bounded: de ? 'Gekürzt / begrenzt' : 'Truncated / bounded', partial: de ? 'Teilweise verfügbar' : 'Partially available', unavailable: de ? 'Nicht verfügbar' : 'Unavailable' }[quality]);
-    const dismiss = () => { setReview(false); setAcknowledgedSelection(''); setPlaintextSelection(''); };
+    const dismiss = () => { if (directReview) clearSelection(); setBulkReview(false); setAcknowledgedSelection(''); setPlaintextSelection(''); };
+    const close = () => { dismiss(); clearSelection(); resource.cancel(); };
+    const progress = resource.busy && resource.busy !== 'status' ? requestProgress[resource.busy][de ? 1 : 0] : null;
+    const directPhase = resource.failure || resource.uncertain || resource.report ? null : progress
+        ?? (lost ? endpointMessages.result_lost[de ? 1 : 0] : endpointStatus ? endpointMessages[endpointStatus][de ? 1 : 0] : requestStatus);
     const rows = resource.report?.events.filter(row => `${row.event.channel}\n${row.event.recordId}\n${row.event.provider}\n${row.message}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())) ?? [];
     return <section className="windows-event-content" aria-labelledby={`${id}-title`}>
-        <div className="windows-inventory-section-header"><h2 id={`${id}-title`}>{de ? 'Ausgewählte Ereignisnachrichten' : 'Selected event messages'}</h2>{admin && <button type="button" className="button small" disabled={Boolean(resource.busy) || resource.failure === 'session'} onClick={resource.refresh}>{de ? 'Inhaltsstatus prüfen' : 'Check content status'}</button>}</div>
-        <p>{de ? '1–16 bereits angezeigte Application-/System-Köpfe auswählen und vor einer einmaligen Inhaltsanfrage prüfen. Die bestehende Fünf-Bereiche- oder Kopffreigabe erlaubt keine Nachrichteninhalte.' : 'Select 1–16 already displayed Application/System headers and review them before a one-time content request. Existing five-scope or header consent does not authorize message content.'}</p>
-        {!admin ? <p>{de ? 'Nur eine administrative Sitzung kann Ereignisinhalte anfordern. Benannte Lesezugänge können keine Anfrage erstellen.' : 'An administrative session is required to request event content. Named read users cannot enqueue a request.'}</p> : !eligible && !resource.busy && !resource.failure ? <p>{de ? 'Eine separate, aktivierte lokale Inhaltsfreigabe und eine gültige Kopfstichprobe sind erforderlich. Die Freigabe kann hier nicht aktiviert werden.' : 'A separate enabled local content grant and a valid header sample are required. The grant cannot be enabled here.'}</p> : null}
-        <p className="windows-event-content-warning">{de ? 'Nachrichten können Zugangsdaten, personenbezogene Daten und andere Geheimnisse enthalten. Nur für den berechtigten Operator; nicht an KI-Anbieter senden oder exportieren. Inhalte bleiben nur im Arbeitsspeicher, höchstens bis 15 Minuten nach der ursprünglichen Anfrage.' : 'Messages may contain credentials, personal data and other secrets. Authorized operator only; do not send to AI providers or export. Content stays only in memory, at most until 15 minutes after the original request.'}</p>
-        {insecure && <p className="windows-event-content-warning">{de ? 'HTTP-Test: Nachrichten werden im Klartext übertragen. Netzwerkbeobachter können Geheimnisse mitlesen. Signaturen verschlüsseln Inhalte nicht und authentifizieren keine Manager-Antworten. Produktion benötigt HTTPS.' : 'HTTP-test: messages travel in plaintext. Network observers can read secrets. Signatures do not encrypt content or authenticate manager responses. Production requires HTTPS.'}</p>}
+        <div className="windows-inventory-section-header">
+            <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>{direct ? de ? 'Ereignismeldung' : 'Event message' : de ? 'Ausgewählte Ereignisnachrichten' : 'Selected event messages'}</h2>
+            {direct && canClose ? <button type="button" className="button small" onClick={close}>{finished ? de ? 'Schließen' : 'Close' : de ? 'Abruf abbrechen' : 'Cancel read'}</button>
+                : admin && <button type="button" className="button small" disabled={Boolean(resource.busy) || resource.failure === 'session'} onClick={resource.refresh}>{de ? 'Inhaltsstatus prüfen' : 'Check content status'}</button>}
+        </div>
+        {direct && <p className="windows-event-direct-target"><strong>{direct.provider}</strong><span>{direct.channel} · {de ? 'Ereignis' : 'Event'} {direct.eventId}</span><time dateTime={direct.timestamp}>{fullDate(direct.timestamp)}</time></p>}
+        {eligible && bulk && !selected.length && !open && <p>{de ? 'Ereignisse oben auswählen.' : 'Select events above.'}</p>}
+        {!admin ? <p>{de ? 'Meldungstexte sind Administratoren vorbehalten.' : 'An administrator session is required to read messages.'}</p> : !eligible && !resource.busy && !resource.failure && !open && !resource.uncertain && !resource.paused && <div className="windows-event-content-availability">
+            <p>{v?.localStatus === 'disabled'
+                ? (de ? 'Meldungstexte dieser Stichprobe sind auf dem Gerät deaktiviert.' : 'Message text for this sample is disabled on the device.')
+                : v?.localStatus === 'unavailable'
+                    ? (de ? 'Für Meldungstexte dieser Stichprobe liegt keine bestätigte lokale Freigabe vor.' : 'No local permission is confirmed for message text from this sample.')
+                    : v?.localStatus === 'stale'
+                        ? (de ? 'Die gemeldete Freigabe ist veraltet.' : 'The reported permission is stale.')
+                        : (de ? 'Für den Meldungsabruf fehlt eine passende aktuelle Stichprobe.' : 'A matching current sample is unavailable for message reads.')}</p>
+            {historyAlternative && <button type="button" className="text-button" onClick={onOpenHistory}>{de ? 'Meldung im Verlauf suchen' : 'Find message in history'}</button>}
+        </div>}
+        {(review || resource.report && !direct) && <p className="windows-event-content-warning">{de ? 'Nachrichten können Zugangsdaten, personenbezogene Daten und andere Geheimnisse enthalten. Nur für den berechtigten Operator; nicht an KI-Anbieter senden oder exportieren. Inhalte bleiben nur im Arbeitsspeicher, höchstens bis 15 Minuten nach der ursprünglichen Anfrage.' : 'Messages may contain credentials, personal data and other secrets. Authorized operator only; do not send to AI providers or export. Content stays only in memory, at most until 15 minutes after the original request.'}</p>}
+        {insecure && (review || resource.report) && <p className="windows-event-content-warning">{de ? 'HTTP-Test: Nachrichten werden im Klartext übertragen. Netzwerkbeobachter können Geheimnisse mitlesen. Signaturen verschlüsseln Inhalte nicht und authentifizieren keine Manager-Antworten. Produktion benötigt HTTPS.' : 'HTTP-test: messages travel in plaintext. Network observers can read secrets. Signatures do not encrypt content or authenticate manager responses. Production requires HTTPS.'}</p>}
         {resource.failure && <p role="alert">{failures[resource.failure][de ? 1 : 0]}</p>}
         {resource.uncertain && resource.failure !== 'uncertain' && <p role="status">{failures.uncertain[de ? 1 : 0]}</p>}
         {resource.paused && <p>{de ? 'Private Ansicht pausiert und geleert. Zum Fortfahren den Inhaltsstatus prüfen.' : 'Private view paused and cleared. Check content status to continue.'}</p>}
-        {resource.busy && <p role="status">{resource.busy === 'create' ? de ? 'Einmalige Anfrage wird erstellt …' : 'Creating one-time request…' : resource.busy === 'query' ? de ? 'Begrenztes Ergebnis wird geladen …' : 'Loading bounded result…' : resource.busy === 'cancel' ? de ? 'Abbruch wird geprüft …' : 'Checking cancellation…' : de ? 'Inhaltsstatus wird geprüft …' : 'Checking content status…'}</p>}
-        {r && <div className="windows-event-content-window"><p>{de ? 'Anfragestatus' : 'Request status'}: {({ pending: de ? 'Wartet auf Endpunkt' : 'Waiting for endpoint', claimed: de ? 'Einmalige Erfassung beansprucht' : 'One-time capture claimed', accepted: de ? 'Ergebnis angenommen' : 'Result accepted', canceled: de ? 'Abgebrochen' : 'Canceled', expired: de ? 'Abgelaufen' : 'Expired' })[r.state]}</p><p>{de ? 'Ursprüngliche Anfrage' : 'Original request'}: <time dateTime={r.description.createdAt}>{fullDate(r.description.createdAt)}</time> · {de ? 'Läuft ab' : 'Expires'}: <time dateTime={r.description.expiresAt}>{fullDate(r.description.expiresAt)}</time></p><p>{de ? 'Kopf erfasst' : 'Headers captured'}: <time dateTime={r.description.headerCollectedAt}>{fullDate(r.description.headerCollectedAt)}</time></p></div>}
-        {v?.endpointStatus && <p role="status">{({ checking: de ? 'Der Endpunkt prüft die einmalige Anfrage.' : 'The endpoint is checking the one-time request.', disabled: de ? 'Die lokale Inhaltsfreigabe ist deaktiviert.' : 'The local content grant is disabled.', denied: de ? 'Der lokale Leser hat den Zugriff verweigert. Keine Nachrichten wurden freigegeben.' : 'The local reader denied access. No messages were released.', reader_unavailable: de ? 'Der lokale Leser ist nicht verfügbar. Es liegt kein leeres Erfolgsergebnis vor.' : 'The local reader is unavailable. This is not a successful empty result.', result_lost: de ? 'Der Endpunkt hat das Ergebnis verloren. Die Quelle wird nicht erneut gelesen.' : 'The endpoint lost the result. The source will not be read again.', expired: de ? 'Die Anfrage ist am Endpunkt abgelaufen.' : 'The request expired at the endpoint.', canceled: de ? 'Die Anfrage wurde am Endpunkt abgebrochen.' : 'The request was canceled at the endpoint.' })[v.endpointStatus]}</p>}
-        {v?.contentStatus === 'result_lost' && <p role="status">{de ? 'Das angenommene Ergebnis ist nicht mehr im Arbeitsspeicher verfügbar. Es wird nicht erneut gelesen und ist kein erfolgreiches leeres Ergebnis.' : 'The accepted result is no longer available in memory. It will not be read again and is not a successful empty result.'}</p>}
+        {direct && directPhase && <p role="status">{directPhase}</p>}
+        {!direct && resource.busy && (resource.busy !== 'status' || !r) && <p role="status">{requestProgress[resource.busy][de ? 1 : 0]}</p>}
+        {!direct && open && !r && <p role="status">{de ? 'Eine Anfrage für Meldungstexte ist noch offen.' : 'An event message request is still open.'}</p>}
+        {r && !direct && <div className="windows-event-content-window"><p>{de ? 'Anfragestatus' : 'Request status'}: {({ pending: de ? 'Wartet auf Endpunkt' : 'Waiting for endpoint', claimed: de ? 'Einmalige Erfassung beansprucht' : 'One-time capture claimed', accepted: de ? 'Ergebnis angenommen' : 'Result accepted', canceled: de ? 'Abgebrochen' : 'Canceled', expired: de ? 'Abgelaufen' : 'Expired' })[r.state]}</p><p>{de ? 'Ursprüngliche Anfrage' : 'Original request'}: <time dateTime={r.description.createdAt}>{fullDate(r.description.createdAt)}</time> · {de ? 'Läuft ab' : 'Expires'}: <time dateTime={r.description.expiresAt}>{fullDate(r.description.expiresAt)}</time></p><p>{de ? 'Kopf erfasst' : 'Headers captured'}: <time dateTime={r.description.headerCollectedAt}>{fullDate(r.description.headerCollectedAt)}</time></p></div>}
+        {!direct && endpointStatus && !lost && <p role="status">{endpointMessages[endpointStatus][de ? 1 : 0]}</p>}
+        {!direct && lost && <p role="status">{de ? 'Das angenommene Ergebnis ist nicht mehr im Arbeitsspeicher verfügbar. Es wird nicht erneut gelesen und ist kein erfolgreiches leeres Ergebnis.' : 'The accepted result is no longer available in memory. It will not be read again and is not a successful empty result.'}</p>}
         {r?.state === 'accepted' && !resource.report && !resource.requestOwned && v?.contentStatus === 'available' && <p>{de ? 'Dieses Ergebnis gehört zu einer früheren Ansicht. Es wird hier nicht automatisch wieder geöffnet.' : 'This result belongs to an earlier view. It is not reopened automatically here.'}</p>}
-        <div className="windows-event-content-actions"><span aria-live="polite">{de ? `${selected.length} von höchstens 16 Köpfen ausgewählt` : `${selected.length} of at most 16 headers selected`}</span><button type="button" className="button small" disabled={!canReview} onClick={() => { dismiss(); setReview(true); }}>{de ? 'Auswahl prüfen' : 'Review selection'}</button>{selected.length > 0 && !open && !resource.busy && <button type="button" className="button small" onClick={() => { dismiss(); clearSelection(); }}>{de ? 'Auswahl löschen' : 'Clear selection'}</button>}{(open || resource.busy === 'create' || resource.busy === 'query' || resource.uncertain) && <button type="button" className="button small" onClick={() => { dismiss(); clearSelection(); resource.cancel(); }}>{de ? 'Abbrechen und Inhalte verwerfen' : 'Cancel and discard content'}</button>}</div>
+        {!direct && (bulk && selected.length > 0 || canClose) && <div className="windows-event-content-actions">
+            {bulk && selected.length > 0 && <><span aria-live="polite">{de ? `${selected.length} von höchstens 16 Ereignissen ausgewählt` : `${selected.length} of at most 16 headers selected`}</span><button type="button" className="button small" disabled={!canReview} onClick={() => { dismiss(); setBulkReview(true); }}>{de ? 'Auswahl prüfen' : 'Review selection'}</button></>}
+            {bulk && selected.length > 0 && !open && !resource.busy && <button type="button" className="button small" onClick={() => { dismiss(); clearSelection(); }}>{de ? 'Auswahl löschen' : 'Clear selection'}</button>}
+            {canClose && <button type="button" className="button small" onClick={close}>{de ? 'Abbrechen und Inhalte verwerfen' : 'Cancel and discard content'}</button>}
+        </div>}
         {review && <fieldset className="windows-event-content-review" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss(); } }}><legend>{de ? 'Genau diese Auswahl bestätigen' : 'Confirm this exact selection'}</legend>
             <ol>{selected.map(event => <li key={`${event.channel}:${event.recordId}`}><strong>{event.channel} · {event.recordId}</strong><span>{de ? 'Ereignis-ID' : 'Event ID'} {event.eventId} · {de ? 'Stufe' : 'Level'} {event.level} · {event.provider}</span><time dateTime={event.timestamp}>{event.timestamp}</time></li>)}</ol>
-            <label><input type="checkbox" checked={acknowledge} onChange={event => setAcknowledgedSelection(event.target.checked ? selectionKey : '')} disabled={Boolean(resource.busy) || open}/>{de ? 'Ich bestätige die genaue Auswahl und die Risiken sensibler Nachrichteninhalte.' : 'I acknowledge this exact selection and the sensitive-message risks.'}</label>
-            {insecure && <label><input type="checkbox" checked={plaintext} onChange={event => setPlaintextSelection(event.target.checked ? selectionKey : '')} disabled={Boolean(resource.busy) || open}/>{de ? 'Ich bestätige die Klartextübertragung dieser Nachrichten im HTTP-Test.' : 'I acknowledge plaintext transmission of these messages in HTTP-test.'}</label>}
-            <div className="windows-event-content-actions"><button type="button" className="button primary" disabled={!canReview || !acknowledge || insecure && !plaintext} onClick={() => { if (headers) { void resource.create(selected, headers, acknowledge, plaintext); dismiss(); } }}>{de ? 'Einmalig Nachrichten anfordern' : 'Request messages once'}</button><button type="button" className="button small" onClick={dismiss}>{de ? 'Prüfung schließen' : 'Close review'}</button></div>
+            {!directReview && <label><input type="checkbox" checked={acknowledge} onChange={event => setAcknowledgedSelection(event.target.checked ? selectionKey : '')} disabled={Boolean(resource.busy) || open}/>{de ? 'Ich bestätige die genaue Auswahl und die Risiken sensibler Nachrichteninhalte.' : 'I acknowledge this exact selection and the sensitive-message risks.'}</label>}
+            {insecure && <label><input ref={plaintextInput} type="checkbox" checked={plaintext} onChange={event => setPlaintextSelection(event.target.checked ? selectionKey : '')} disabled={Boolean(resource.busy) || open}/>{de ? 'Ich bestätige die Klartextübertragung dieser Nachrichten im HTTP-Test.' : 'I acknowledge plaintext transmission of these messages in HTTP-test.'}</label>}
+            <div className="windows-event-content-actions"><button type="button" className="button primary" disabled={!canReview || !acknowledge || insecure && !plaintext} onClick={() => { if (headers) { void resource.create(selected, headers, acknowledge, plaintext); dismiss(); } }}>{directReview ? de ? 'Meldung über HTTP lesen' : 'Read message over HTTP' : de ? 'Einmalig Nachrichten anfordern' : 'Request messages once'}</button><button type="button" className="button small" onClick={dismiss}>{de ? 'Prüfung schließen' : 'Close review'}</button></div>
         </fieldset>}
-        {resource.report && <div className="windows-event-content-result"><h3>{rowState(resource.report.quality)}</h3>{resource.resultExpiresAt && <p>{de ? 'Sichtbar bis spätestens' : 'Visible until at most'}: <time dateTime={resource.resultExpiresAt}>{fullDate(resource.resultExpiresAt)}</time></p>}<p>{de ? 'Nachrichten erfasst' : 'Messages captured'}: <time dateTime={resource.report.collectedAt}>{fullDate(resource.report.collectedAt)}</time> · {resource.report.events.length} {de ? 'ausgewählte Datensätze' : 'selected records'}</p><label>{de ? 'Nur erfasste Auswahl durchsuchen' : 'Search captured selection only'}<input type="search" autoComplete="off" spellCheck={false} maxLength={256} value={search} onChange={event => setSearch(event.target.value)}/></label>
+        {resource.report && <div className={direct ? 'windows-event-content-result windows-event-direct-result' : 'windows-event-content-result'}>
+            {!direct && <><h3>{rowState(resource.report.quality)}</h3>{resource.resultExpiresAt && <p>{de ? 'Sichtbar bis spätestens' : 'Visible until at most'}: <time dateTime={resource.resultExpiresAt}>{fullDate(resource.resultExpiresAt)}</time></p>}
+                <p>{de ? 'Nachrichten erfasst' : 'Messages captured'}: <time dateTime={resource.report.collectedAt}>{fullDate(resource.report.collectedAt)}</time> · {resource.report.events.length} {de ? 'ausgewählte Datensätze' : 'selected records'}</p></>}
+            {bulk && <label>{de ? 'Nur erfasste Auswahl durchsuchen' : 'Search captured selection only'}<input type="search" autoComplete="off" spellCheck={false} maxLength={256} value={search} onChange={event => setSearch(event.target.value)}/></label>}
             {rows.length === 0 && <p>{de ? 'Keine erfasste Nachricht passt zu diesem Filter.' : 'No captured messages match this filter.'}</p>}
-            {rows.map(row => <article key={`${row.event.channel}:${row.event.recordId}`}><h4>{row.event.channel} · {row.event.recordId}</h4><p>{row.event.provider} · {de ? 'Ereignis-ID' : 'Event ID'} {row.event.eventId} · <time dateTime={row.event.timestamp}>{row.event.timestamp}</time></p><p>{rowState(row.quality)}{row.reason ? ` · ${reasons[row.reason]?.[de ? 1 : 0] ?? ''}` : ''}</p>{row.message ? <pre className="windows-event-message">{row.message}</pre> : row.quality === 'observed' ? <p>{de ? 'Erfolgreich formatierte, leere Nachricht.' : 'Successfully formatted empty message.'}</p> : null}</article>)}
+            {rows.map(row => <article key={`${row.event.channel}:${row.event.recordId}`}>
+                {!direct && <><h4>{row.event.channel} · {row.event.recordId}</h4><p>{row.event.provider} · {de ? 'Ereignis-ID' : 'Event ID'} {row.event.eventId} · <time dateTime={row.event.timestamp}>{row.event.timestamp}</time></p></>}
+                {(!direct || row.quality !== 'observed') && <p>{rowState(row.quality)}{row.reason ? ` · ${reasons[row.reason]?.[de ? 1 : 0] ?? ''}` : ''}</p>}
+                {row.message ? <pre className="windows-event-message">{row.message}</pre> : row.quality === 'observed' ? <p>{de ? 'Erfolgreich formatierte, leere Nachricht.' : 'Successfully formatted empty message.'}</p> : null}
+            </article>)}
+            {direct && <p className="windows-event-direct-footnote">{de ? 'Private Ansicht' : 'Private view'}{resource.resultExpiresAt && <> · {de ? 'Sichtbar bis' : 'Visible until'} <time dateTime={resource.resultExpiresAt}>{fullDate(resource.resultExpiresAt)}</time></>}</p>}
         </div>}
-        <p className="windows-inventory-count">{de ? 'Statusprüfungen verlängern das ursprüngliche Fenster nicht und lesen keine Quelle erneut. Maximal 16 Datensätze, 16 KiB pro Nachricht und 64 KiB Nachrichtentext insgesamt. Keine XML-Daten, Security-Logs, Quellen-Suche oder Historienseiten.' : 'Status checks never extend the original window or read the source again. At most 16 records, 16 KiB per message and 64 KiB total message text. No XML, Security logs, source search or history pages.'}</p>
     </section>;
 }

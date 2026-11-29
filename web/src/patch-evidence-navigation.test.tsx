@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mutateRaw, request } from './api';
 import { useOperator } from './auth';
@@ -35,44 +35,60 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 async function open() { render(<DeviceDetail id={id} onClose={vi.fn()} onCase={vi.fn()}/>); await flush(); }
 
-describe('patch evidence in the existing device page', () => {
-    it('opens only metadata on Linux, then deliberately reaches the complete candidate source view', async () => {
+async function openUpdates() {
+    fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    const tab = await screen.findByRole('tab', { name: 'Updates' });
+    fireEvent.click(tab);
+    await flush();
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+}
+
+describe('patch evidence in Inventory → Updates', () => {
+    it('opens the complete Linux candidate generation directly with one metadata read', async () => {
         await open();
-        const before = vi.mocked(request).mock.calls.filter(([path]) => path.endsWith('/inventory/complete-updates')).length;
-        fireEvent.click(screen.getByRole('tab', { name: 'Patch evidence' })); await flush();
-        expect(screen.getByRole('tab', { name: 'Patch evidence' })).toHaveAttribute('aria-selected', 'true');
-        expect(screen.getByRole('region', { name: 'Patch evidence' })).toBeVisible(); expect(screen.queryByRole('table')).toBeNull();
-        expect(vi.mocked(request).mock.calls.filter(([path]) => path.endsWith('/inventory/complete-updates'))).toHaveLength(before + 1);
+        const reads = () => vi.mocked(request).mock.calls.filter(([path]) => path.endsWith('/inventory/complete-updates')).length;
+        const before = reads();
         expect(mutateRaw).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Open source view' })); await flush();
-        expect(screen.getByRole('tab', { name: 'Inventory' })).toHaveAttribute('aria-selected', 'true'); expect(screen.getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true');
-        expect(screen.getByLabelText('Update view')).toHaveValue('complete'); expect(screen.getByRole('rowheader', { name: 'fixture-update-000000' })).toBeVisible();
+        await openUpdates();
+        expect(reads()).toBe(before + 1);
+        expect(screen.getByLabelText('Update view')).toHaveValue('complete');
+        expect(await screen.findByRole('rowheader', { name: 'fixture-update-000000' })).toBeVisible();
         expect(vi.mocked(mutateRaw).mock.calls.map(([path]) => path)).toEqual([`/devices/${id}/inventory/complete-updates/query`]);
     });
-    it('reuses the admitted Windows resource and opens Updates rather than Processes', async () => {
-        device = { ...windowsDevice(), name: 'Synthetic patch navigation' }; await open();
-        const reads = vi.mocked(request).mock.calls.filter(([path]) => path.endsWith('/windows-inventory')).length;
-        fireEvent.click(screen.getByRole('tab', { name: 'Patch evidence' })); await flush();
-        expect(screen.getByText('Cached results observed')).toBeVisible(); expect(screen.getByText('Retained events', { selector: 'dt' })).toBeVisible();
-        expect(vi.mocked(request).mock.calls.filter(([path]) => path.endsWith('/windows-inventory'))).toHaveLength(reads); expect(mutateRaw).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Open source view' })); await flush();
-        expect(screen.getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true'); expect(screen.getByRole('tab', { name: 'Processes' })).toHaveAttribute('aria-selected', 'false');
-        expect(screen.getByRole('region', { name: 'Cached Windows Updates' })).toBeVisible(); expect(screen.getByText('Synthetic cached update 001')).toBeVisible(); expect(mutateRaw).not.toHaveBeenCalled();
+
+    it('uses the existing admitted Windows resource for both caches and patch context', async () => {
+        device = { ...windowsDevice(), name: 'Synthetic patch navigation' };
+        await open();
+        const reads = () => vi.mocked(request).mock.calls.filter(([path]) => path.endsWith('/windows-inventory')).length;
+        const before = reads();
+        await openUpdates();
+        expect(screen.getByRole('region', { name: 'Cached Windows Updates' })).toBeVisible();
+        expect(screen.getByText('Synthetic cached update 001')).toBeVisible();
+        expect(screen.getByRole('region', { name: /Patch context/i })).toBeVisible();
+        expect(reads()).toBe(before);
+        expect(vi.mocked(mutateRaw).mock.calls.every(([path]) => path.endsWith('/windows-full-processes/query'))).toBe(true);
     });
-    it.each(['macos', 'unknown'] as const)('does not advertise Windows/Linux patch scope for %s devices', async platform => {
-        device = { ...device, platform }; await open(); expect(screen.queryByRole('tab', { name: 'Patch evidence' })).toBeNull();
+
+    it.each(['macos', 'unknown'] as const)('has no separate patch entry for %s', async platform => {
+        device = { ...device, platform }; await open();
+        expect(screen.queryByRole('tab', { name: 'Patch evidence' })).toBeNull();
     });
-    it('does not expose the tab to synthetic or unauthenticated devices', async () => {
-        device.synthetic = true; await open(); expect(screen.queryByRole('tab', { name: 'Patch evidence' })).toBeNull(); cleanup();
-        device.synthetic = false; vi.mocked(useOperator).mockReturnValue({ ...operator, authenticated: false }); await open(); expect(screen.queryByRole('tab', { name: 'Patch evidence' })).toBeNull();
+
+    it('does not expose real inventory for synthetic or unauthenticated Windows devices', async () => {
+        device = { ...windowsDevice(), synthetic: true }; await open();
+        expect(screen.queryByRole('tab', { name: 'Inventory' })).toBeNull(); cleanup();
+        device.synthetic = false; vi.mocked(useOperator).mockReturnValue({ ...operator, authenticated: false }); await open();
+        expect(screen.queryByRole('tab', { name: 'Inventory' })).toBeNull();
     });
-    it('unmounts the Linux reader on navigation and keeps a late response out of the next tab', async () => {
-        await open(); let finish!: (value: unknown) => void; let signal: AbortSignal | null = null;
-        vi.mocked(request).mockImplementation(async (path, init) => {
-            if (path.endsWith('/inventory/complete-updates')) { signal = init?.signal as AbortSignal; return new Promise(done => { finish = done; }); }
-            return device;
-        });
-        fireEvent.click(screen.getByRole('tab', { name: 'Patch evidence' })); await flush(); fireEvent.click(screen.getByRole('tab', { name: 'Evidence' })); await flush();
-        expect((signal as AbortSignal | null)?.aborted).toBe(true); await act(async () => finish(complete())); expect(screen.queryByRole('region', { name: 'Patch evidence' })).toBeNull(); expect(screen.queryByText('Known newer candidates')).toBeNull();
+
+    it('cancels the private Linux candidate query when leaving Updates', async () => {
+        let finish!: (value: unknown) => void, signal: AbortSignal | undefined;
+        vi.mocked(mutateRaw).mockImplementation((_path, _raw, _headers, requestSignal) => new Promise(resolve => { finish = resolve; signal = requestSignal; }));
+        await open(); await openUpdates();
+        await waitFor(() => expect(signal).toBeDefined());
+        fireEvent.click(screen.getByRole('tab', { name: 'Device profile' }));
+        expect(signal?.aborted).toBe(true);
+        await act(async () => finish(updatePage(complete(), updateRows(4))));
+        expect(screen.queryByRole('rowheader', { name: 'fixture-update-000000' })).toBeNull();
     });
 });

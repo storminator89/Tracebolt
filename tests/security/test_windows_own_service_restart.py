@@ -72,9 +72,13 @@ class OwnServiceRestartSourceTests(unittest.TestCase):
         self.assertIn("verifyErr := joinLifecycleErrors(receiptLeaseFailure(store.Verify()), lifecycleContextError(ctx))", lease)
 
     def test_gui_removal_lease_outlives_observation_and_completion(self):
-        native = source("cmd/windows-service/entry_setup_windows.go")
-        self.assertIn("setupWizardUninstallWithLease(ctx, openReceiptStore", native)
-        self.assertNotIn("loadReceipt", native)
+        entry = source("cmd/windows-service/entry_setup_windows.go")
+        self.assertIn("config, hooks, err := prepareSetupWizard()", entry)
+        self.assertIn("windowssetupui.Run(config, hooks)", entry)
+        host = source("cmd/windows-service/setup_host_windows.go")
+        self.assertIn("setupWizardUninstallWithLease(ctx, openReceiptStore", host)
+        self.assertNotIn("loadReceipt", entry)
+        self.assertNotIn("loadReceipt", host)
         text = source("cmd/windows-service/setup_wizard.go")
         wrapper = text[text.index("func setupWizardUninstallWithLease"):text.index("func setupWizardUninstall(ctx")]
         self.assertIn("withReceiptLease(ctx, open", wrapper)
@@ -103,9 +107,8 @@ class OwnServiceRestartSourceTests(unittest.TestCase):
         self.assertIn("result.(windowsservice.RestartResult)", text)
         self.assertIn("writeLifecycleResult(out, partial)", text)
         self.assertIn("--restart --apply", text)
-        setup = source("cmd/windows-service/entry_setup_windows.go")
-        self.assertNotIn("ApplyRestart", setup)
-        for file in ("cmd/windows-service/read_setup.go", "cmd/windows-service/pending.go", "internal/windowsservice/runtime.go"):
+        for file in ("cmd/windows-service/entry_setup_windows.go", "cmd/windows-service/setup_host_windows.go",
+                     "cmd/windows-service/read_setup.go", "cmd/windows-service/pending.go", "internal/windowsservice/runtime.go"):
             self.assertNotIn("ApplyRestart", source(file))
 
     def test_restart_observation_and_clock_budgets_are_fixed(self):

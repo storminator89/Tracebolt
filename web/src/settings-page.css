@@ -1,0 +1,114 @@
+/* Hallmark · v2.0.0 · shape: app screen · genre: modern-minimal · redesign: full · theme: Tracebolt Workbench
+ * Critique: settings open on everyday controls; the section index makes provider and monitoring forms reachable in one action. */
+@import './tokens.css';
+
+.settings-workspace {
+    display: grid;
+    gap: var(--space-md);
+    max-width: 72rem;
+    margin-inline: auto;
+    min-width: 0;
+}
+.settings-workspace > header.page-heading { margin-bottom: 0; }
+.settings-workspace .version-badge {
+    border: 0;
+    padding: var(--space-xs) 0;
+    background: transparent;
+    font-size: var(--text-meta);
+}
+.settings-workspace-index {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2xs) var(--space-sm);
+    border-block-end: 1px solid var(--line);
+}
+.settings-workspace-index button {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    padding-inline: var(--space-xs);
+    gap: var(--space-xs);
+    color: var(--secondary);
+    font-size: var(--text-meta);
+}
+.settings-workspace-index button:hover { background: var(--panel-soft); color: var(--text); }
+.settings-workspace-index button:focus-visible,
+.settings-workspace-section h2:focus-visible,
+.settings-provider summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.settings-workspace-section {
+    display: grid;
+    align-content: start;
+    gap: var(--space-sm);
+    min-width: 0;
+    padding-block-end: var(--space-lg);
+    border-block-end: 1px solid var(--line);
+}
+.settings-workspace-section > h2 {
+    font-size: var(--text-section);
+    line-height: 1.35;
+    scroll-margin-block-start: var(--space-md);
+    min-width: 0;
+    overflow-wrap: break-word;
+}
+.settings-workspace-section > .panel { margin-block: 0; box-shadow: none; }
+.settings-provider .ai-settings-layout { margin-block-start: 0; }
+.settings-runtime {
+    display: grid;
+    margin: 0;
+    border-block-start: 1px solid var(--line);
+}
+.settings-runtime > div {
+    display: grid;
+    grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr);
+    align-items: center;
+    gap: var(--space-xs);
+    border-block-end: 1px solid var(--line);
+    padding-block: var(--space-xs);
+}
+.settings-runtime dt { font-weight: 600; }
+.settings-runtime dd { margin: 0; color: var(--secondary); overflow-wrap: anywhere; }
+.settings-runtime .theme-buttons { display: inline-flex; padding: var(--space-2xs); }
+.settings-runtime .theme-buttons button {
+    min-height: 44px;
+    padding-inline: var(--space-xs);
+    font-size: var(--text-meta);
+}
+.settings-provider {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-section);
+    background: var(--panel);
+}
+.settings-provider > summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--space-xs) var(--space-md);
+    gap: var(--space-xs);
+    list-style: none;
+    min-height: 44px;
+    cursor: pointer;
+    font-size: var(--text-body);
+    font-weight: 600;
+}
+.settings-provider > summary::-webkit-details-marker { display: none; }
+.settings-provider > summary > svg { flex-shrink: 0; }
+.settings-provider > summary > .ai-config-status { margin-inline-start: auto; text-align: end; }
+.settings-provider[open] > summary > svg { transform: rotate(180deg); }
+.settings-workspace :is(.settings-provider, .ai-advanced):not([open]) > :not(summary) { display: none; }
+.settings-provider .panel { box-shadow: none; margin: 0; border: 0; border-block-start: 1px solid var(--line); }
+.settings-workspace .ai-config-status { font-size: var(--text-meta); }
+.settings-workspace .settings-grid { gap: var(--space-lg); align-items: start; }
+.settings-provenance :is(h3, h4, p),
+.settings-availability h3 { margin-block: 0 var(--space-xs); }
+.settings-provenance p { color: var(--secondary); overflow-wrap: anywhere; max-width: 62ch; }
+.settings-source-description h4 { font-size: var(--text-body); font-weight: 500; }
+.settings-availability .capability-line { padding: var(--space-xs) 0; }
+.settings-availability .capability-line .availability { flex-shrink: 0; font-size: var(--text-meta); }
+.settings-workspace .settings-boundary-details { color: var(--secondary); margin: 0; }
+.settings-workspace .settings-boundary-details > summary { min-height: 44px; padding: var(--space-xs); font-size: var(--text-meta); }
+@media (max-width: 600px) {
+    .settings-workspace { gap: var(--space-md); }
+    .settings-runtime > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+    .settings-provider > summary { padding-inline: var(--space-xs); }
+    .settings-workspace-index { gap: var(--space-2xs); }
+}

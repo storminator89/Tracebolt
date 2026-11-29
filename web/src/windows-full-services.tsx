@@ -1,4 +1,5 @@
-import { memo, useId } from 'react';
+import { memo, useId, useRef, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useOperator } from './auth';
 import { useLocale } from './i18n';
 import { fullDate } from './utils';
@@ -23,6 +24,7 @@ const copy = {
         search: 'Search all captured services', sort: 'Sort all captured services', apply: 'Apply search and sort', hint: 'Literal, case-insensitive search across reported names, display names, raw state codes and PIDs. Sort uses source text, independent of display language. Up to 100 rows per server page.',
         'name-asc': 'Name: A to Z', 'name-desc': 'Name: Z to A', 'pid-asc': 'PID: lowest first', 'pid-desc': 'PID: highest first', 'state-asc': 'State code: A to Z', 'state-desc': 'State code: Z to A',
         name: 'Service name', displayName: 'Display name', state: 'State', fieldUnavailable: 'Unavailable in this capture', emptyDisplay: 'Empty reported display name', stopped: 'Stopped', start_pending: 'Starting', stop_pending: 'Stopping', running: 'Running', continue_pending: 'Resuming', pause_pending: 'Pausing', paused: 'Paused',
+        preview: 'Bounded service preview: separate source, at most 128 rows', pendingSearch: 'Filters changed. Apply to read the saved service inventory.',
         healthyEmpty: 'Successful complete enumeration returned zero caller-visible Win32 services.', noMatches: 'No services in the complete captured generation match this search.', previous: 'Previous service page', next: 'Next service page', pages: 'Complete service pages',
         page: (offset: number, count: number, total: number) => `Rows ${count ? offset + 1 : 0}–${offset + count} of ${total} matching`,
         limits: 'Names may be sensitive. Rows are read-only operator data and retain their original 24-hour capture lifetime. No paths, accounts, startup configuration, service actions, installed-program inventory or AI export are included.',
@@ -40,6 +42,7 @@ const copy = {
         search: 'Alle erfassten Dienste durchsuchen', sort: 'Alle erfassten Dienste sortieren', apply: 'Suche und Sortierung anwenden', hint: 'Wörtliche Suche ohne Beachtung der Groß-/Kleinschreibung in gemeldeten Namen, Anzeigenamen, Zustandscodes und PIDs. Sortierung nach Quelltext, unabhängig von der Anzeigesprache. Bis zu 100 Zeilen je Serverseite.',
         'name-asc': 'Name: A bis Z', 'name-desc': 'Name: Z bis A', 'pid-asc': 'PID: niedrigste zuerst', 'pid-desc': 'PID: höchste zuerst', 'state-asc': 'Zustandscode: A bis Z', 'state-desc': 'Zustandscode: Z bis A',
         name: 'Dienstname', displayName: 'Anzeigename', state: 'Zustand', fieldUnavailable: 'In dieser Erfassung nicht verfügbar', emptyDisplay: 'Leerer gemeldeter Anzeigename', stopped: 'Gestoppt', start_pending: 'Wird gestartet', stop_pending: 'Wird gestoppt', running: 'Läuft', continue_pending: 'Wird fortgesetzt', pause_pending: 'Wird pausiert', paused: 'Pausiert',
+        preview: 'Begrenzte Dienstvorschau mit Starttypen', pendingSearch: 'Filter geändert. Mit „Anwenden“ das gespeicherte Dienstinventar lesen.',
         healthyEmpty: 'Die erfolgreiche vollständige Aufzählung ergab keine sichtbaren Win32-Dienste.', noMatches: 'Keine Dienste der vollständig erfassten Generation entsprechen dieser Suche.', previous: 'Vorherige Dienstseite', next: 'Nächste Dienstseite', pages: 'Vollständige Dienstseiten',
         page: (offset: number, count: number, total: number) => `Zeilen ${count ? offset + 1 : 0}–${offset + count} von ${total} Treffern`,
         limits: 'Namen können sensible Angaben enthalten. Zeilen sind nur lesbare Operator-Daten und behalten ihre ursprüngliche Erfassungsfrist von 24 Stunden. Pfade, Konten, Startkonfiguration, Dienstaktionen, installierte Programme und KI-Export sind nicht enthalten.',
@@ -49,17 +52,30 @@ export const WindowsFullServiceTable = memo(function WindowsFullServiceTable({ p
     const c = copy[locale], headers = [c.name, c.displayName, c.state, 'PID'], sorted = page.sort.startsWith('pid') ? 3 : page.sort.startsWith('state') ? 2 : 0;
     return <div className="windows-inventory-table-wrap"><table className="windows-inventory-table"><caption className="sr-only">{c.title}</caption><thead><tr>{headers.map((header, i) => <th key={header} scope="col" aria-sort={i === sorted ? page.sort.endsWith('desc') ? 'descending' : 'ascending' : undefined}>{header}</th>)}</tr></thead><tbody>{page.rows.map(row => <tr key={row.name}>{[row.name, row.displayName === null ? c.fieldUnavailable : row.displayName || c.emptyDisplay, row.state === null ? c.fieldUnavailable : `${c[row.state]} (${row.state})`, row.pid === null ? c.fieldUnavailable : String(row.pid)].map((value, i) => <td key={i} data-label={headers[i]}>{value}</td>)}</tr>)}</tbody></table></div>;
 });
-export function WindowsFullServicesPanel({ deviceId, sessionKey, enabled = true }: { deviceId: string; sessionKey: string | null; enabled?: boolean }) {
+type ServicesPanelProps = { deviceId: string; sessionKey: string | null; enabled?: boolean; preview?: ReactNode; refreshPreview?: () => void };
+export function WindowsFullServicesPanel({ deviceId, sessionKey, enabled = true, preview, refreshPreview }: ServicesPanelProps) {
     const operator = useOperator(), [locale] = useLocale();
     if (!operator || operator.mode !== 'lan' || !operator.authenticated) return <p>{copy[locale].access}</p>;
-    return <FullServices key={`${deviceId}:${sessionKey ?? ''}:${operator.expiresAt ?? ''}`} deviceId={deviceId} sessionKey={sessionKey} enabled={enabled}/>;
+    return <FullServices key={`${deviceId}:${sessionKey ?? ''}:${operator.expiresAt ?? ''}`} deviceId={deviceId} sessionKey={sessionKey} enabled={enabled} preview={preview} refreshPreview={refreshPreview}/>;
 }
-function FullServices({ deviceId, sessionKey, enabled }: { deviceId: string; sessionKey: string | null; enabled: boolean }) {
+function FullServices({ deviceId, sessionKey, enabled = true, preview, refreshPreview }: ServicesPanelProps) {
     const [locale] = useLocale(), c = copy[locale], id = useId(), resource = useWindowsFullServices(deviceId, enabled, sessionKey), { view, page } = resource;
+    const [showPreview, setShowPreview] = useState(false);
+    const headingRef = useRef<HTMLHeadingElement>(null);
     const complete = view?.complete, attempt = view?.latestAttempt;
+    const accessEnded = resource.error === 'session' || resource.error === 'unauthorized';
+    const restart = resource.error === 'restart' || resource.error === 'expired';
+    const refresh = () => {
+        if (restart) resource.restart(); else resource.refresh();
+        refreshPreview?.();
+    };
+    const turnPage = (direction: 'previous' | 'next') => {
+        headingRef.current?.focus();
+        resource[direction]();
+    };
     const time = (label: string, value: string) => <div><dt>{label}</dt><dd><time dateTime={value}>{fullDate(value)}</time></dd></div>;
     return <section className="windows-full-services" aria-labelledby={`${id}-title`} aria-busy={resource.loading}>
-        <header className="windows-inventory-section-header"><h3 id={`${id}-title`}>{c.title}</h3><button type="button" className="button small" disabled={!enabled || resource.loading || resource.error === 'session'} onClick={resource.error === 'restart' || resource.error === 'expired' ? resource.restart : resource.refresh}>{resource.error === 'restart' || resource.error === 'expired' ? c.restartButton : c.refresh}</button></header>
+        <header className="windows-inventory-section-header"><h3 className="windows-inventory-page-heading" id={`${id}-title`} ref={headingRef} tabIndex={-1}>{c.title}</h3><button type="button" className="button small" disabled={!enabled || resource.loading || accessEnded} onClick={refresh}>{restart ? c.restartButton : c.refresh}</button></header>
         {resource.loading && <p role="status">{c.loading}</p>}{resource.error && <p role="alert" className="windows-inventory-caution">{c[resource.error]}</p>}
         {view && !resource.loading && <>
             <p className="windows-inventory-quality windows-full-services-summary" role="status">{c[view.status]}{complete && <> · {complete.manifest.rowCount} {c.rows} · {c.age} <time dateTime={complete.manifest.captureFinishedAt} title={fullDate(complete.manifest.captureFinishedAt)}>{fullDate(complete.manifest.captureFinishedAt)}</time></>}</p>
@@ -67,9 +83,21 @@ function FullServices({ deviceId, sessionKey, enabled }: { deviceId: string; ses
             {!complete && <p>{c.noComplete}</p>}
             {complete && <>
                 <form onSubmit={event => { event.preventDefault(); resource.apply(); }}><div className="windows-inventory-table-controls"><label className="windows-inventory-search" htmlFor={`${id}-search`}>{c.search}<input id={`${id}-search`} type="search" autoComplete="off" spellCheck={false} maxLength={256} value={resource.controls.search} onChange={event => resource.changeSearch(event.target.value)} aria-describedby={`${id}-hint`}/></label><div className="windows-inventory-table-sort"><label htmlFor={`${id}-sort`}>{c.sort}</label><select id={`${id}-sort`} value={resource.controls.sort} onChange={event => resource.changeSort(event.target.value as FullServicesSort)}>{fullServicesSorts.map(sort => <option key={sort} value={sort}>{c[sort]}</option>)}</select></div><button type="submit" className="button small">{c.apply}</button></div></form>
-                {page && <><dl className="windows-full-services-counts" role="status" aria-live="polite" aria-atomic="true"><div><dt>{c.matching}</dt><dd>{page.matchingCount}</dd></div><div><dt>{c.visible}</dt><dd>{page.rows.length}</dd></div></dl>{page.rows.length ? <WindowsFullServiceTable page={page} locale={locale}/> : <p>{complete.manifest.rowCount === 0 ? c.healthyEmpty : c.noMatches}</p>}<nav className="windows-inventory-table-pagination" aria-label={c.pages}><button type="button" className="button small" disabled={page.offset === 0} onClick={resource.previous}>{c.previous}</button><span>{c.page(page.offset, page.rows.length, page.matchingCount)}</span><button type="button" className="button small" disabled={!page.nextCursor} onClick={resource.next}>{c.next}</button></nav></>}
+                {!page && !resource.error && <p className="windows-inventory-exclusions" role="status">{c.pendingSearch}</p>}
+                {page && <>
+                    <dl className="windows-full-services-counts" role="status" aria-live="polite" aria-atomic="true"><div><dt>{c.matching}</dt><dd>{page.matchingCount}</dd></div><div><dt>{c.visible}</dt><dd>{page.rows.length}</dd></div></dl>
+                    <nav className="windows-inventory-page-nav" aria-label={c.pages}>
+                        <span>{c.page(page.offset, page.rows.length, page.matchingCount)}</span>
+                        <button type="button" className="button small" aria-label={c.previous} disabled={page.offset === 0} onClick={() => turnPage('previous')}><ChevronLeft size={16} aria-hidden="true"/></button>
+                        <button type="button" className="button small" aria-label={c.next} disabled={!page.nextCursor} onClick={() => turnPage('next')}><ChevronRight size={16} aria-hidden="true"/></button>
+                    </nav>
+                    {page.rows.length ? <WindowsFullServiceTable page={page} locale={locale}/> : <p>{complete.manifest.rowCount === 0 ? c.healthyEmpty : c.noMatches}</p>}
+                </>}
             </>}
         </>}
+        {preview && enabled && !resource.loading && !accessEnded && (complete
+            ? <details className="windows-inventory-scope windows-inventory-preview" open={showPreview} onToggle={event => setShowPreview(event.currentTarget.open)}><summary>{c.preview}</summary>{showPreview && preview}</details>
+            : <section className="windows-inventory-scope" aria-label={c.preview}><h4>{c.preview}</h4>{preview}</section>)}
         <details className="windows-inventory-scope windows-full-services-details"><summary>{c.details}</summary>
             <p className="windows-inventory-exclusions">{c.intro}</p><p className="windows-inventory-exclusions">{c.separate}</p>
             {view && !resource.loading && <>

@@ -59,15 +59,24 @@ func collect(ctx context.Context, req Request, open OpenSource) (Snapshot, error
 	if !req.Consent.Enabled {
 		return Snapshot{}, ErrDisabled
 	}
-	if e := ctx.Err(); e != nil {
+	cache, e := captureCache(ctx, open)
+	if e != nil {
 		return Snapshot{}, e
+	}
+	s := Snapshot{SchemaVersion: SchemaVersion, Scope: Scope, GrantID: req.Consent.GrantID, GenerationID: req.GenerationID, CollectedAt: req.CollectedAt, Source: "wua-cache", CacheFreshness: "unknown", Quality: cache.Quality, Reason: cache.Reason, CountExact: cache.CountExact, ObservedCount: cache.ObservedCount, Truncated: cache.Truncated, Rows: cache.Rows}
+	return fit(s, MaxBytes)
+}
+
+func captureCache(ctx context.Context, open OpenSource) (Cache, error) {
+	if e := ctx.Err(); e != nil {
+		return Cache{}, e
 	}
 	bounded, cancel := context.WithTimeout(ctx, CollectionBudget)
 	defer cancel()
-	s := Snapshot{SchemaVersion: SchemaVersion, Scope: Scope, GrantID: req.Consent.GrantID, GenerationID: req.GenerationID, CollectedAt: req.CollectedAt, Source: "wua-cache", CacheFreshness: "unknown", Quality: "unavailable", Reason: ErrUnavailable.Error(), Rows: []Update{}}
-	finish := func(e error) (Snapshot, error) {
+	s := Cache{Quality: "unavailable", Reason: ErrUnavailable.Error(), Rows: []Update{}}
+	finish := func(e error) (Cache, error) {
 		if e2 := ctx.Err(); e2 != nil {
-			return Snapshot{}, e2
+			return Cache{}, e2
 		}
 		if e != nil {
 			s.Reason = safeReason(e)
@@ -80,7 +89,7 @@ func collect(ctx context.Context, req Request, open OpenSource) (Snapshot, error
 		}
 		s.Truncated = s.ObservedCount > uint32(len(s.Rows))
 		sort.Slice(s.Rows, func(i, j int) bool { return less(s.Rows[i], s.Rows[j]) })
-		return fit(s, MaxBytes)
+		return s, nil
 	}
 	source, e := open(bounded)
 	if source != nil {

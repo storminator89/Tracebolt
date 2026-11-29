@@ -117,10 +117,10 @@ it('keeps a device page and its selected tab mounted when drawer Escape is consu
     // existing DOM deadline. This does not preload or mock the route.
     await act(async () => { await vi.dynamicImportSettled(); });
     const detail = await screen.findByRole('region', { name: 'Device Keyboard fixture' });
-    const detailsTab = within(detail).getByRole('tab', { name: 'Details' }); fireEvent.click(detailsTab);
+    const detailsTab = within(detail).getByRole('tab', { name: 'Device profile' }); fireEvent.click(detailsTab);
     await openDrawer(); await userEvent.keyboard('{Escape}'); expectClosed();
-    expect(window.location.hash).toBe(`#/devices/${device.id}`); expect(detail).toBeInTheDocument();
-    expect(within(detail).getByRole('tab', { name: 'Details' })).toBe(detailsTab); expect(detailsTab).toHaveAttribute('aria-selected', 'true');
+    expect(window.location.hash).toBe(`#/devices/${device.id}/details`); expect(detail).toBeInTheDocument();
+    expect(within(detail).getByRole('tab', { name: 'Device profile' })).toBe(detailsTab); expect(detailsTab).toHaveAttribute('aria-selected', 'true');
     expect(fetch.mock.calls.filter(([path]) => path === `/api/devices/${device.id}`)).toHaveLength(1);
 });
 

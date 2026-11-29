@@ -10,7 +10,7 @@ import type { WindowsInventoryView } from './windows-inventory-types';
 vi.mock('./api', async original => ({ ...await original<typeof import('./api')>(), request: vi.fn() }));
 const flush = () => act(async () => {});
 function Harness({ enabled = true, device = windowsDeviceId, session = 'fixture' }: { enabled?: boolean; device?: string; session?: string }) { return <WindowsInventoryWorkspace resource={useWindowsInventory(device, enabled, session)}/>; }
-const ready = async (locale = 'en') => { await flush(); fireEvent.click(screen.getByRole('tab', { name: locale === 'de' ? 'Sicherheit' : 'Security' })); };
+const ready = async () => { await flush(); fireEvent.click(screen.getByRole('tab', { name: 'System' })); };
 const refresh = () => fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' }));
 const details = () => Array.from(document.querySelectorAll<HTMLDetailsElement>('.windows-coverage-details'));
 function retained(at = '2026-10-07T11:00:00Z'): WindowsInventoryView {
@@ -22,7 +22,7 @@ function retained(at = '2026-10-07T11:00:00Z'): WindowsInventoryView {
 beforeEach(() => { setLocale('en', false); vi.mocked(request).mockReset().mockResolvedValue(windowsSecurityCoverageView()); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 it.each(['en', 'de'] as const)('renders compact source-specific states and truthful scope in %s', async locale => {
-    const de = locale === 'de'; setLocale(locale, false); render(<Harness/>); await ready(locale);
+    const de = locale === 'de'; setLocale(locale, false); render(<Harness/>); await ready();
     const panel = screen.getByRole('region', { name: 'Antivirus & TPM' }), av = within(panel).getByRole('region', { name: de ? 'Antivirusregistrierung' : 'Antivirus registration' });
     expect(within(av).getByText('Example Antivirus')).toBeVisible(); expect(within(av).getByText(de ? 'Pausiert' : 'Snoozed')).toBeVisible(); expect(within(av).getByText(de ? 'Veraltet' : 'Out of date')).toBeVisible();
     expect(within(panel).getByText('2.0')).toBeVisible(); expect(details()).toHaveLength(2); expect(details().every(d => !d.open)).toBe(true);
@@ -36,7 +36,7 @@ it.each(['en', 'de'] as const)('keeps unsupported WSC and denied TPM explicit in
     setLocale(locale, false); const v = windowsSecurityCoverageView();
     v.securityCoverage.antivirus = { quality: 'unavailable', reason: 'windows_security_coverage_unsupported_platform', reportedCount: null, rows: [], truncated: false };
     v.securityCoverage.tpm = { quality: 'denied', reason: 'windows_security_coverage_access_denied', presence: 'unknown', version: 'unknown' }; vi.mocked(request).mockResolvedValue(v);
-    render(<Harness/>); await ready(locale); const panel = screen.getByRole('region', { name: 'Antivirus & TPM' });
+    render(<Harness/>); await ready(); const panel = screen.getByRole('region', { name: 'Antivirus & TPM' });
     expect(within(panel).getByText(locale === 'de' ? /auf dieser Plattform nicht unterstützt/ : /unsupported on this platform/)).toBeVisible(); expect(within(panel).getByText(locale === 'de' ? 'Zugriff verweigert' : 'Access denied')).toBeVisible();
     expect(panel).not.toHaveTextContent(locale === 'de' ? 'Kein unterstütztes TPM gefunden' : 'No supported TPM found'); expect(panel).not.toHaveTextContent('Example Antivirus'); expect(details().every(d => !d.open)).toBe(true);
     for (const note of within(panel).getAllByText(locale === 'de' ? /Nicht gelesene oder nicht verfügbare Werte/ : /Unread or unavailable values/)) expect(note).not.toBeVisible();

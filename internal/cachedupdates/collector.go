@@ -85,7 +85,7 @@ func collectCore(ctx context.Context, generation string, at time.Time, slot *ato
 		return fail(reason(e))
 	}
 	s.Release = inv.Release.Fields
-	if inv.Release.Quality != linuxpackages.Healthy || s.Release.Target() != linuxpackages.Debian13 && s.Release.Target() != linuxpackages.Ubuntu2404 {
+	if inv.Release.Quality != linuxpackages.Healthy || !supportedCachedRelease(s.Release) {
 		return fail(ReasonNotSupported)
 	}
 	oldest, e := source.metadata(ctx)

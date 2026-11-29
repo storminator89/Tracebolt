@@ -71,10 +71,23 @@ func decodeCursor(token string, key []byte) (cursor, error) {
 		return zero, windowsfullsoftware.ErrInvalid
 	}
 	canonical, _ := json.Marshal(c)
-	if !bytes.Equal(raw, canonical) || c.Version != 1 || c.Offset < 0 || c.Offset > windowsfullsoftware.MaxRows || !windowsfullsoftware.ValidTime(c.ExpiresAt) {
+	if !bytes.Equal(raw, canonical) || (c.Version != 1 && c.Version != 2) || c.Offset < 0 || c.Offset > windowsfullsoftware.MaxRows || !windowsfullsoftware.ValidTime(c.ExpiresAt) {
 		return zero, windowsfullsoftware.ErrInvalid
 	}
 	return c, nil
+}
+
+// Only the explicit id: prefix addresses the existing opaque registration ID.
+// Other input, including malformed ID prefixes, keeps literal text matching.
+func registrationSearchPrefix(search string) string {
+	if len(search) < 3 || !strings.EqualFold(search[:3], "id:") {
+		return ""
+	}
+	prefix := strings.ToLower(search[3:])
+	if len(prefix) < 12 || len(prefix) > 64 || !windowsfullsoftware.ValidHex(prefix, len(prefix)) {
+		return ""
+	}
+	return prefix
 }
 
 // Page has bounded complete-generation count/search work (32768 rows maximum).
@@ -145,6 +158,12 @@ func Page(ctx context.Context, tx Transaction, device string, r Record, q window
 		return zero, e
 	}
 	c := cursor{Version: 1, Device: device, Grant: grant, Revision: revision, Generation: r.Current, Manifest: g.Hash, Search: q.Search, Sort: q.Sort, Limit: q.Limit, Session: session, ExpiresAt: now.Add(windowsfullsoftware.CursorLifetime)}
+	registrationPrefix := registrationSearchPrefix(q.Search)
+	if registrationPrefix != "" {
+		// A prior cursor for literal id:… text must not carry over into
+		// registration-ID matching with a different set of rows.
+		c.Version = 2
+	}
 	if authorityUntil.Before(c.ExpiresAt) {
 		c.ExpiresAt = authorityUntil
 	}
@@ -159,7 +178,7 @@ func Page(ctx context.Context, tx Transaction, device string, r Record, q window
 		if e != nil {
 			return zero, e
 		}
-		if old.Device != c.Device || old.Grant != c.Grant || old.Revision != c.Revision || old.Generation != c.Generation || old.Manifest != c.Manifest || old.Search != c.Search || old.Sort != c.Sort || old.Limit != c.Limit || old.Session != c.Session || !now.Before(old.ExpiresAt) || old.ExpiresAt.After(c.ExpiresAt) {
+		if old.Version != c.Version || old.Device != c.Device || old.Grant != c.Grant || old.Revision != c.Revision || old.Generation != c.Generation || old.Manifest != c.Manifest || old.Search != c.Search || old.Sort != c.Sort || old.Limit != c.Limit || old.Session != c.Session || !now.Before(old.ExpiresAt) || old.ExpiresAt.After(c.ExpiresAt) {
 			return zero, windowsfullsoftware.ErrConflict
 		}
 		c = old
@@ -171,7 +190,13 @@ func Page(ctx context.Context, tx Transaction, device string, r Record, q window
 		return zero, e
 	}
 	query := windowsfullsoftware.IdentityKey(q.Search)
-	if tx.QueryRowContext(ctx, `SELECT count(*) FROM wfw_rows WHERE device=? AND generation=? AND (?='' OR instr(search,?)>0)`, device, r.Current, query, query).Scan(&out.MatchingCount) != nil || out.MatchingCount > g.Manifest.RowCount {
+	filter := `(?='' OR instr(search,?)>0)`
+	args := []any{device, r.Current, query, query}
+	if registrationPrefix != "" {
+		filter = `instr(registration_id,?)=1`
+		args = []any{device, r.Current, registrationPrefix}
+	}
+	if tx.QueryRowContext(ctx, `SELECT count(*) FROM wfw_rows WHERE device=? AND generation=? AND `+filter, args...).Scan(&out.MatchingCount) != nil || out.MatchingCount > g.Manifest.RowCount {
 		return zero, ErrStorage
 	}
 	if c.Offset > out.MatchingCount {
@@ -186,7 +211,7 @@ func Page(ctx context.Context, tx Transaction, device string, r Record, q window
 	if order == "" {
 		return zero, windowsfullsoftware.ErrInvalid
 	}
-	rr, e := tx.QueryContext(ctx, `SELECT body,registration_id,registry_view,name,version,publisher,search FROM wfw_rows WHERE device=? AND generation=? AND (?='' OR instr(search,?)>0) ORDER BY `+order+` LIMIT ? OFFSET ?`, device, r.Current, query, query, q.Limit, c.Offset)
+	rr, e := tx.QueryContext(ctx, `SELECT body,registration_id,registry_view,name,version,publisher,search FROM wfw_rows WHERE device=? AND generation=? AND `+filter+` ORDER BY `+order+` LIMIT ? OFFSET ?`, append(args, q.Limit, c.Offset)...)
 	if e != nil {
 		return zero, ErrStorage
 	}

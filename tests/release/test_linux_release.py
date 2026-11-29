@@ -406,7 +406,8 @@ class Preflight(unittest.TestCase):
     def test_exact_supported_distribution(self):
         self.assertEqual(b.read_os_release('ID=debian\nVERSION_ID="13"\nPRETTY_NAME="Debian GNU/Linux 13 (trixie)"'), "debian")
         self.assertEqual(b.read_os_release('ID=ubuntu\nVERSION_ID="24.04"'), "ubuntu")
-        for text in ('ID=debian\nVERSION_ID="12"', 'ID=ubuntu\nVERSION_ID="22.04"', 'ID=alpine\nVERSION_ID="3.22"', 'ID=debian\nID=ubuntu\nVERSION_ID="13"', 'ID=$(touch /tmp/no)\nVERSION_ID=13'):
+        self.assertEqual(b.read_os_release('ID=linuxmint\nID_LIKE="ubuntu debian"\nVERSION_ID="22.3"'), "linuxmint")
+        for text in ('ID=debian\nVERSION_ID="12"', 'ID=ubuntu\nVERSION_ID="22.04"', 'ID=linuxmint\nVERSION_ID="22.2"', 'ID=alpine\nID_LIKE="ubuntu debian"\nVERSION_ID="3.22"', 'ID=debian\nID=ubuntu\nVERSION_ID="13"', 'ID=$(touch /tmp/no)\nVERSION_ID=13'):
             with self.assertRaises(b.Rejected):
                 b.read_os_release(text)
 

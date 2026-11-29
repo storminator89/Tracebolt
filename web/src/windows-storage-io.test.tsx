@@ -36,6 +36,19 @@ describe('Compact private Windows Disk I/O', () => {
     it('distinguishes an idle side, observed zero latency and a missing throughput counter', async () => {
         const v = windowsStorageIOView(), p = v.storageIO.perfDisk; p.readOperationsPerSecond = observedWindowsStorageIOMetric(0); p.readLatencySeconds = unavailableWindowsStorageIOMetric('windows_storage_io_idle'); p.writeLatencySeconds = observedWindowsStorageIOMetric(0); p.readBytesPerSecond = unavailableWindowsStorageIOMetric('windows_storage_io_counter_missing'); summarizeWindowsStorageIO(v.storageIO);
         vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await ready(); const latency = within(panel()).getByRole('region', { name: 'Average latency' }); expect(latency).toHaveTextContent('Idle · no operations'); expect(latency).toHaveTextContent('0 ms'); expect(within(panel()).getByRole('region', { name: 'Throughput' })).toHaveTextContent('Counter unavailable');
+        expect(within(panel()).getByText('Partial', { exact: true })).toBeVisible();
+    });
+    it('explains the idle sample when only unavailable latency makes the aggregate partial', async () => {
+        const v = windowsStorageIOView(), p = v.storageIO.perfDisk;
+        p.readBytesPerSecond = p.writeBytesPerSecond = p.readOperationsPerSecond = p.writeOperationsPerSecond = observedWindowsStorageIOMetric(0);
+        p.readLatencySeconds = p.writeLatencySeconds = unavailableWindowsStorageIOMetric('windows_storage_io_idle');
+        summarizeWindowsStorageIO(v.storageIO);
+        vi.mocked(request).mockResolvedValue(v);
+        render(<Harness/>);
+        await ready();
+        expect(within(panel()).getByText('Measured · idle latency omitted')).toBeVisible();
+        expect(within(panel()).getByRole('region', { name: 'Operations' })).toHaveTextContent('0 ops/s');
+        expect(within(panel()).getByRole('region', { name: 'Average latency' })).toHaveTextContent('Idle · no operations');
     });
     it.each([['windows_storage_io_access_denied', 'Access denied'], ['windows_storage_io_counter_reset', 'Counter reset'], ['windows_storage_io_invalid_timebase', 'Invalid sample timebase'], ['windows_storage_io_budget_exhausted', 'Sample time limit reached'], ['windows_storage_io_unsupported_platform', 'Source unsupported']] as const)('shows actual failure %s without inventing zero values', async (reason, text) => {
         const v = windowsStorageIOView(); v.storageIO = unavailableWindowsStorageIO(reason); vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await ready(); expect(panel()).toHaveTextContent(text); expect(panel()).not.toHaveTextContent('0 B/s'); expect(panel()).not.toHaveTextContent('Sample age:'); expect(panel()).not.toHaveTextContent('approval');
@@ -43,7 +56,7 @@ describe('Compact private Windows Disk I/O', () => {
     it('does not infer missing consent from absent context', async () => { vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); expect(screen.getByText('No disk I/O sample reported for this capture.')).toBeVisible(); expect(document.querySelector('.windows-storage-io-absent')).not.toHaveTextContent(/consent|approval|grant/); });
     it('rejects unknown data without rendering it', async () => { const v = windowsStorageIOView(); Object.assign(v.storageIO.perfDisk, { deviceId: 'private-marker' }); vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await ready(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private-marker'); expect(panel()).toBeNull(); });
     it('resets details on tab navigation and generation replacement', async () => {
-        render(<Harness/>); await ready(); fireEvent.click(details().querySelector('summary')!); expect(details().open).toBe(true); fireEvent.click(screen.getByRole('tab', { name: 'Hostname' })); expect(panel()).toBeNull(); await ready(); expect(details().open).toBe(false);
+        render(<Harness/>); await ready(); fireEvent.click(details().querySelector('summary')!); expect(details().open).toBe(true); fireEvent.click(screen.getByRole('tab', { name: 'System' })); expect(panel()).toBeNull(); await ready(); expect(details().open).toBe(false);
         fireEvent.click(details().querySelector('summary')!); const v = windowsStorageIOView(); v.storageIO.generationId = v.storageContext.generationId = v.volumes.generationId = v.snapshot!.generationId = `sample_${'9'.repeat(32)}`; vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(details().open).toBe(false);
     });
     it.each(['blur', 'pagehide', 'hashchange', AUTH_REQUIRED_EVENT])('clears both current and retained IO on %s', async event => { vi.mocked(request).mockResolvedValue(retained()); render(<Harness/>); await ready(); expect(document.querySelectorAll('.windows-storage-io')).toHaveLength(2); act(() => window.dispatchEvent(new Event(event))); expect(panel()).toBeNull(); expect(screen.queryByText('Show previous capture')).toBeNull(); });

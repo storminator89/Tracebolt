@@ -69,7 +69,7 @@ describe('Windows captured-header Logs browser', () => {
         const value = resource(); value.eventsStale = true; value.events!.channels[0].quality = 'partial'; value.events!.channels[0].reason = 'windows_events_read_failed'; value.events!.channels[1] = { channel: 'System', quality: 'denied', reason: 'windows_events_access_denied', complete: false, truncated: false, observedCount: 0, rows: [] };
         const ui = render(<WindowsLogsPanel resource={value}/>); expect(screen.getByRole('status')).toHaveTextContent('Stale sample'); expect(screen.getByText('Source read incomplete.')).toBeVisible(); expect(screen.getByText('Access denied · 0 sample headers')).toBeVisible(); expect(document.querySelector('time[datetime="2026-10-07T12:00:02Z"]')).not.toBeNull();
         const empty = resource(); for (const channel of empty.events!.channels) { channel.rows = []; channel.observedCount = 0; channel.truncated = false; channel.quality = 'observed'; channel.complete = true; }
-        ui.rerender(<WindowsLogsPanel resource={empty}/>); expect(screen.getByText('No event headers in this sample. This does not establish a healthy system.')).toBeVisible();
+        ui.rerender(<WindowsLogsPanel resource={empty}/>); expect(screen.getByText('No event headers in this sample. This does not establish a healthy system.')).toBeVisible(); expect(screen.queryByLabelText('Provider')).toBeNull();
         ui.rerender(<WindowsLogsPanel resource={{ ...resource(), events: null, view: null, snapshot: null, status: 'not_configured' }}/>); expect(screen.getByRole('status')).toHaveTextContent('No current event-header sample reported.'); expect(screen.queryByRole('table')).toBeNull();
     });
     it('removes headers on expiration, revoke, session loss and transport error', () => {
@@ -78,16 +78,16 @@ describe('Windows captured-header Logs browser', () => {
         ui.rerender(<WindowsLogsPanel resource={{ ...value, error: 'unavailable' }}/>); expect(screen.getByRole('alert')).toHaveTextContent('unavailable'); expect(screen.queryByRole('table')).toBeNull();
         ui.rerender(<WindowsLogsPanel resource={{ ...value, status: 'revoked' }}/>); expect(screen.getByRole('status')).toHaveTextContent('Device access ended.'); expect(screen.queryByRole('table')).toBeNull();
         ui.rerender(<WindowsLogsPanel resource={value}/>); change('Provider', 'Fixture');
-        ui.rerender(<WindowsLogsPanel resource={{ ...value, error: 'session' }}/>); expect(screen.getByLabelText('Provider')).toHaveValue(''); expect(screen.getByRole('button', { name: 'Refresh sample' })).toBeDisabled(); expect(screen.queryByRole('table')).toBeNull();
+        ui.rerender(<WindowsLogsPanel resource={{ ...value, error: 'session' }}/>); expect(screen.queryByLabelText('Provider')).toBeNull(); expect(screen.getByRole('button', { name: 'Refresh sample' })).toBeDisabled(); expect(screen.queryByRole('table')).toBeNull();
     });
     it('discards copied provider text after expiry or an accepted report without event scope', () => {
         const value = resource(), ui = render(<WindowsLogsPanel resource={value}/>);
         change('Provider', 'Fixture Provider A');
         ui.rerender(<WindowsLogsPanel resource={{ ...value, events: null, snapshot: null, status: 'unavailable' }}/>);
-        expect(screen.getByLabelText('Provider')).toHaveValue(''); expect(document.body).not.toHaveTextContent('Fixture Provider A');
+        expect(screen.queryByLabelText('Provider')).toBeNull(); expect(document.body).not.toHaveTextContent('Fixture Provider A');
         ui.rerender(<WindowsLogsPanel resource={resource()}/>); expect(screen.getByLabelText('Provider')).toHaveValue('');
         change('Provider', 'Fixture Provider B'); const absent = resource(); delete absent.view!.events; absent.events = null;
-        ui.rerender(<WindowsLogsPanel resource={absent}/>); expect(screen.getByLabelText('Provider')).toHaveValue('');
+        ui.rerender(<WindowsLogsPanel resource={absent}/>); expect(screen.queryByLabelText('Provider')).toBeNull();
         ui.rerender(<WindowsLogsPanel resource={resource()}/>); expect(screen.getByLabelText('Provider')).toHaveValue('');
     });
     it.each(['blur', 'pagehide', 'hashchange', AUTH_REQUIRED_EVENT])('discards local filter text on %s', event => {

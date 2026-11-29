@@ -109,7 +109,10 @@ class CurrentProductionSyncTests(unittest.TestCase):
         self.assertRegex(receipt, r'func readSetupReceiptVersion\([^\n]+\{\s*if c.SchemaVersion == lanclient.WindowsCapabilityConsentVersionV14 \{\s*return 12\s*\}')
         compatibility = (root / 'internal/windowssetup/compatibility.go').read_text()
         self.assertIn('const ReadAdminContractV10 = "' + c.CURRENT_PROFILE['setupContract'] + '"', compatibility)
-        self.assertIn('windowssetup.ExpectedReadAdminV10(', (root / 'cmd/windows-service/entry_setup_windows.go').read_text())
+        entry = (root / 'cmd/windows-service/entry_setup_windows.go').read_text()
+        self.assertIn('config, hooks, err := prepareSetupWizard()', entry)
+        self.assertIn('windowssetupui.Run(config, hooks)', entry)
+        self.assertIn('windowssetup.ExpectedReadAdminV10(', (root / 'cmd/windows-service/setup_host_windows.go').read_text())
         def constant(reference):
             package, name = reference.split('.')
             values = []

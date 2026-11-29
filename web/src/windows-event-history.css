@@ -1,1 +1,48 @@
-.windows-event-history{border-bottom:1px solid var(--border-color,#d8dfe9);padding-bottom:1.25rem;margin-bottom:1.5rem}.history-search-row{border:0;padding:0;display:flex;align-items:end;gap:.65rem;flex-wrap:wrap}.history-search-row label{display:grid;gap:.3rem;font-size:.78rem;font-weight:600}.history-search-row input,.history-search-row select,.history-result-tools input{min-height:2.25rem;padding:.4rem .55rem;border:1px solid var(--border-color,#cbd5e1);border-radius:.45rem;background:var(--input-bg,#fff);color:inherit}.history-search-row label:last-of-type input{width:6rem}.history-consent,.history-message-action{display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;font-size:.8rem;margin:.8rem 0}.history-consent label,.history-message-action label{display:flex;gap:.4rem;align-items:center}.history-status{display:flex;align-items:center;justify-content:space-between;gap:1rem;font-size:.85rem}.history-result-tools{display:flex;align-items:center;gap:.65rem;font-size:.8rem;margin:.8rem 0}.history-result-tools input{flex:1;min-width:0;max-width:25rem}.history-messages details{padding:.65rem 0;border-bottom:1px solid var(--border-color,#d8dfe9)}.history-messages summary{cursor:pointer;font-size:.86rem}.history-messages pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;line-height:1.55;max-height:28rem;overflow:auto}.history-message-action{padding:.7rem;border-radius:.5rem;background:var(--surface-subtle,#f1f5f9)}@media(max-width:640px){.history-search-row{display:grid;grid-template-columns:1fr 1fr}.history-search-row label:first-of-type,.history-search-row button{grid-column:1/-1}.history-search-row input{min-width:0;width:100%}.history-search-row label:last-of-type input{width:100%}.history-status{align-items:start}.history-result-tools{flex-wrap:wrap}.history-result-tools input{flex-basis:70%}}
+/* Hallmark · app: event history · genre: modern-minimal · theme: Tracebolt · redesign: full · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R5 V3 · a completed read gives the viewport back to the results. */
+.windows-event-history{min-width:0;container-type:inline-size}
+.history-search{padding:.8rem 0;border-block:1px solid var(--line)}
+.history-search[hidden]{display:none}
+.history-search-row{display:grid;grid-template-columns:minmax(7.5rem,1fr) repeat(2,minmax(11.5rem,1.3fr)) repeat(2,minmax(7.5rem,1fr));gap:.75rem;border:0;margin:0;padding:0;min-width:0}
+.history-search-row label{display:grid;min-width:0;gap:.35rem;font-size:var(--text-meta);font-weight:600}
+.history-search-row :is(input,select),.history-result-tools input{width:100%;min-width:0;min-height:2.45rem;padding:.35rem .55rem;border:1px solid var(--line);border-radius:var(--radius-section);background:var(--bg);color:var(--text);font:inherit}
+.history-search-row :is(input,select):disabled{opacity:.72;background:var(--panel);color:var(--secondary);cursor:not-allowed}
+.history-consent,.history-message-action{display:flex;justify-content:space-between;gap:.65rem var(--space-md);flex-wrap:wrap;align-items:center;font-size:var(--text-meta);margin:.8rem 0 0}
+.history-consent label,.history-message-action label{display:flex;gap:.45rem;align-items:flex-start;padding:.25rem 0;max-width:65ch}
+.history-consent input,.history-message-action input{flex-shrink:0}
+.history-status{display:flex;align-items:center;justify-content:space-between;gap:var(--space-md);min-height:2.5rem;font-size:var(--text-body)}
+.history-status:has(button){padding:.45rem 0;border-bottom:1px solid var(--line)}
+.history-result-tools{display:flex;align-items:center;gap:.65rem;font-size:var(--text-meta);margin:.8rem 0}
+.history-result-tools input{flex:1;max-width:25rem}
+.history-read-notice{font-size:var(--text-meta);color:var(--secondary);margin:var(--space-xs) 0 var(--space-sm)}
+.history-event-list{list-style:none;padding:0;margin:0;border-block-start:1px solid var(--line)}
+.history-event-list li{border-block-end:1px solid var(--line)}
+.history-event-row{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:var(--space-sm);padding:var(--space-xs) var(--space-sm);min-height:48px;text-align:start}
+.history-event-row:enabled:hover{background:var(--panel-soft)}
+.history-event-row:enabled:active{background:var(--accent-soft)}
+.history-event-row:focus-visible,.history-messages h3:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.history-event-summary{display:grid;min-width:0;gap:var(--space-2xs);overflow-wrap:anywhere}
+.history-event-summary strong{font-weight:600}
+.history-event-summary>span,.history-event-row time{color:var(--secondary);font-size:var(--text-meta)}
+.history-event-row time{font-variant-numeric:tabular-nums}
+.history-event-row>svg{color:var(--accent)}
+.history-messages{border-top:1px solid var(--line);margin:.75rem 0}
+.history-messages h3{display:flex;align-items:center;gap:var(--space-xs);padding-block:var(--space-sm);font-size:var(--text-section)}
+.history-messages article{padding:.55rem 0;border-bottom:1px solid var(--line)}
+.history-messages header{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .8rem;font-size:var(--text-body)}
+.history-messages header strong{min-width:0;overflow-wrap:anywhere}
+.history-messages header>span,.history-messages header>time{color:var(--secondary);font-size:var(--text-meta)}
+.history-messages pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--text-body);line-height:1.55;max-height:28rem;overflow:auto;margin:.45rem 0 .85rem;padding:.8rem;background:var(--panel)}
+.history-message-action{padding:.5rem 0;border-top:1px solid var(--line)}
+@container(max-width:50rem){.history-search-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container(max-width:35rem){
+    .history-search-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .history-search-row label:first-of-type{grid-column:1/-1}
+    .history-status{align-items:flex-start}
+    .history-result-tools{flex-wrap:wrap}
+    .history-result-tools input{flex-basis:65%}
+    .history-event-row{grid-template-columns:minmax(0,1fr) auto;gap:var(--space-2xs) var(--space-xs)}
+    .history-event-row time{grid-column:1}
+    .history-event-row>svg{grid-column:2;grid-row:1/3}
+    .history-consent button,.history-message-action button{min-height:2.75rem;width:100%}
+}

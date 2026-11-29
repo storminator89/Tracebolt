@@ -41,7 +41,7 @@ func appendWindowsSecurityPosture(ctx context.Context, m Material, f frame, c wi
 	f.WindowsSecurityPosture = &s
 	f.Observation.GeneratedAt = time.Now().UTC()
 	f.Observation.Privacy = append(append([]string{}, f.Observation.Privacy...), windowssecurity.Privacy)
-	b, e := json.Marshal(f)
+	b, e := marshalWindowsComposedFrame(ctx, &f)
 	for e == nil && len(b) > MaxFrameBytes {
 		if !trimWindowsUpdateSibling(ctx, &f) {
 			switch {

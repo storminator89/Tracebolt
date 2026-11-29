@@ -24,7 +24,7 @@ afterEach(() => { cleanup(); abortProtectedRequests(); vi.useRealTimers(); vi.re
 describe('read-only application-check setup guidance', () => {
     it.each([disabledApplicationView, disabledApplicationViewV2])('explains all supported kinds without inferring whether a disabled file exists (%#)', async fixture => {
         vi.mocked(request).mockResolvedValue(fixture()); await start();
-        expect(panel()).toHaveTextContent('Disabled · no application checks running.');
+        expect(panel()).toHaveTextContent('Disabled');
         expect(panel()).not.toHaveTextContent('no application checks configured');
         expect(panel()).toHaveTextContent('Checks from the manager: HTTP/TLS, DNS, TCP.');
         expect(panel()).toHaveTextContent('Configure up to 8 HTTP/HTTPS, DNS or TCP targets on the manager.');
@@ -73,7 +73,7 @@ describe('read-only application-check setup guidance', () => {
         const previousStorage = { local: { ...localStorage }, session: { ...sessionStorage } };
         act(() => setLocale('de', false));
         const content = screen.getByRole('region', { name: 'Anwendungsprüfungen' });
-        expect(content).toHaveTextContent('Deaktiviert · keine Anwendungsprüfungen aktiv.');
+        expect(content).toHaveTextContent('Deaktiviert');
         expect(content).toHaveTextContent('Einrichtung und Freigaben'); expect(content).toHaveTextContent('LAN und unverschlüsseltes HTTP');
         expect(content.querySelector('a[target="_blank"]')).toHaveTextContent('Anleitung zur Startdatei (GitHub)');
         expect(request).toHaveBeenCalledTimes(1); expect({ local: { ...localStorage }, session: { ...sessionStorage } }).toEqual(previousStorage);

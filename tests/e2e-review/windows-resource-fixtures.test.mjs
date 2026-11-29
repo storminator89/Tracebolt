@@ -66,7 +66,7 @@ test('resource browser source is registered for EN/DE desktop/mobile stages and 
  assert.match(source,/\.windows-capacity\[data-metric="\$\{metric\}"\]/);assert.match(disk,/\.windows-capacity\[data-metric="disk"\]/);
  assert.match(source,/await enabled\.check\(\)/);assert.match(source,/Änderungen verwerfen/);assert.match(source,/await assertIndependent\(\)/);
  for(const state of ['disabled','pending','pressure','unknown','policy-changed'])assert.ok(source.includes(`await capture('${state}')`));
- for(const label of ['CPU percentage policy','Physical RAM percentage policy','CPU-Prozentrichtlinie','Prozentrichtlinie für physischen RAM','Refresh CPU policy','Refresh RAM policy','CPU-Richtlinie aktualisieren','RAM-Richtlinie aktualisieren'])assert.ok(source.includes(label));
+ for(const label of ['CPU percentage policy','Physical RAM percentage policy','CPU-Prozentrichtlinie','Prozentrichtlinie für physischen RAM','Refresh status','Status aktualisieren','Configure: CPU','Configure: RAM','Konfigurieren: CPU','Konfigurieren: RAM'])assert.ok(source.includes(label));
  assert.match(source,/synthetic-windows-\$\{metric\}-policy-\$\{state\}-\$\{width\}-\$\{locale\}/);
 });
 test('browser interception blocks all policy writes before synthetic resource dispatch and rejects GET query/body',()=>{
@@ -122,7 +122,7 @@ test('inert helper walk registers all 40 localized metric/phase captures with ed
   }});
   assert.deepEqual(stages,windowsResourceStageNames);assert.equal(actions.filter(([action])=>action==='check').length,2);
   assert.equal(actions.filter(([action,label])=>action==='click'&&label.endsWith(locale==='de'?'Änderungen verwerfen':'Discard changes')).length,2);
-  assert.equal(actions.filter(([action,label])=>action==='click'&&label.includes('data-metric="disk"')&&label.endsWith(locale==='de'?'Kapazitätsrichtlinie aktualisieren':'Refresh capacity policy')).length,6);
+  assert.equal(actions.filter(([action,label])=>action==='click'&&label.endsWith(locale==='de'?'Status aktualisieren':'Refresh status')).length,12);
  }
  assert.equal(captures.length,40);assert.equal(new Set(captures).size,40);
 });

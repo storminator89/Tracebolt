@@ -31,7 +31,7 @@ it.each(['en', 'de'] as const)('keeps metadata unknown on failure and distinguis
     const sources = section(locale === 'en' ? 'Sources & provenance' : 'Quellen & Herkunft');
     expect(document.querySelector('.version-badge')).not.toHaveTextContent('0.1.0');
     expect(within(sources).getByRole('status')).toHaveTextContent(locale === 'en' ? /Loading/ : /Wird geladen/);
-    expect(within(sources).queryByRole('heading', { level: 3 })).toBeNull();
+    expect(within(sources).queryByRole('heading', { name: locale === 'en' ? 'Local collector' : 'Lokaler Collector' })).toBeNull();
     await waitFor(() => expect(vi.mocked(request).mock.calls.some(([path]) => path === '/capabilities')).toBe(true));
     await act(async () => reject(new Error('Fixture capabilities failed')));
     expect(document.querySelector('.version-badge')).toHaveTextContent(locale === 'en' ? 'Status unknown' : 'Status unbekannt');

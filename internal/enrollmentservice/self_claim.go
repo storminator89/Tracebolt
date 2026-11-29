@@ -13,7 +13,19 @@ func (s *Service) SelfClaimAvailable() bool {
 }
 
 func (s *Service) SelfClaim(ctx context.Context, nonce string, raw []byte) (enrollmentstate.Snapshot, error) {
-	if !s.SelfClaimAvailable() {
+	return s.registerClaim(ctx, nonce, raw, false)
+}
+
+func (s *Service) LocalPairingAvailable() bool {
+	return s != nil && s.serviceState != nil && enrollmentstore.LocalPairingAvailable(s.store.Config())
+}
+
+func (s *Service) LocalClaim(ctx context.Context, nonce string, raw []byte) (enrollmentstate.Snapshot, error) {
+	return s.registerClaim(ctx, nonce, raw, true)
+}
+
+func (s *Service) registerClaim(ctx context.Context, nonce string, raw []byte, local bool) (enrollmentstate.Snapshot, error) {
+	if local && !s.LocalPairingAvailable() || !local && !s.SelfClaimAvailable() {
 		return enrollmentstate.Snapshot{}, ErrPlatform
 	}
 	release, err := s.beginProof()
@@ -29,6 +41,9 @@ func (s *Service) SelfClaim(ctx context.Context, nonce string, raw []byte) (enro
 	proof, err := enrollmentcrypto.VerifyClaim(raw, c, now)
 	if err != nil {
 		return enrollmentstate.Snapshot{}, err
+	}
+	if local {
+		return s.store.LocalClaim(ctx, proof, now.Unix())
 	}
 	return s.store.SelfClaim(ctx, proof, now.Unix())
 }

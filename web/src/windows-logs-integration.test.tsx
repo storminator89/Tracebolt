@@ -48,7 +48,7 @@ describe('Windows Logs device navigation and existing read boundaries', () => {
     it('expires the actual resource at its original event capture age and does not show retained private rows', async () => {
         const value = windowsEventsView(); value.events.collectedAt = '2026-10-06T12:00:11Z'; vi.mocked(request).mockResolvedValue(value);
         render(<Harness/>); await flush(); expect(screen.getByRole('table')).toBeVisible(); fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'Fixture Provider A' } });
-        await act(async () => vi.advanceTimersByTimeAsync(1001)); expect(screen.getByRole('status')).toHaveTextContent('Event sample expired.'); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByText('Fixture Provider A')).toBeNull(); expect(screen.getByLabelText('Provider')).toHaveValue('');
+        await act(async () => vi.advanceTimersByTimeAsync(1001)); expect(screen.getByRole('status')).toHaveTextContent('Event sample expired.'); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByText('Fixture Provider A')).toBeNull(); expect(screen.queryByLabelText('Provider')).toBeNull();
         expect(mutate).not.toHaveBeenCalled();
     });
     it('clears rows on blur, ignores an interrupted response, and stays locked after session loss', async () => {
@@ -59,7 +59,7 @@ describe('Windows Logs device navigation and existing read boundaries', () => {
         act(() => window.dispatchEvent(new Event('blur'))); await act(async () => resolve(windowsEventsView())); expect(screen.queryByRole('table')).toBeNull();
         act(() => window.dispatchEvent(new Event('focus'))); await flush(); expect(screen.getByRole('table')).toBeVisible();
         fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'Fixture' } }); act(() => window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT)));
-        expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByLabelText('Provider')).toHaveValue(''); expect(screen.getByRole('button', { name: 'Refresh sample' })).toBeDisabled();
+        expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByLabelText('Provider')).toBeNull(); expect(screen.getByRole('button', { name: 'Refresh sample' })).toBeDisabled();
         const calls = vi.mocked(request).mock.calls.length; act(() => window.dispatchEvent(new Event('focus'))); await flush(); expect(request).toHaveBeenCalledTimes(calls);
     });
     it.each(['message', 'xml', 'eventData', 'userData', 'userId', 'securityId'])('rejects unexpected private field %s before rendering', async field => {

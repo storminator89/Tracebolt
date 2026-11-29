@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, CircleHelp, Clock3, Info, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Check, CircleHelp, Clock3, Info, RefreshCw, TriangleAlert } from 'lucide-react';
 import { APIError, AUTH_REQUIRED_EVENT, getProtectedRequestEpoch, request } from './api';
 import { hasLogoutIntent, useOperator } from './auth';
 import { useLocale } from './i18n';
@@ -19,6 +19,7 @@ import type { JournalView } from './journal-types';
 import { capabilityLabels as labels, capabilityNextStep, missingDataStates } from './capability-guidance';
 import './device-capabilities.css';
 import { DeviceReadiness } from './device-readiness';
+import type { WindowsInventoryResource } from './windows-inventory-resource';
 
 type Sources = { system: SystemView; overview: OverviewView; packages: CompletePackageView; journal: JournalView };
 type Source = keyof Sources;
@@ -33,7 +34,12 @@ const warning = (state: CapabilityState) => ['denied', 'failed', 'not_configured
 
 /** Bounded status reads only. Never starts a capture, reads journal bodies,
  * queries inventory rows, changes a grant, or infers access from root setup. */
-export function DeviceCapabilities({ device, metadataElapsed = Infinity }: { device: Device; metadataElapsed?: number }) {
+export function DeviceCapabilities({ device, metadataElapsed = Infinity, windowsInventory, onOpenLogs }: {
+    device: Device;
+    metadataElapsed?: number;
+    windowsInventory?: Pick<WindowsInventoryResource, 'view' | 'status' | 'loading' | 'error' | 'events' | 'eventsStale'>;
+    onOpenLogs?: () => void;
+}) {
     const operator = useOperator(), [locale] = useLocale(), [snapshots, setSnapshots] = useState<SourceSnapshot>({}), [loading, setLoading] = useState(false), [locked, setLocked] = useState(false), [revision, setRevision] = useState(0), [, tick] = useState(0);
     const completeProfile = device.capabilities.some(c => ['socket_inventory', 'package_inventory', 'complete_process_inventory', 'complete_mount_inventory'].includes(c.id) && c.status === 'scope');
     const ids = device.capabilities.filter(c => c.status === 'scope' && sourceFor[c.id] && (c.id !== 'systemd' || completeProfile)).map(c => c.id).sort().join(',');
@@ -117,10 +123,47 @@ export function DeviceCapabilities({ device, metadataElapsed = Infinity }: { dev
     };
     const results = device.capabilities.map(capability => capability.status === 'scope' && ids.split(',').includes(capability.id) ? observation(capability.id) ?? { state: 'unknown' as const } : basicCapability(capability, device));
     const profiles = [snapshots.system?.value?.collectionProfile, snapshots.overview?.value?.collectionProfile, snapshots.packages?.value?.collectionProfile].filter((value): value is string => Boolean(value));
-    return <>{device.source === 'lan' && !device.synthetic && <DeviceReadiness device={device} observations={results} profiles={profiles} available={enabled && !locked} metadataElapsed={metadataElapsed}/>}<div className="capability-heading"><div><h3>{locale === 'de' ? 'Erfassungsstatus' : 'Collection status'}</h3><p>{locale === 'de' ? 'Profilunterstützung, lokale Freigabe und beobachtete Daten sind getrennte Nachweise. Diese Ansicht erteilt keine Freigabe.' : 'Profile support, local approval and observed data are separate evidence. This view grants no scope.'}</p></div>{enabled && ids && <button className="button small" disabled={loading || locked} onClick={() => setRevision(n => n + 1)}><RefreshCw size={14}/>{locale === 'de' ? 'Status prüfen' : 'Check status'}</button>}</div>{locked && <p role="alert">{locale === 'de' ? 'Sitzung beendet. Erneut anmelden.' : 'Session ended. Sign in again.'}</p>}<div className="device-capabilities capability-observations">{device.capabilities.map((capability, index) => {
+    const de = locale === 'de';
+    const eventHeaders = windowsInventory?.view?.deviceId === device.id && !windowsInventory.loading && !windowsInventory.error && (windowsInventory.status === 'fresh' || windowsInventory.status === 'stale') ? windowsInventory.events : null;
+    const eventQuality = { observed: de ? 'Erfasst' : 'Captured', bounded: de ? 'Begrenzte Stichprobe' : 'Bounded sample', partial: de ? 'Teilweise erfasst' : 'Partial capture', denied: de ? 'Zugriff verweigert' : 'Access denied', unavailable: de ? 'Nicht verfügbar' : 'Unavailable' };
+    return <section className="device-capability-record" aria-label={de ? 'Fähigkeiten und Datenquellen' : 'Capabilities and data sources'}>
+        <div className="capability-heading"><div><h2>{de ? 'Erfassungsstatus' : 'Collection status'}</h2><p className="sr-only">{de ? 'Profilunterstützung, lokale Freigabe und beobachtete Daten sind getrennte Nachweise. Diese Ansicht erteilt keine Freigabe.' : 'Profile support, local approval and observed data are separate evidence. This view grants no scope.'}</p></div>{enabled && ids && <button className="button small" disabled={loading || locked} onClick={() => setRevision(n => n + 1)}><RefreshCw size={14} aria-hidden="true"/>{de ? 'Status prüfen' : 'Check status'}</button>}</div>
+        {locked && <p role="alert">{de ? 'Sitzung beendet. Erneut anmelden.' : 'Session ended. Sign in again.'}</p>}
+        {enabled && !locked && windowsInventory && <div className="capability-event-source">
+            <div><strong>{de ? 'Windows-Ereignisstichprobe' : 'Windows event sample'}</strong>{eventHeaders && <time dateTime={eventHeaders.collectedAt}>{fullDate(eventHeaders.collectedAt)}</time>}
+                {eventHeaders ? <ul>{eventHeaders.channels.map(channel => <li key={channel.channel}>{channel.channel} <strong>{channel.rows.length}</strong> <span>{eventQuality[channel.quality]}</span></li>)}</ul> : <p>{windowsInventory.loading ? (de ? 'Wird geprüft …' : 'Checking…') : (de ? 'Aktuelle Stichprobe nicht verfügbar' : 'Current sample unavailable')}</p>}
+                {eventHeaders && windowsInventory.eventsStale && <p>{de ? 'Stichprobe veraltet' : 'Stale sample'}</p>}
+            </div>
+            {onOpenLogs && <button type="button" className="button small" onClick={onOpenLogs}>{de ? 'Logs öffnen' : 'Open logs'}</button>}
+        </div>}
+        <ul className="device-capabilities capability-observations" role="list">{device.capabilities.map((capability, index) => {
         const result = results[index];
-        const nextStep = capabilityNextStep(result, locale);
         const tone = warning(result.state) ? 'attention' : ['supported', 'available'].includes(result.state) ? 'observed' : 'neutral';
-        return <div key={capability.id} data-capability={capability.id} data-state={result.state} className={`capability-row ${tone}`}><span className={`capability-icon ${tone}`} aria-hidden="true">{tone === 'attention' ? <TriangleAlert size={16}/> : tone === 'observed' ? <Check size={16}/> : result.state === 'unknown' ? <CircleHelp size={16}/> : result.state === 'pending' ? <Clock3 size={16}/> : <Info size={16}/>}</span><div><strong>{capability.name}</strong>{capability.status === 'scope' && <p className="capability-profile-scope">{locale === 'de' ? 'Im Profil vorgesehen · lokale Freigabe separat' : 'Advertised by profile · local approval separate'}</p>}{nextStep && <p className="capability-next-step">{nextStep}</p>}{result.at && <p className="capability-observed-at">{locale === 'de' ? 'Erfasst: ' : 'Observed: '}<time dateTime={result.at}>{fullDate(result.at)}</time></p>}<details><summary>{locale === 'de' ? 'Quelle & Details' : 'Source & details'}<ChevronDown size={12}/></summary><p>{capability.detail}</p>{result.reason && <p className="capability-reason">{result.reason}</p>}{capability.id === 'socket_inventory' && <p>{locale === 'de' ? 'Prozesszuordnung wird je Verbindung angezeigt.' : 'Process attribution is shown per connection.'}</p>}{capability.id === 'journal_content' && <p>{locale === 'de' ? 'Eingerichtet bestätigt die gemeldete Helferkonfiguration. Ein erfolgreicher Logabruf wird im Logs-Bereich belegt.' : 'Configured confirms reported helper configuration. Successful log reads are shown in Logs.'}</p>}</details></div><span className={`capability-state ${tone}`}>{labels[locale][result.state]}</span></div>;
-    })}</div><details className="capability-gap-guide"><summary>{locale === 'de' ? 'Warum Daten fehlen können' : 'Why data may be missing'}</summary><p>{locale === 'de' ? 'Diese fünf Ursachen sind verschieden. Unbekannt oder nicht eingerichtet belegt keine davon.' : 'These five causes are different. Unknown or not configured does not establish any of them.'}</p><dl>{missingDataStates.map(state => <div key={state} data-gap={state}><dt>{labels[locale][state]}</dt><dd>{capabilityNextStep({ state }, locale)}</dd></div>)}</dl></details>{enabled && ids && <p className="capability-refresh-note">{locale === 'de' ? 'Prüfung alle 15 s im sichtbaren Fenster; ursprüngliche Erfassungszeiten bleiben.' : 'Checked every 15 s while visible; original capture times preserved.'}</p>}</>;
+        const standardWindowsLogs = device.platform === 'windows' && capability.id === 'logs' && capability.status === 'unsupported';
+        return <li key={capability.id} data-capability={capability.id} data-state={result.state} className={`capability-row ${tone}`}>
+            <span className={`capability-icon ${tone}`} aria-hidden="true">{tone === 'attention' ? <TriangleAlert size={16}/> : tone === 'observed' ? <Check size={16}/> : result.state === 'unknown' ? <CircleHelp size={16}/> : result.state === 'pending' ? <Clock3 size={16}/> : <Info size={16}/>}</span>
+            <strong>{standardWindowsLogs ? (de ? 'Meldungstext im Standardbericht' : 'Event text in the standard report') : capability.name}</strong>
+            <span className={`capability-state ${tone}`}>{labels[locale][result.state]}</span>
+        </li>;
+    })}</ul>
+        <details className="capability-gap-guide">
+            <summary>{de ? 'Quellen und Freigaben' : 'Sources and permissions'}</summary>
+            {device.source === 'lan' && !device.synthetic && <DeviceReadiness device={device} observations={results} profiles={profiles} available={enabled && !locked} metadataElapsed={metadataElapsed} inlineLimits/>}
+            <dl className="capability-source-details">{device.capabilities.map((capability, index) => {
+                const result = results[index], nextStep = capabilityNextStep(result, locale);
+                return <div key={capability.id} data-capability-source={capability.id}>
+                    <dt>{capability.name}</dt>
+                    {capability.status === 'scope' && <dd>{de ? 'Im Profil vorgesehen. Lokale Freigabe separat.' : 'Advertised by profile. Local approval is separate.'}</dd>}
+                    {capability.detail && <dd>{capability.detail}</dd>}
+                    {result.at && <dd>{de ? 'Erfasst' : 'Observed'} <time dateTime={result.at}>{fullDate(result.at)}</time></dd>}
+                    {result.reason && <dd><code className="capability-reason">{result.reason}</code></dd>}
+                    {(warning(result.state) || result.state === 'not_collected') && nextStep && <dd>{nextStep}</dd>}
+                    {capability.id === 'socket_inventory' && <dd>{de ? 'Prozesszuordnung wird je Verbindung angezeigt.' : 'Process attribution is shown per connection.'}</dd>}
+                    {capability.id === 'journal_content' && <dd>{de ? 'Eingerichtet bestätigt die gemeldete Helferkonfiguration. Erfolgreiche Abrufe erscheinen in Logs.' : 'Configured confirms the reported helper configuration. Successful reads appear in Logs.'}</dd>}
+                </div>;
+            })}</dl>
+            <dl className="capability-gap-reasons">{missingDataStates.map(state => <div key={state} data-gap={state}><dt>{labels[locale][state]}</dt><dd>{capabilityNextStep({ state }, locale)}</dd></div>)}</dl>
+            <p>{de ? 'Unbekannt oder nicht eingerichtet belegt keine davon.' : 'Unknown or not configured does not establish any of them.'}</p>
+        </details>
+    </section>;
 }

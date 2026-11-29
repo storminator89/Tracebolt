@@ -503,6 +503,9 @@ func runUsingStateWithStorageIOAuthorityDependencies(ctx context.Context, m Mate
 				return report, ErrObservation
 			}
 			f.WindowsInventory = &bounded
+			if storageEnabled {
+				captureCtx = context.WithValue(captureCtx, windowsComposedFrameBudgetKey{}, true)
+			}
 		} else if resourceEnabled {
 			// Fresh v15 only. Reserve before PID selection or service digest
 			// capture; never refit a pending body or a row-bound snapshot.

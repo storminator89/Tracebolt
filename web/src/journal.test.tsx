@@ -82,7 +82,7 @@ describe('compact journal controls and truthful states', () => {
         fireEvent.change(screen.getByLabelText('Search captured messages'), { target: { value: '😀'.repeat(33) } }); expect(screen.getByRole('button', { name: 'Search capture' })).toBeDisabled(); expect(screen.getByRole('alert')).toHaveTextContent('128 UTF-8 bytes'); expect(r.search).not.toHaveBeenCalled();
     });
     it('keeps technical details collapsed and provides German labels', () => {
-        setLocale('de', false); render(<JournalContent resource={resource()} insecureTestMode={false}/>); expect(screen.getByText('Grenzen & Datenschutz').closest('details')).not.toHaveAttribute('open'); expect(screen.getByText('Erweitert', { selector: 'summary' }).closest('details')).not.toHaveAttribute('open'); openAdvanced(); expect(screen.getByLabelText('Von (UTC)')).toBeVisible(); expect(screen.getByRole('button', { name: 'Logs abrufen' })).toBeDisabled();
+        setLocale('de', false); render(<JournalContent resource={resource()} insecureTestMode={false}/>); expect(screen.getByText('Freigabe & Quellen').closest('details')).not.toHaveAttribute('open'); expect(screen.getByText('Erweitert', { selector: 'summary' }).closest('details')).not.toHaveAttribute('open'); openAdvanced(); expect(screen.getByLabelText('Von (UTC)')).toBeVisible(); expect(screen.getByRole('button', { name: 'Logs abrufen' })).toBeDisabled();
     });
 });
 

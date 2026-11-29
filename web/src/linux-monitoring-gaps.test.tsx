@@ -153,7 +153,7 @@ describe('find Linux monitoring gaps without an incident', () => {
         const mounted = render(queue(fresh)); expect(screen.queryByText(/^Linux checks without current evidence:/)).toBeNull();
         const aged = ageInvestigations(fresh, 121000); mounted.rerender(queue(aged)); expand();
         expect(within(document.querySelector('.linux-monitoring-gaps')! as HTMLElement).getByRole('status')).toHaveTextContent('unknown checks: 6 / 6');
-        expect(document.querySelector(`time[datetime="${now}"]`)).toHaveTextContent(now);
+        expect(document.querySelector(`.linux-monitoring-gaps time[datetime="${now}"]`)).toHaveTextContent(now);
         expect(aged.items).toEqual([]); expect(aged.counts.open).toBe(0); expect(mutate).not.toHaveBeenCalled();
         mounted.rerender(queue(fresh));
         expect(document.querySelector('.linux-monitoring-gaps')).toBeNull();

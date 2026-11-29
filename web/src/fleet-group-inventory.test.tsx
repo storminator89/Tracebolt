@@ -44,7 +44,7 @@ async function openGroup(locale: keyof typeof labels = 'en') {
 }
 function expectUnknown(locale: keyof typeof labels) {
     expect(rows()).toHaveLength(0);
-    expect(panel().querySelector('.inventory-meta')).toHaveTextContent('—');
+    expect(panel().querySelector('.inventory-meta')).toHaveTextContent(locale === 'de' ? 'Gerätezahl unbekannt' : 'Device count unknown');
     expect(panel().querySelector('.table-footer')).toBeNull();
     expect(within(panel()).queryByRole('heading', { name: labels[locale].noMatches })).toBeNull();
     expect(screen.getByRole('button', { name: labels[locale].export })).toBeDisabled();

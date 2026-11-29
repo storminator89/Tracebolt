@@ -218,8 +218,8 @@ func activationSource(t *testing.T, path string) (*ast.File, string) {
 // token. They pin the rejection/cleanup paths around the native-only boundary.
 func TestActivationTrustPrecedesCOMOnLockedThread(t *testing.T) {
 	f, source := activationSource(t, "native_windows.go")
-	sequence := "runtime.LockOSThread()\n\tif e := verifyNativeActivationTrust(); e != nil {\n\t\truntime.UnlockOSThread()\n\t\treturn nil, e\n\t}\n\thr, _, _ := coInitializeEx.Call(0, 2)"
-	if !strings.Contains(source, sequence) {
+	sequence := "runtime.LockOSThread()\n\tif e := verify(); e != nil {\n\t\truntime.UnlockOSThread()\n\t\treturn nil, e\n\t}\n\thr, _, _ := coInitializeEx.Call(0, 2)"
+	if !strings.Contains(source, "return openWUA(ctx, verifyNativeActivationTrust)") || !strings.Contains(source, sequence) {
 		t.Fatal("trust gate must reject and unlock before COM initialization")
 	}
 	var guard, initialize, activate token.Pos
@@ -229,7 +229,7 @@ func TestActivationTrustPrecedesCOMOnLockedThread(t *testing.T) {
 		if !ok {
 			return true
 		}
-		if ident, ok := c.Fun.(*ast.Ident); ok && ident.Name == "verifyNativeActivationTrust" {
+		if ident, ok := c.Fun.(*ast.Ident); ok && ident.Name == "verify" {
 			guard = c.Pos()
 		}
 		if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Call" {

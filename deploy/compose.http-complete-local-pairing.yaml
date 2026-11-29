@@ -1,0 +1,9 @@
+# Add after compose.http-complete-test.yaml on the same Linux Docker host.
+services:
+  manager-http-complete-test:
+    command:
+      - --lan-config
+      - /run/tracebolt/http-test.json
+      - --enrollment-config
+      - /run/tracebolt/enrollment.json
+      - --local-pairing

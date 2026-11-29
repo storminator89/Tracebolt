@@ -87,11 +87,12 @@ function usePackageResource(deviceId: string) {
     return { value, loading, error, load, elapsed: current.current ? elapsed(current.current) : Number.POSITIVE_INFINITY };
 }
 
-/** Nothing is fetched or retained until explicitly expanded in the private Security tab. */
-export function PackageObservationsPanel({ deviceId, sessionKey }: { deviceId: string; sessionKey?: string | number }) {
+/** Open only after explicit disclosure or source selection in private Security. */
+export function PackageObservationsPanel({ deviceId, sessionKey, inline = false }: { deviceId: string; sessionKey?: string | number; inline?: boolean }) {
     const operator = useOperator(), [locale] = useLocale();
     if (!operator || operator.mode !== 'lan' || !operator.authenticated) return <p>{copy[locale].access}</p>;
-    return <PackageDisclosure key={`${deviceId}:${String(sessionKey ?? operator.expiresAt ?? '')}`} deviceId={deviceId}/>;
+    const key = `${deviceId}:${String(sessionKey ?? operator.expiresAt ?? '')}`;
+    return inline ? <PackageObservations key={key} deviceId={deviceId}/> : <PackageDisclosure key={key} deviceId={deviceId}/>;
 }
 function PackageDisclosure({ deviceId }: { deviceId: string }) {
     const [open, setOpen] = useState(false), [locale] = useLocale(); const id = useId();

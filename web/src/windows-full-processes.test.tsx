@@ -46,7 +46,7 @@ function fixtureServer() {
     vi.stubGlobal('fetch', fetch); return { ...state, state, fetch };
 }
 const open = (enabled = true, session = 'session-a') => render(<WindowsFullProcessesPanel deviceId={fullProcessesDevice} sessionKey={session} enabled={enabled}/>);
-const names = () => Array.from(document.querySelectorAll('.windows-full-processes tbody tr')).map(row => row.querySelector('td')!.textContent);
+const names = () => Array.from(document.querySelectorAll('.windows-full-processes tbody tr[data-snapshot-pid]')).map(row => row.querySelector('td')!.textContent);
 const search = (value: string) => fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
 const apply = () => fireEvent.click(screen.getByRole('button', { name: /Apply|Anwenden/ }));
 beforeEach(() => { setLocale('en', false); vi.mocked(useOperator).mockReturnValue({ mode: 'lan', authenticated: true, expiresAt: 'synthetic-session', insecureTestMode: false, logout: vi.fn(), theme: 'light', setTheme: vi.fn() }); });
@@ -116,10 +116,19 @@ describe('complete process search feedback and local reset', () => {
 
 describe('complete Windows software browsing through released protected fetch', () => {
     it.each(['en', 'de'] as const)('browses all 617 invented rows in bounded pages with later search and literal labels (%s)', async locale => {
-        setLocale(locale, false); const server = fixtureServer(); open(); await screen.findByRole('table');
+        setLocale(locale, false); const server = fixtureServer(); open(); const table = await screen.findByRole('table');
+        const pager = screen.getByRole('navigation');
+        const heading = table.closest('section[aria-labelledby]')!.querySelector('h3');
+        expect(Boolean(pager.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
         expect(names()).toHaveLength(100); expect(screen.getByRole('button', { name: locale === 'en' ? 'Previous process page' : 'Vorherige Prozessseite' })).toBeDisabled();
         const seen = [...names()];
-        for (let i = 1; i <= 6; i++) { fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Next process page' : 'Nächste Prozessseite' })); await waitFor(() => expect(names()[0]).toBe(`Fixture Process ${String(i * 100).padStart(4, '0')}`)); expect(names().length).toBeLessThanOrEqual(100); seen.push(...names()); }
+        for (let i = 1; i <= 6; i++) {
+            fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Next process page' : 'Nächste Prozessseite' }));
+            expect(heading).toHaveFocus();
+            await waitFor(() => expect(names()[0]).toBe(`Fixture Process ${String(i * 100).padStart(4, '0')}`));
+            expect(names().length).toBeLessThanOrEqual(100);
+            seen.push(...names());
+        }
         expect(seen).toEqual(server.rows.map(row => row.name)); expect(names()).toHaveLength(17); expect(screen.getByRole('button', { name: locale === 'en' ? 'Next process page' : 'Nächste Prozessseite' })).toBeDisabled();
         search('0616'); expect(screen.queryByRole('table')).toBeNull(); apply(); await screen.findByText('Fixture Process 0616'); expect(names()).toEqual(['Fixture Process 0616']);
         const requests = server.fetch.mock.calls.filter(([path]) => path.endsWith('/query'));
@@ -232,9 +241,12 @@ describe('complete process rows remain separate from bounded telemetry', () => {
     });
     it('opens the old preview only when no completed generation is available and keeps its labels separate', async () => {
         const server = fixtureServer(); server.state.status = 'awaiting';
-        const ui = render(<WindowsFullProcessesPanel deviceId={fullProcessesDevice} sessionKey="session"><p>Invented bounded sample with separate CPU and RAM</p></WindowsFullProcessesPanel>);
-        await screen.findByText('Waiting for first complete capture'); expect(document.querySelector('.windows-full-processes-preview')).toHaveAttribute('open'); expect(screen.getByText('Process preview & metrics · up to 128 rows')).toBeVisible();
+        const ui = render(<WindowsFullProcessesPanel deviceId={fullProcessesDevice} sessionKey="session" metricsSummary={<span>CPU 2/128</span>}><p>Invented bounded sample with separate CPU and RAM</p></WindowsFullProcessesPanel>);
+        await screen.findByText('Waiting for first complete capture'); expect(screen.getByRole('region', { name: 'CPU and RAM by process' })).toBeVisible();
+        expect(screen.getByText('Invented bounded sample with separate CPU and RAM')).toBeVisible();
         server.state.status = 'ready'; fireEvent.click(screen.getByRole('button', { name: 'Refresh process inventory' })); await screen.findByRole('table'); expect(document.querySelector('.windows-full-processes-preview')).not.toHaveAttribute('open');
+        expect(screen.getByText('CPU 2/128')).toBeVisible();
+        expect(screen.getByText('Invented bounded sample with separate CPU and RAM')).not.toBeVisible();
         expect(document.querySelector('.windows-full-processes-details')).not.toHaveAttribute('open'); ui.unmount();
     });
     it('does not relabel a failed source attempt as complete or refresh the age of a retained capture', async () => {
@@ -256,17 +268,37 @@ describe('process inventory workspace integration', () => {
         });
         function Workspace() { const resource = useWindowsInventory(fullProcessesDevice, true, 'session-a'); return <WindowsInventoryWorkspace resource={resource} fullServices={{ deviceId: fullProcessesDevice, sessionKey: 'session-a', enabled: true }}/>; }
         render(<Workspace/>); await screen.findByText('Local consent required');
-        const preview = document.querySelector('.windows-full-processes-preview') as HTMLElement;
-        expect(preview).toHaveAttribute('open'); expect(within(preview).getByText('Process preview & metrics · up to 128 rows')).toBeVisible();
+        const preview = screen.getByRole('region', { name: 'CPU and RAM by process' });
         await within(preview).findByText(status === 'not_configured' ? 'Windows inventory is not configured for this identity.' : 'Windows inventory is unavailable.');
         expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByText('Complete visible snapshot')).toBeNull(); expect(screen.queryByText('No caller-visible processes in this complete snapshot.')).toBeNull(); expect(document.body).not.toHaveTextContent('PRIVATE-MISSING-PREVIEW');
+    });
+    it('shows the bounded table ahead of watches and details on 429 and keeps one refresh focused', async () => {
+        const server = fixtureServer(); server.state.failure = 429;
+        function Workspace() {
+            const resource = useWindowsInventory(fullProcessesDevice, true, 'session-a');
+            return <WindowsInventoryWorkspace resource={resource} fullServices={{ deviceId: fullProcessesDevice, sessionKey: 'session-a', enabled: true }}/>;
+        }
+        render(<Workspace/>);
+        const table = await screen.findByRole('table', { name: 'Processes' });
+        expect(screen.getByRole('alert')).toHaveTextContent('Manager busy');
+        expect(screen.getByText('Bounded process snapshot')).toBeVisible();
+        for (const text of [/Process presence watches/, 'Scope & capture details']) {
+            expect(table.compareDocumentPosition(screen.getByText(text)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        }
+        expect(screen.getAllByRole('button', { name: /refresh/i })).toHaveLength(1);
+        const refresh = screen.getByRole('button', { name: 'Refresh process inventory' });
+        refresh.focus(); fireEvent.click(refresh);
+        await screen.findByRole('table', { name: 'Processes' });
+        expect(refresh).toHaveFocus();
+        expect(server.state.requests).toHaveLength(2);
+        expect(server.fetch.mock.calls.filter(([path]) => path.endsWith('/windows-inventory'))).toHaveLength(2);
     });
     it('reads independently only in Processes and resets after tab departure', async () => {
         const server = fixtureServer(); function Workspace() { const resource = useWindowsInventory(fullProcessesDevice, true, 'session-a'); return <WindowsInventoryWorkspace resource={resource} fullServices={{ deviceId: fullProcessesDevice, sessionKey: 'session-a', enabled: true }}/>; }
         render(<Workspace/>); await screen.findByText('Fixture Process 0000'); await screen.findByText('fixture.exe');
         expect(document.querySelector('.windows-full-processes-preview')).not.toHaveAttribute('open');
         const full = screen.getByRole('region', { name: 'Process inventory' }); fireEvent.change(within(full).getByRole('searchbox', { name: 'Search captured processes' }), { target: { value: 'private-search' } });
-        const count = server.state.requests.length; fireEvent.click(screen.getByRole('tab', { name: 'Hostname' })); expect(screen.queryByRole('region', { name: 'Process inventory' })).toBeNull(); expect(server.state.requests).toHaveLength(count);
+        const count = server.state.requests.length; fireEvent.click(screen.getByRole('tab', { name: 'System' })); expect(screen.queryByRole('region', { name: 'Process inventory' })).toBeNull(); expect(server.state.requests).toHaveLength(count);
         fireEvent.click(screen.getByRole('tab', { name: 'Processes' })); await screen.findByText('Fixture Process 0000'); expect(within(screen.getByRole('region', { name: 'Process inventory' })).getByRole('searchbox', { name: 'Search captured processes' })).toHaveValue(''); expect(server.state.requests.at(-1)?.cursor).toBe('');
     });
     it('does not reset inventory controls or request another page on DeviceDetail metadata refresh', async () => {

@@ -192,18 +192,26 @@ describe('compact route and raw counter browser', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Reload latest network capture' })); await screen.findByRole('table'); expect(server.state.requests.at(-1)?.cursor).toBe('');
     });
     it.each(['not_configured', 'disabled', 'awaiting', 'unavailable'] as const)('never renders %s as healthy empty', async status => {
-        const server = fixtureServer(); server.state.status = status; open(); await screen.findByText({ not_configured: 'Local consent required', disabled: 'Collection disabled', awaiting: 'Waiting for first complete capture', unavailable: 'Routes and counters unavailable' }[status]); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByText(/No caller-visible routes/)).toBeNull();
+        const server = fixtureServer(); server.state.status = status; open(); await screen.findByText({ not_configured: 'Local consent required', disabled: 'Collection disabled', awaiting: 'Waiting for first complete capture', unavailable: 'Routes and counters unavailable' }[status]); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByText('No caller-visible rows in this table.')).toBeNull();
+    });
+    it('labels an empty routes table separately from retained interface counts and search', async () => {
+        const server = fixtureServer(); const counter = server.rows.find(row => row.kind === 'interface')!;
+        server.rows.splice(0, server.rows.length, { ...counter, id: 1 });
+        replaceNetworkContextGeneration(server.state.complete, server.rows, 2);
+        open(); expect(await screen.findByText('No caller-visible rows in this table.')).toBeVisible();
+        expect(screen.getByText('Both tables').nextElementSibling).toHaveTextContent('1');
+        search('fixture'); apply(); expect(await screen.findByText('No matches in this source and capture.')).toBeVisible();
     });
     it('only queries the selected independent Network source and clears on tab departure', async () => {
         const server = fixtureServer(); function Workspace() { const resource = useWindowsInventory(networkContextDevice, true, 'session'); return <WindowsInventoryWorkspace resource={resource} fullServices={{ deviceId: networkContextDevice, sessionKey: 'session', enabled: true }}/>; }
         render(<Workspace/>); fireEvent.click(screen.getByRole('tab', { name: 'Network' })); expect(server.state.requests).toHaveLength(0);
-        fireEvent.change(screen.getByRole('combobox', { name: 'Network source' }), { target: { value: 'route' } }); await screen.findByText('192.0.0.0/24');
+        fireEvent.click(screen.getByRole('button', { name: 'Routes' })); await screen.findByText('192.0.0.0/24');
         const panel = screen.getByRole('region', { name: 'Routes' }); fireEvent.change(within(panel).getByRole('searchbox'), { target: { value: 'private' } });
         const beforeReset = server.fetch.mock.calls.length; fireEvent.click(within(panel).getByRole('button', { name: 'Reset network search and sort' }));
         expect(within(panel).getByRole('searchbox')).toHaveFocus(); expect(within(panel).getByRole('searchbox')).toHaveValue(''); expect(within(panel).getByText(/Filters changed/)).toBeVisible(); expect(within(panel).queryByRole('table')).toBeNull(); expect(server.fetch).toHaveBeenCalledTimes(beforeReset);
-        expect(screen.getByRole('combobox', { name: 'Network source' })).toHaveValue('route');
-        fireEvent.change(screen.getByRole('combobox', { name: 'Network source' }), { target: { value: 'interface' } }); await screen.findByText('9007199254740993'); expect(screen.getByRole('searchbox')).toHaveValue('');
-        fireEvent.click(screen.getByRole('tab', { name: 'Hostname' })); expect(screen.queryByText('9007199254740993')).toBeNull(); const count = server.state.requests.length;
-        fireEvent.click(screen.getByRole('tab', { name: 'Network' })); expect(screen.getByRole('combobox', { name: 'Network source' })).toHaveValue('legacy'); expect(server.state.requests).toHaveLength(count);
+        expect(screen.getByRole('button', { name: 'Routes' })).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(screen.getByRole('button', { name: 'Interface counters' })); await screen.findByText('9007199254740993'); expect(screen.getByRole('searchbox')).toHaveValue('');
+        fireEvent.click(screen.getByRole('tab', { name: 'System' })); expect(screen.queryByText('9007199254740993')).toBeNull(); const count = server.state.requests.length;
+        fireEvent.click(screen.getByRole('tab', { name: 'Network' })); expect(screen.getByRole('button', { name: 'Interface counters' })).toHaveAttribute('aria-pressed', 'false'); expect(server.state.requests).toHaveLength(count);
     });
 });

@@ -42,7 +42,7 @@ func appendWindowsHardwareContext(ctx context.Context, m Material, f frame, c wi
 	f.WindowsHardwareContext = &s
 	f.Observation.GeneratedAt = time.Now().UTC()
 	f.Observation.Privacy = append(append([]string{}, f.Observation.Privacy...), windowshardware.Privacy)
-	b, e := json.Marshal(f)
+	b, e := marshalWindowsComposedFrame(ctx, &f)
 	for e == nil && len(b) > MaxFrameBytes {
 		if f.WindowsSessionContext != nil && len(f.WindowsSessionContext.Sessions.Rows) > 0 {
 			raw, _ := json.Marshal(f.WindowsSessionContext)

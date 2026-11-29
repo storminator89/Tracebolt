@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { abortProtectedRequests, APIError, AUTH_REQUIRED_EVENT, mutate, request } from './api';
 import { useOperator } from './auth';
@@ -24,8 +24,8 @@ describe('Windows inventory within the shared device UI', () => {
         render(<Harness/>); await screen.findByText('fixture.exe'); expect(screen.getByText('Recent observation')).toBeVisible(); expect(document.querySelector('time[datetime="2026-10-07T12:00:00Z"]')).not.toBeNull(); expect(document.querySelector('time[datetime="2026-10-07T12:00:01Z"]')).not.toBeNull();
         fireEvent.click(screen.getByRole('tab', { name: 'Services' })); expect(screen.getByText('FixtureService')).toBeVisible(); expect(screen.getByText('Running')).toBeVisible();
         fireEvent.click(screen.getByRole('tab', { name: 'Software' })); expect(screen.getByText('Synthetic Application')).toBeVisible(); expect(screen.getByText('64-bit')).toBeVisible();
-        fireEvent.click(screen.getByRole('tab', { name: 'Hostname' })); expect(screen.getByText('fixture-windows')).toBeVisible();
-        fireEvent.click(screen.getByRole('tab', { name: 'Interfaces' })); expect(screen.getByText('192.0.2.40')).toBeVisible(); expect(screen.getByText('2001:db8::40')).toBeVisible(); expect(screen.queryByRole('link')).toBeNull();
+        fireEvent.click(screen.getByRole('tab', { name: 'System' })); expect(screen.getByText('fixture-windows')).toBeVisible();
+        fireEvent.click(screen.getByRole('tab', { name: 'Network' })); expect(screen.getByText('192.0.2.40')).toBeVisible(); expect(screen.getByText('2001:db8::40')).toBeVisible(); expect(screen.queryByRole('link')).toBeNull();
         expect(request).toHaveBeenCalledWith(`/devices/${windowsDeviceId}/windows-inventory`, { signal: expect.any(AbortSignal) }, WINDOWS_INVENTORY_VIEW_BYTES); expect(mutate).not.toHaveBeenCalled();
     });
     it('shows truncated exact and lower-bound counts, and keeps denied separate from healthy empty', async () => {
@@ -40,8 +40,58 @@ describe('Windows inventory within the shared device UI', () => {
         fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'unmatched' } }); expect(screen.getByText('No captured processes match this filter.')).toBeVisible(); expect(screen.getByText('1 captured · 1 observed')).toBeVisible();
         fireEvent.keyDown(screen.getByRole('tab', { name: 'Processes' }), { key: 'ArrowRight' }); expect(screen.getByRole('tab', { name: 'Services' })).toHaveFocus(); expect(screen.getByText('FixtureService')).toBeVisible(); expect(screen.getByRole('searchbox')).toHaveValue('');
     });
+    it('browses an overflowing tab strip without switching panels or scrolling the page', async () => {
+        const names = ['System', 'Processes', 'Services', 'Software', 'Network', 'Storage', 'Updates'];
+        const width = 280, contentWidth = names.length * 80;
+        let rowWidth = 380;
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            if (this.classList.contains('windows-inventory-navigation')) return rowWidth;
+            return this.classList.contains('windows-inventory-tabs') ? width : 0;
+        });
+        vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            return this.classList.contains('windows-inventory-tabs') ? contentWidth : 0;
+        });
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            const strip = this.closest('.windows-inventory-tabs');
+            if (this === strip) return new DOMRect(0, 0, width, 44);
+            const index = names.indexOf(this.textContent ?? '');
+            return new DOMRect(index * 80 - (strip?.scrollLeft ?? 0), 0, 80, 44);
+        });
+        render(<Harness/>);
+        await screen.findByText('fixture.exe');
+        const strip = screen.getByRole('tablist', { name: 'Inventory source' });
+        const process = screen.getByRole('tab', { name: 'Processes' });
+        const previous = screen.getByRole('button', { name: 'Show previous inventory sections' });
+        const next = screen.getByRole('button', { name: 'Show more inventory sections' });
+        const reads = vi.mocked(request).mock.calls.length;
+        expect(previous).toBeDisabled();
+        fireEvent.click(next);
+        expect(strip.scrollLeft).toBe(210);
+        expect(previous).toBeEnabled();
+        expect(process).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('fixture.exe')).toBeVisible();
+        expect(request).toHaveBeenCalledTimes(reads);
+        fireEvent.click(previous);
+        expect(strip.scrollLeft).toBe(0);
+
+        strip.scrollTop = 17;
+        document.documentElement.scrollTop = 250;
+        fireEvent.keyDown(process, { key: 'End' });
+        const updates = screen.getByRole('tab', { name: 'Updates' });
+        expect(updates).toHaveFocus();
+        expect(updates).toHaveAttribute('aria-selected', 'true');
+        expect(strip.scrollLeft).toBe(contentWidth - width);
+        expect(next).toBeDisabled();
+        expect(strip.scrollTop).toBe(17);
+        expect(document.documentElement.scrollTop).toBe(250);
+        document.documentElement.scrollTop = 0;
+
+        rowWidth = contentWidth;
+        act(() => window.dispatchEvent(new Event('resize')));
+        expect(screen.queryByRole('button', { name: 'Show more inventory sections' })).toBeNull();
+    });
     it('renders German labels and explicit stale metadata', async () => {
-        setLocale('de', false); const v = windowsView(); v.status = 'stale'; v.snapshot!.collectedAt = '2026-10-07T11:55:00Z'; vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await screen.findByText('fixture.exe'); expect(screen.getByText('Veraltete Beobachtung')).toBeVisible(); expect(screen.getByRole('tab', { name: 'Schnittstellen' })).toBeVisible(); expect(screen.getByText(/ursprüngliche Erfassung/)).toBeVisible();
+        setLocale('de', false); const v = windowsView(); v.status = 'stale'; v.snapshot!.collectedAt = '2026-10-07T11:55:00Z'; vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await screen.findByText('fixture.exe'); expect(screen.getByText('Veraltete Beobachtung')).toBeVisible(); expect(screen.getByRole('tab', { name: 'Netzwerk' })).toBeVisible(); expect(screen.getByText(/ursprüngliche Erfassung/)).toBeVisible();
     });
     it.each(['en', 'de'] as const)('labels the inventory capture without claiming a denied hostname in %s', async locale => {
         setLocale(locale, false); const value = windowsView();
@@ -50,20 +100,24 @@ describe('Windows inventory within the shared device UI', () => {
         vi.mocked(request).mockImplementation(async path => path === `/devices/${windowsDeviceId}` ? windowsDevice() : path.endsWith('/windows-inventory') ? value : path.endsWith('/resource-history') ? history : Promise.reject(new Error('Unexpected fixture route')));
         render(<DeviceDetail id={windowsDeviceId} onClose={vi.fn()} onCase={vi.fn()}/>);
         await screen.findByRole('heading', { name: windowsDeviceId });
-        await waitFor(() => expect(document.querySelector('.device-detail-heading .detail-time')).toHaveTextContent(locale === 'de' ? 'Inventar erfasst' : 'Inventory observed'));
+        const sample = screen.getByRole('region', { name: locale === 'de' ? 'Windows-Inventar' : 'Windows inventory' });
+        await waitFor(() => expect(sample.querySelector('time')).toHaveAttribute('datetime', value.snapshot!.collectedAt));
+        expect(sample.querySelector('details')).toBeNull();
+        expect(within(sample).getByRole('button', { name: locale === 'de' ? 'Windows-Inventar öffnen' : 'Open Windows inventory' })).toBeVisible();
         expect(document.querySelector('.device-detail-heading')).not.toHaveTextContent(/Hostname observed|Hostname erfasst|fixture-windows/);
-        expect(document.querySelector('.device-detail-heading time')).toHaveAttribute('datetime', value.snapshot!.collectedAt);
+        expect(document.querySelector('.device-status-line time')).toHaveAttribute('datetime', windowsDevice().lastSeen);
         fireEvent.click(screen.getByRole('tab', { name: locale === 'de' ? 'Inventar' : 'Inventory' }));
-        fireEvent.click(screen.getByRole('tab', { name: 'Hostname' }));
-        expect(screen.getByText(locale === 'de' ? 'Berechtigung verweigert' : 'Permission denied')).toBeVisible();
-        expect(document.querySelector('.windows-inventory-table')).toBeNull();
+        fireEvent.click(screen.getByRole('tab', { name: 'System' }));
+        const hostname = within(screen.getByRole('region', { name: 'Hostname' }));
+        expect(hostname.getByText(locale === 'de' ? 'Berechtigung verweigert' : 'Permission denied')).toBeVisible();
+        expect(hostname.queryByText('fixture-windows')).toBeNull();
     });
     it('mounts Windows inventory and existing resource charts without Linux endpoints or tabs', async () => {
         const history = historyFixture(); history.deviceId = windowsDeviceId;
         vi.mocked(request).mockImplementation(async path => path === `/devices/${windowsDeviceId}` ? windowsDevice() : path.endsWith('/windows-inventory') ? windowsView() : path.endsWith('/resource-history') ? history : Promise.reject(new Error(`Unexpected fixture path: ${path}`)));
         render(<DeviceDetail id={windowsDeviceId} onClose={vi.fn()} onCase={vi.fn()}/>); await screen.findByRole('heading', { name: 'fixture-windows' }); await screen.findByRole('img', { name: /^System volume/ }); expect(screen.getAllByRole('img')).toHaveLength(3); expect(screen.queryByText('cached candidates')).toBeNull(); expect(screen.queryByRole('tab', { name: /CVE|Security coverage/ })).toBeNull();
         fireEvent.click(screen.getByRole('tab', { name: /Health/ })); await screen.findByText('No current event scope reported. Health unknown.');
-        fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); await screen.findByText('fixture.exe'); fireEvent.click(screen.getByRole('tab', { name: 'Interfaces' })); expect(screen.getByText('192.0.2.40')).toBeVisible();
+        fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); await screen.findByText('fixture.exe'); fireEvent.click(screen.getByRole('tab', { name: 'Network' })); expect(screen.getByText('192.0.2.40')).toBeVisible();
         expect(vi.mocked(request).mock.calls.map(([path]) => path).every(path => path === `/devices/${windowsDeviceId}` || path.endsWith('/windows-inventory') || path.endsWith('/resource-history'))).toBe(true);
     });
 });

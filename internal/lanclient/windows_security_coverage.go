@@ -51,7 +51,7 @@ func appendWindowsSecurityCoverage(ctx context.Context, m Material, f frame, c w
 	} else {
 		f.Observation.Privacy = append(f.Observation.Privacy, windowssecuritycoverage.TelemetryPrivacy)
 	}
-	b, e := json.Marshal(f)
+	b, e := marshalWindowsComposedFrame(ctx, &f)
 	for e == nil && len(b) > MaxFrameBytes {
 		if len(f.WindowsSecurityCoverage.Antivirus.Rows) > 0 {
 			raw, _ := json.Marshal(f.WindowsSecurityCoverage)

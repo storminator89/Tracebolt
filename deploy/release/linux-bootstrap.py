@@ -334,8 +334,8 @@ def read_os_release(text):
         match = re.fullmatch(r"([A-Z_]+)=(?:\"([^\"\\]*)\"|'([^'\\]*)'|([^\s'\"\\]+))", line)
         require(match is not None and match[1] not in values, "Unsupported or ambiguous os-release format.")
         values[match[1]] = next(value for value in match.groups()[1:] if value is not None)
-    require((values.get("ID"), values.get("VERSION_ID")) in {("debian", "13"), ("ubuntu", "24.04")},
-            "Supported hosts are Debian 13 or Ubuntu 24.04 only.")
+    require((values.get("ID"), values.get("VERSION_ID")) in {("debian", "13"), ("ubuntu", "24.04"), ("linuxmint", "22.3")},
+            "Supported hosts are Debian 13, Ubuntu 24.04 or Linux Mint 22.3 only.")
     return values["ID"]
 
 

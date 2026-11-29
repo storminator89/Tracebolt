@@ -32,6 +32,14 @@ function sectionButton(name: string) { return screen.getByRole('button', { name:
 beforeEach(() => { vi.mocked(request).mockReset(); vi.mocked(request).mockResolvedValue(fixture()); setLocale('en', false); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
+it('shows the reported process sample directly without rendering other inventory sections', async () => {
+    render(<OperationalInventoryPanel deviceId="agent_fixture" section="processes"/>);
+    expect(await screen.findByText('fixture-process')).toBeVisible();
+    expect(screen.getByText(/Full collection needs separate approval/)).toBeVisible();
+    expect(screen.queryByText('/fixture')).not.toBeInTheDocument();
+    expect(screen.queryByText(OPERATIONAL_PROFILE)).not.toBeInTheDocument();
+});
+
 describe('operational view validation', () => {
     it('uses the renamed profile while retaining the Linux-only snapshot schema', () => {
         expect(OPERATIONAL_PROFILE).toBe('managed-operations-v1');

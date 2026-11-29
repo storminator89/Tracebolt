@@ -36,7 +36,8 @@ import (
 )
 
 type LANOperatorConfig struct {
-	ManagerReadiness ManagerReadinessSource
+	LocalPairingEnabled bool
+	ManagerReadiness    ManagerReadinessSource
 
 	MacOSInventoryEnrollment          *enrollmentservice.Service
 	MacOSInventoryEnrollmentBootstrap EnrollmentBootstrap
@@ -64,18 +65,20 @@ type LANOperatorConfig struct {
 	Registry                 *lantrust.Registry
 	Devices                  func() ([]model.Device, error)
 	// InsecureHTTPTest is a separate, explicitly opted-in plaintext profile.
-	InsecureHTTPTest           bool
-	Enrollment                 *enrollmentservice.Service
-	EnrollmentBootstrap        EnrollmentBootstrap
-	WindowsEnrollment          *enrollmentservice.Service
-	WindowsEnrollmentBootstrap EnrollmentBootstrap
+	InsecureHTTPTest             bool
+	Enrollment                   *enrollmentservice.Service
+	EnrollmentBootstrap          EnrollmentBootstrap
+	WindowsEnrollment            *enrollmentservice.Service
+	WindowsEnrollmentBootstrap   EnrollmentBootstrap
+	WindowsAccountUpdatesEnabled bool
 	// CVECache contains only explicitly synchronized public advisory records.
 	CVECache *linuxcvefeed.Cache
 	// CVEProgress is private derived state, separate from public advisory data.
 	CVEProgress *linuxcveprogress.Cache
 }
 type operatorHandler struct {
-	managerReadiness ManagerReadinessSource
+	localPairingEnabled bool
+	managerReadiness    ManagerReadinessSource
 
 	windowsManagedMSI         *windowsmanagedmsimanager.Manager
 	windowsManagedMSIRegistry *windowsmanagedmsimanager.Registry
@@ -99,6 +102,7 @@ type operatorHandler struct {
 	cookieName                string
 	enrollment                *enrollmentservice.Service
 	windowsEnrollment         *operatorHandler
+	windowsAccountUpdates     *windowsAccountUpdates
 	macosEnrollment           *operatorHandler
 	macosInventoryEnrollment  *operatorHandler
 	enrollmentBootstrap       EnrollmentBootstrap
@@ -161,6 +165,9 @@ func NewLANOperatorHandler(app *Server, c LANOperatorConfig) (http.Handler, erro
 		if a.InstanceID != b.InstanceID || a.Origin != b.Origin || a.Profile != b.Profile || a.IssuerFingerprint != b.IssuerFingerprint {
 			return nil, errors.New("Windows enrollment boundary does not match manager authority")
 		}
+	}
+	if c.WindowsAccountUpdatesEnabled && (c.InsecureHTTPTest || c.WindowsEnrollment == nil) {
+		return nil, errors.New("Windows account updates require TLS and Windows enrollment")
 	}
 	if c.MacOSEnrollment != nil {
 		if c.Enrollment == nil || c.MacOSEnrollment == c.Enrollment || c.MacOSEnrollment == c.WindowsEnrollment || c.InsecureHTTPTest || c.MacOSEnrollment.Platform() != "darwin" || c.MacOSEnrollment.Binding().CollectionProfile != enrollmentcrypto.CollectionProfile || !validEnrollmentBootstrap(c.MacOSEnrollment, c.MacOSEnrollmentBootstrap, c.Origin, false) {
@@ -308,7 +315,7 @@ func NewLANOperatorHandler(app *Server, c LANOperatorConfig) (http.Handler, erro
 	if c.PackageActions != nil {
 		packages = c.PackageActions
 	}
-	h := &operatorHandler{managerReadiness: c.ManagerReadiness, packageUpdatesManager: packages, alarmSettings: c.AlarmSettings, applicationChecks: c.ApplicationChecks, applicationCheckSettings: c.ApplicationCheckSettings, actions: actions, app: app, origin: c.Origin, authority: u.Host, auth: c.Auth, registry: c.Registry, insecureHTTPTest: c.InsecureHTTPTest, cookieName: cookieName, enrollment: c.Enrollment, enrollmentBootstrap: c.EnrollmentBootstrap}
+	h := &operatorHandler{localPairingEnabled: c.LocalPairingEnabled, managerReadiness: c.ManagerReadiness, packageUpdatesManager: packages, alarmSettings: c.AlarmSettings, applicationChecks: c.ApplicationChecks, applicationCheckSettings: c.ApplicationCheckSettings, actions: actions, app: app, origin: c.Origin, authority: u.Host, auth: c.Auth, registry: c.Registry, insecureHTTPTest: c.InsecureHTTPTest, cookieName: cookieName, enrollment: c.Enrollment, enrollmentBootstrap: c.EnrollmentBootstrap}
 	h.windowsUpdateJobs = c.WindowsUpdateJobs
 	h.windowsSoftwareJobs = c.WindowsSoftwareJobs
 	h.windowsManagedMSI = c.WindowsManagedMSI
@@ -320,6 +327,9 @@ func NewLANOperatorHandler(app *Server, c LANOperatorConfig) (http.Handler, erro
 	}
 	if c.WindowsEnrollment != nil {
 		h.windowsEnrollment = &operatorHandler{app: app, origin: c.Origin, authority: u.Host, auth: c.Auth, registry: c.Registry, insecureHTTPTest: c.InsecureHTTPTest, cookieName: cookieName, enrollment: c.WindowsEnrollment, enrollmentBootstrap: c.WindowsEnrollmentBootstrap}
+	}
+	if c.WindowsAccountUpdatesEnabled {
+		h.windowsAccountUpdates = newWindowsAccountUpdates(c.WindowsEnrollment)
 	}
 	if c.MacOSEnrollment != nil {
 		h.macosEnrollment = &operatorHandler{app: app, origin: c.Origin, authority: u.Host, auth: c.Auth, registry: c.Registry, cookieName: cookieName, enrollment: c.MacOSEnrollment, enrollmentBootstrap: c.MacOSEnrollmentBootstrap}
@@ -535,6 +545,10 @@ func (h *operatorHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.login(w, r)
 		return
 	}
+	if r.URL.Path == windowsAccountUpdatesSubmitPath {
+		h.submitWindowsAccountUpdates(w, r)
+		return
+	}
 	if !apiPath {
 		if r.Method != "GET" && r.Method != "HEAD" {
 			fail(w, 405, "method_not_allowed", "Method is unsupported.")
@@ -620,6 +634,10 @@ func (h *operatorHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/api/application-checks/settings" {
 		h.applicationCheckSettingsAPI(w, r)
+		return
+	}
+	if device, action, ok := windowsAccountUpdatesRoute(r.URL.Path); ok {
+		h.windowsAccountUpdatesAPI(w, r, device, action)
 		return
 	}
 	if session.Named() && !namedReadRoute(r) {

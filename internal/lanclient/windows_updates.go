@@ -50,7 +50,7 @@ func appendWindowsUpdates(ctx context.Context, m Material, f frame, c windowsupd
 		f.Observation.Privacy[i] = strings.ReplaceAll(text, ", remote actions or updates are included.", ", remote actions or update installation are included.")
 	}
 	f.Observation.Privacy = append(f.Observation.Privacy, windowsupdates.Privacy)
-	b, err := json.Marshal(f)
+	b, err := marshalWindowsComposedFrame(ctx, &f)
 	if err != nil {
 		return frame{}, nil, ErrObservation
 	}

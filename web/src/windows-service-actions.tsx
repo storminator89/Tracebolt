@@ -30,7 +30,12 @@ const copy = {
 };
 export function WindowsServiceActionsPanel({ deviceId, sessionKey, enabled = true, review, reviewEvidence }: { deviceId: string; sessionKey: string | null; enabled?: boolean; review?: WindowsServiceReviewContext; reviewEvidence?: ReactNode }) {
  const operator = useOperator(), [locale] = useLocale();
- if (!operator || operator.mode !== 'lan' || !operator.authenticated || operator.loginMode !== 'named' || !operator.actorId || !operator.capabilities?.includes('windows_service_control') || !sessionKey || !enabled || review && (!windowsServiceReviewCurrent(review) || review.sessionKey !== sessionKey || review.view.incident.deviceId !== deviceId || review.view.control.status !== 'matched' || !review.view.control.binding || !review.view.control.bindingDigest)) return <p className="windows-inventory-exclusions">{copy[locale].access}</p>;
+ if (!operator || operator.mode !== 'lan' || !operator.authenticated || operator.loginMode !== 'named' || !operator.actorId || !operator.capabilities?.includes('windows_service_control') || !sessionKey || !enabled || review && (!windowsServiceReviewCurrent(review) || review.sessionKey !== sessionKey || review.view.incident.deviceId !== deviceId || review.view.control.status !== 'matched' || !review.view.control.binding || !review.view.control.bindingDigest)) {
+  return <section className="windows-service-actions-blocked" aria-label={copy[locale].title}>
+   <h3>{copy[locale].title}</h3>
+   <p className="windows-inventory-exclusions">{copy[locale].access}</p>
+  </section>;
+ }
  return <Actions key={`${deviceId}:${sessionKey}:${operator.actorId}:${review?.view.control.bindingDigest ?? ''}:${review?.anchor.mono ?? ''}`} deviceId={deviceId} actor={operator.actorId} sessionKey={sessionKey} insecure={operator.insecureTestMode} review={review} reviewEvidence={reviewEvidence}/>;
 }
 function Actions({ deviceId, actor, sessionKey, insecure, review, reviewEvidence }: { deviceId: string; actor: string; sessionKey: string; insecure: boolean; review?: WindowsServiceReviewContext; reviewEvidence?: ReactNode }) {

@@ -66,18 +66,18 @@ export function WindowsSecurityPosturePanel({ resource }: { resource: WindowsInv
                 {sourceSummary(defender, c.defender)}
                 <p className="windows-security-mode">{c.modes[defender.mode]}</p>
                 <dl className="windows-security-fields"><div><dt>{c.realTime}</dt><dd>{c[defender.realTimeProtectionEnabled]}</dd></div></dl>
-                <p className="windows-security-note">{c.defenderNote}</p>
                 <details className="windows-security-details" key={`defender:${binding}`}><summary>{c.details}</summary>
                     <dl className="windows-security-fields">{[[c.service, c[defender.serviceEnabled]], [c.antivirus, c[defender.antivirusEnabled]], [c.signatures, defender.signatureVersion ?? c.unknown], [c.age, defender.signatureAgeDays === null ? c.unknown : c.days(defender.signatureAgeDays)], [c.source, c.defenderSource]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+                    <p className="windows-security-note">{c.defenderNote}</p>
                 </details>
             </section>
             <section className="windows-security-card" aria-label={c.firewall}>
                 <div className="windows-security-card-header"><h4><BrickWall size={18} aria-hidden="true"/>{c.firewall}</h4><span className="windows-security-quality">{c[firewall.quality]}</span></div>
                 {sourceSummary(firewall, c.firewall)}
                 <div className="windows-inventory-table-wrap"><table className="windows-inventory-table windows-security-firewall-table"><caption className="sr-only">{c.firewall}</caption><thead><tr>{headers.map(header => <th scope="col" key={header}>{header}</th>)}</tr></thead><tbody>{firewall.profiles.map(profile => <tr key={profile.profile}><td data-label={c.profile}>{c[profile.profile]}</td><td data-label={c.activity}>{profile.active === 'on' ? c.active : profile.active === 'off' ? c.inactive : c.unknown}</td><td data-label={c.configured}>{c[profile.enabled]}</td></tr>)}</tbody></table></div>
-                <p className="windows-security-note">{c.firewallNote}</p>
                 <details className="windows-security-details" key={`firewall:${binding}`}><summary>{c.details}</summary>
                     <dl className="windows-security-fields"><div><dt>{c.source}</dt><dd>{c.firewallSource}</dd></div></dl>
+                    <p className="windows-security-note">{c.firewallNote}</p>
                 </details>
             </section>
         </div>

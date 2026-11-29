@@ -65,7 +65,8 @@ it.each(['en', 'de'] as const)('puts source context and actual open work before 
     order('.overview-context', '.attention-panel', '.summary-strip', '.fleet-panel .device-table', '.application-checks', '.activity-panel');
     const context = screen.getByRole('region', { name: locale === 'de' ? 'Datenkontext' : 'Data context' });
     expect(context.querySelector('time')).toHaveAttribute('datetime', now);
-    expect(context).toHaveTextContent(locale === 'de' ? 'Beobachtungszeiten gelten je Quelle' : 'Observation times belong to each source');
+    expect(context).toHaveTextContent(locale === 'de' ? 'Stand der Übersicht' : 'Overview as of');
+    expect(context.querySelector('details')).toBeNull();
     expect(screen.getByText(locale === 'de' ? 'Linux-Health-Vorfälle' : 'Linux Health incidents')).toBeVisible();
     expect(screen.getByRole('button', { name: locale === 'de' ? 'Windows-Vorfälle unter Geräte' : 'Windows incidents in Devices' })).toBeVisible();
     const report = document.querySelector('.overview-device-report')!;
@@ -88,7 +89,7 @@ it('keeps pending work source distinct from a zero count or an all-clear', async
     render(<App/>); await screen.findByText('Reading investigations…');
     const attention = screen.getByRole('region', { name: 'Open cases' });
     expect(within(attention).queryByRole('heading', { name: 'No open investigations' })).not.toBeInTheDocument();
-    expect(within(document.querySelector('.summary-strip')!).getByRole('button', { name: /Open investigations/ })).toHaveTextContent('—');
+    expect(within(attention).getByRole('heading', { name: 'Open cases' })).toBeVisible();
     await act(async () => { release(json(health(false))); });
     await within(attention).findByRole('heading', { name: 'No open investigations' }); readOnly(s.fetch);
 });
@@ -98,7 +99,7 @@ it('keeps unknown work counts and failures separate from an empty work list', as
     await within(attention).findByRole('alert');
     expect(attention).toHaveTextContent('Investigations unavailable. Reliable case counts are unavailable.');
     expect(within(attention).queryByRole('heading', { name: 'No open investigations' })).not.toBeInTheDocument();
-    expect(within(document.querySelector('.summary-strip')!).getByRole('button', { name: /Open investigations/ })).toHaveTextContent('—');
+    expect(within(attention).getByRole('heading', { name: 'Open cases' })).toBeVisible();
     expect(document.querySelector('.first-device-panel')).toBeNull(); readOnly(fetch);
 });
 it('keeps independently active checks visible on a true first start without an empty device table', async () => {

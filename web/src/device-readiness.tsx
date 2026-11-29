@@ -35,7 +35,7 @@ function elapsedSince(anchor: Anchor): number {
 
 /** Reuses its parent's validated status reads and render tick. No requests,
  * persistence, collection, export, grant or action is introduced here. */
-export function DeviceReadiness({ device, observations, profiles, available, metadataElapsed }: { device: Device; observations: CapabilityObservation[]; profiles: string[]; available: boolean; metadataElapsed: number }) {
+export function DeviceReadiness({ device, observations, profiles, available, metadataElapsed, inlineLimits = false }: { device: Device; observations: CapabilityObservation[]; profiles: string[]; available: boolean; metadataElapsed: number; inlineLimits?: boolean }) {
     const [locale] = useLocale(), c = copy[locale], id = useId();
     const checkedAt = device.agentCertificate?.checkedAt;
     const metadataAge = Number.isFinite(metadataElapsed) && metadataElapsed >= 0 ? metadataElapsed : Infinity;
@@ -65,6 +65,6 @@ export function DeviceReadiness({ device, observations, profiles, available, met
             </dl>
             <div className="device-readiness-counts"><p>{c.counts}: <strong>{observations.length}</strong> · {c.scopes}: <strong>{device.capabilities.filter(item => item.status === 'scope').length}</strong></p>{states.length ? <ul aria-label={c.counts}>{states.map(state => <li key={state} data-readiness-state={state}><strong>{facts.counts[state]}</strong> {capabilityLabels[locale][state]}</li>)}</ul> : <p>{c.empty}</p>}</div>
         </>}
-        <details><summary>{locale === 'de' ? 'Grenzen dieser Nachweise' : 'Limits of this evidence'}</summary><p>{c.limit}</p><p>{c.time}</p><p>{c.artifact}</p></details>
+        {inlineLimits ? <p>{c.limit} {c.time} {c.artifact}</p> : <details><summary>{locale === 'de' ? 'Grenzen dieser Nachweise' : 'Limits of this evidence'}</summary><p>{c.limit}</p><p>{c.time}</p><p>{c.artifact}</p></details>}
     </section>;
 }

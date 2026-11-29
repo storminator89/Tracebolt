@@ -77,7 +77,7 @@ test('real compiled App explicitly switches default complete source to preserved
  // Keep this login-stopping walkthrough's diagnostic state out of sibling tests.
  const {windowsInventoryBrowserCase,windowsHealthBrowserDevice,windowsInventoryFailureStage}=await import(new URL('./windows-inventory-browser.mjs?inert-complete-source-app',import.meta.url).href);
  assert.equal(windowsInventoryFailureStage(),'setup');
- const compiled=await build({entryPoints:[new URL('../../web/src/main.tsx',import.meta.url).pathname],outdir:'memory-only',bundle:true,platform:'browser',format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},loader:{'.woff':'dataurl','.woff2':'dataurl'},write:false,logLevel:'silent'});
+ const compiled=await build({entryPoints:[new URL('../../web/src/main.tsx',import.meta.url).pathname],outdir:'memory-only',bundle:true,platform:'browser',format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},loader:{'.woff':'dataurl','.woff2':'dataurl','.png':'dataurl'},write:false,logLevel:'silent'});
  const script=compiled.outputFiles.find(file=>file.path.endsWith('.js')).text;
  for(const locale of ['en','de']){
   const at=new Date().toISOString(),base='https://fixture.invalid',device=windowsHealthBrowserDevice(at),prefix='/api/devices/'+device.id,reads=[],errors=[];
@@ -98,8 +98,12 @@ test('real compiled App explicitly switches default complete source to preserved
     assert.ok(value);return new Response(value.body,{status:value.status,headers:{'Content-Type':'application/json'}});
    };
    w.eval(script);
-   for(let i=0;i<150&&!w.document.querySelector('.windows-service-source select');i++)await new Promise(resolve=>setTimeout(resolve,20));
-   const chooser=w.document.querySelector('.windows-service-source select');assert.ok(chooser);assert.equal(chooser.value,'complete');assert.equal(chooser.labels[0].textContent.startsWith(locale==='de'?'Quelle der Dienstprüfungen':'Service-check source'),true);
+   for(let i=0;i<150&&!w.document.querySelector('[aria-label="Complete-generation service checks"] button,[aria-label="Dienstprüfungen aus vollständiger Generation"] button');i++)await new Promise(resolve=>setTimeout(resolve,20));
+   const configure=w.document.querySelector('[aria-label="Complete-generation service checks"] button,[aria-label="Dienstprüfungen aus vollständiger Generation"] button');
+   assert.ok(configure);assert.equal(configure.getAttribute('aria-expanded'),'false');assert.equal(w.document.querySelector('.windows-health-service-source select'),null);
+   configure.click();
+   for(let i=0;i<150&&!w.document.querySelector('.windows-health-service-source select');i++)await new Promise(resolve=>setTimeout(resolve,20));
+   const chooser=w.document.querySelector('.windows-health-service-source select');assert.ok(chooser);assert.equal(chooser.value,'complete');assert.equal(chooser.labels[0].textContent.startsWith(locale==='de'?'Quelle der Dienstprüfungen':'Service-check source'),true);
    for(let i=0;i<150&&!reads.includes(prefix+'/windows-services/complete');i++)await new Promise(resolve=>setTimeout(resolve,20));
    assert(reads.includes(prefix+'/windows-services/complete'));assert.equal(reads.includes(prefix+'/windows-services'),false);
    chooser.value='preview';chooser.dispatchEvent(new w.Event('change',{bubbles:true}));

@@ -15,6 +15,18 @@ var packagePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]{1,255}$`)
 var architecturePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 var releasePattern = regexp.MustCompile(`^[a-z0-9._-]{0,128}$`)
 
+// Cached APT uses the host's existing package policy. This exception does not
+// classify Mint as Ubuntu or extend vulnerability advisory coverage.
+func supportedCachedRelease(release linuxpackages.ReleaseFields) bool {
+	switch release.Target() {
+	case linuxpackages.Debian13, linuxpackages.Ubuntu2404:
+		return true
+	}
+	return release.ID != nil && *release.ID == "linuxmint" &&
+		release.VersionID != nil && *release.VersionID == "22.3" &&
+		release.VersionCodename != nil && *release.VersionCodename == "zena"
+}
+
 func validTime(t time.Time) bool {
 	return !t.IsZero() && t.Year() >= 1970 && t.Year() <= 9999 && t.Location() == time.UTC
 }
@@ -47,7 +59,7 @@ func Validate(s Snapshot) error {
 			return bad
 		}
 	} else {
-		if s.Release.Target() != linuxpackages.Debian13 && s.Release.Target() != linuxpackages.Ubuntu2404 || m.OldestIndexModifiedAt == nil {
+		if !supportedCachedRelease(s.Release) || m.OldestIndexModifiedAt == nil {
 			return bad
 		}
 		if s.InstalledCount == nil || s.CheckedCount == nil || s.CandidateCount == nil || s.HeldCount == nil || s.UnknownCount == nil {

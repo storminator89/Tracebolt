@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
@@ -77,6 +78,10 @@ public sealed partial class MainWindow : Window
         catch (UnauthorizedAccessException)
         {
             ShowStatus(StartupStatus, "Close elevated setup", "Do not run this unpackaged development build as administrator.", InfoBarSeverity.Error);
+        }
+        catch (SecurityException)
+        {
+            ShowStatus(StartupStatus, "Windows privileges could not be verified", "Setup could not check this account. Reopen the development build from a normal Windows session.", InfoBarSeverity.Error);
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or System.IO.IOException)
         {

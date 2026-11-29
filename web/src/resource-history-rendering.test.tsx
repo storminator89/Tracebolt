@@ -22,7 +22,7 @@ describe('resource history render work', () => {
         const NativeDateTimeFormat = Intl.DateTimeFormat;
         const formats = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (...args: Parameters<typeof Intl.DateTimeFormat>) { return new NativeDateTimeFormat(...args); } as typeof Intl.DateTimeFormat);
         const mounted = render(panel());
-        expect(formats).toHaveBeenCalledTimes(15);
+        expect(formats).toHaveBeenCalledTimes(16);
         const paths = [...document.querySelectorAll('.resource-chart-line')].map(node => node.getAttribute('d'));
         formats.mockClear();
         for (let tick = 0; tick < 10; tick++) mounted.rerender(panel());

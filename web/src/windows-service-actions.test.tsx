@@ -127,7 +127,7 @@ it('preserves an in-flight approval through actual inventory tab away/back navig
  vi.mocked(mutateRaw).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
  fireEvent.click(screen.getByRole('checkbox')); fireEvent.click(screen.getByRole('button', { name: 'Approve this action once' })); await flush();
  const submitted = vi.mocked(mutateRaw).mock.calls.at(-1)!;
- fireEvent.click(screen.getByRole('tab', { name: 'Hostname' })); await flush();
+ fireEvent.click(screen.getByRole('tab', { name: 'System' })); await flush();
  expect(submitted[3]?.aborted).toBe(true); expect(screen.queryByRole('button', { name: 'Read saved status' })).toBeNull();
  fireEvent.click(screen.getByRole('tab', { name: 'Services' })); await flush();
  const actionPanel = () => within(document.querySelector<HTMLElement>('.windows-service-actions')!);

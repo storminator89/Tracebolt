@@ -118,12 +118,36 @@ describe('progressive invitation disclosure', () => {
 });
 
 describe('install, approve and connection verification', () => {
- it('moves from installation to visible fingerprint approval and leaves connection unconfirmed after activation', async () => {
+ it('lets the operator add a Docker-local HTTP claim without a manual key comparison', async () => {
+  operator.insecureTestMode = true;
+  const pending: EnrollmentSnapshot = { ...record('claimed_pending', 2), registrationMode: 'local-pairing' };
+  pending.binding = { ...pending.binding, profile: 'http-test', collectionProfile: 'basic-readonly-v1' };
+  current = { ...current, localPairingEnabled: true, collectionProfile: undefined, collectionPrivacy: undefined, items: [pending] };
+  render(section());
+  fireEvent.click(await screen.findByRole('button', { name: 'Review local device' }));
+  const dialog = screen.getByRole('dialog', { name: 'Review invitation' });
+  expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(mutate).not.toHaveBeenCalled();
+  const approved = record('approved', 3);
+  vi.mocked(mutate).mockResolvedValue({ ...approved, binding: pending.binding, registrationMode: 'local-pairing' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add this computer' }));
+  await within(dialog).findByText('Key approved');
+  expect(mutate).toHaveBeenCalledExactlyOnceWith(`/enrollment/${invitation}/approve`, { requestId: expect.any(String), expectedRevision: 2, expectedKeyFingerprint: pending.claim.keyFingerprint }, expect.any(AbortSignal));
+ });
+ it('opens key comparison on check-in and leaves the connection unconfirmed after activation', async () => {
+  vi.spyOn(downloadCommands, 'selectEnrollmentCommand').mockReturnValue({ kind: 'verified-download', command: 'verified fixture command' });
   let dialog = await create(); expect(currentStep(dialog)).toHaveTextContent('Install');
+  const manual = details(dialog, 'Manual setup');
+  expect(manual).not.toHaveAttribute('open');
+  fireEvent.click(within(manual).getByText('Manual setup'));
+  expect(manual).toHaveAttribute('open');
+  expect(within(manual).getByRole('button', { name: 'Download bootstrap file' })).toBeVisible();
+  expect(within(dialog).getByRole('button', { name: 'Copy public installation command' })).toBeVisible();
   current.items = [record('claimed_pending', 2)]; await refresh(dialog);
-  expect(currentStep(dialog)).toHaveTextContent('Approve'); expect(within(dialog).queryByLabelText('One-time invitation secret')).not.toBeInTheDocument();
+  dialog = await screen.findByRole('dialog', { name: 'Review invitation' });
+  expect(screen.queryByLabelText('One-time invitation secret')).not.toBeInTheDocument();
   expect(within(dialog).queryByRole('button', { name: 'Copy public installation command' })).not.toBeInTheDocument();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Compare device key' })); dialog = screen.getByRole('dialog', { name: 'Review invitation' });
+  expect(mutate).toHaveBeenCalledTimes(1);
   expect(currentStep(dialog)).toHaveTextContent('Approve');
   expect(within(dialog).getByText(groupedHex(record().claim.keyFingerprint))).toBeVisible();
   expect(within(dialog).getByText(groupedHex(record().claim.comparisonCode))).toBeVisible();

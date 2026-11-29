@@ -24,7 +24,7 @@ const route = (hash: string) => act(() => { window.history.replaceState({}, '', 
 it.each(['en', 'de'] as const)('opens actual setup from the %s Overview CTA without any save or activation', async locale => {
     setLocale(locale, false); const fetch = server(); render(<App/>);
     const link = await screen.findByRole('link', { name: locale === 'de' ? 'Prüfung hinzufügen' : 'Add check' });
-    expect(link).toHaveAttribute('href', '#/settings/application-checks'); expect(link.closest('section')).toHaveTextContent('https://example.org/health · DNS: example.org · Port: example.org:443');
+    expect(link).toHaveAttribute('href', '#/settings/application-checks'); await waitFor(() => expect(link.closest('section')).toHaveTextContent('https://example.org/health · DNS: example.org · Port: example.org:443'));
     expect(fetch.mock.calls.some(([url]) => url === '/api/application-checks/settings')).toBe(false);
     const frame = document.querySelector('.app-shell'); fireEvent.click(link);
     const id = locale === 'de' ? 'Ziel-ID' : 'Target ID', url = await screen.findByRole('textbox', { name: 'URL' });

@@ -59,6 +59,34 @@ type dispatchParams struct {
 	count      uint32
 	namedCount uint32
 }
+
+type dispatchException struct {
+	code, reserved uint16
+	text           [3]uintptr // source, description, help file
+	helpContext    uint32
+	reservedPtr    uintptr
+	deferredFill   uintptr
+	status         int32
+}
+
+func (e *dispatchException) result(hr uintptr) uintptr {
+	const dispException = 0x80020009
+	if uint32(hr) == dispException && e.code == 0 && e.status < 0 {
+		hr = uintptr(uint32(e.status))
+	}
+	return hr
+}
+
+func (e *dispatchException) clear() {
+	for _, ptr := range e.text {
+		if ptr != 0 {
+			bstr := variant{kind: vtBSTR, data: [2]uintptr{ptr}}
+			bstr.clear()
+		}
+	}
+	*e = dispatchException{}
+}
+
 type dispatchObject struct{ table *[7]uintptr }
 type automation struct{ object *dispatchObject }
 
@@ -72,12 +100,19 @@ func hrError(hr uintptr) error {
 	if int32(uint32(hr)) >= 0 {
 		return nil
 	}
-	if uint32(hr) == 0x80070005 {
+	switch uint32(hr) {
+	case 0x80070005, // E_ACCESSDENIED
+		0x80240044: // WU_E_PER_MACHINE_UPDATE_ACCESS_DENIED
 		return ErrDenied
+	default:
+		return ErrUnavailable
 	}
-	return ErrUnavailable
 }
 func openNative(ctx context.Context) (Source, error) {
+	return openWUA(ctx, verifyNativeActivationTrust)
+}
+
+func openWUA(ctx context.Context, verify func() error) (Source, error) {
 	if e := ctx.Err(); e != nil {
 		return nil, e
 	}
@@ -87,7 +122,7 @@ func openNative(ctx context.Context) (Source, error) {
 		}
 	}
 	runtime.LockOSThread()
-	if e := verifyNativeActivationTrust(); e != nil {
+	if e := verify(); e != nil {
 		runtime.UnlockOSThread()
 		return nil, e
 	}
@@ -316,12 +351,15 @@ func (a *automation) invoke(ctx context.Context, name string, flags uint16, args
 		params.namedCount = 1
 	}
 	var out variant
-	// pExcepInfo is deliberately nil: vendor error prose, URLs and paths are
-	// neither requested nor retained. HRESULT is mapped to fixed public reasons.
-	hr, _, _ = syscall.SyscallN(a.object.table[6], uintptr(unsafe.Pointer(a.object)), uintptr(uint32(id)), uintptr(unsafe.Pointer(&nullID)), 0x0409, uintptr(flags), uintptr(unsafe.Pointer(&params)), uintptr(unsafe.Pointer(&out)), 0, 0)
+	var exception dispatchException
+	hr, _, _ = syscall.SyscallN(a.object.table[6], uintptr(unsafe.Pointer(a.object)), uintptr(uint32(id)), uintptr(unsafe.Pointer(&nullID)), 0x0409, uintptr(flags), uintptr(unsafe.Pointer(&params)), uintptr(unsafe.Pointer(&out)), uintptr(unsafe.Pointer(&exception)), 0)
 	runtime.KeepAlive(args)
 	runtime.KeepAlive(params)
 	runtime.KeepAlive(a)
+	// Automation can wrap access denial in DISP_E_EXCEPTION. Consume only the
+	// numeric status, free the strings without reading them, and skip callbacks.
+	hr = exception.result(hr)
+	exception.clear()
 	if e = hrError(hr); e != nil {
 		out.clear()
 		return variant{}, e

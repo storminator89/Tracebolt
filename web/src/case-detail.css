@@ -1,0 +1,44 @@
+/* Hallmark · v2.0.0 · shape: app screen · genre: modern-minimal · redesign: full · theme: Tracebolt Workbench
+ * Critique: a case opens on the finding and the next check, with evidence and notes in that reading order. */
+@import './tokens.css';
+
+.case-workspace { min-width: 0; max-width: 78rem; margin-inline: auto; }
+.case-workspace .case-detail-header {
+    align-items: flex-start;
+    padding-block: var(--space-xs) var(--space-md);
+    border-block-end: 1px solid var(--line);
+    margin-block-end: var(--space-lg);
+}
+.case-workspace .case-detail-header h1 { min-width: 0; overflow-wrap: break-word; }
+.case-workspace .case-detail-grid { grid-template-columns: minmax(0, 2.4fr) minmax(14rem, 1fr); }
+.case-workspace .case-content-column, .case-workspace .case-side-column { min-width: 0; }
+.case-workspace .case-content-column > section:not(.panel) {
+    padding-block: var(--space-xs) var(--space-md);
+    border-block-end: 1px solid var(--line);
+    margin-block-end: var(--space-sm);
+}
+.case-workspace .finding-label { padding: 0; gap: var(--space-xs); flex-wrap: wrap; }
+.case-workspace .finding-summary { padding: 0; max-width: 74ch; margin-block-start: var(--space-xs); }
+.case-workspace .case-recommendation {
+    margin-block-start: var(--space-xs);
+    border-inline-start: 2px solid var(--accent);
+    padding-inline-start: var(--space-sm);
+    max-width: 74ch;
+}
+.case-workspace .case-evidence .section-head, .case-workspace .notes-panel .section-head { padding-inline: 0; }
+.case-workspace .notes-panel form { padding-inline: 0; }
+.case-workspace .additional-checks { margin: var(--space-xs) 0 0; }
+.case-workspace .additional-checks summary, .case-workspace .case-context-panel summary {
+    min-height: 40px;
+    align-content: center;
+    cursor: pointer;
+    font-weight: 600;
+}
+.case-workspace .additional-checks li { padding-block: var(--space-2xs); }
+.case-workspace .case-context-panel { padding-block: var(--space-sm); border-block-start: 1px solid var(--line); }
+.case-workspace .case-context-panel dl { padding-inline: 0; }
+.case-workspace .case-context-panel dd { overflow-wrap: anywhere; }
+.case-workspace summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 800px) {
+    .case-workspace .case-detail-grid { grid-template-columns: minmax(0, 1fr); }
+}

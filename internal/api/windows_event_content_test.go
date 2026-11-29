@@ -1,11 +1,31 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"localrmm/internal/operatorauth"
 )
+
+func TestWindowsEventOwnersMatchUTCSessionDeadline(t *testing.T) {
+	expiresAt := time.Date(2026, 11, 29, 18, 30, 0, 123456789, time.FixedZone("CET", 3600))
+	ctx := context.WithValue(context.Background(), operatorRequestKey{}, operatorRequest{
+		session: operatorauth.Session{ExpiresAt: expiresAt},
+	})
+	request := httptest.NewRequest(http.MethodGet, "/", nil).WithContext(ctx)
+	content, ok := windowsEventOwner(request)
+	if !ok || content.ExpiresAt != expiresAt.UTC() {
+		t.Fatalf("selected event owner has deadline %v, want %v", content.ExpiresAt, expiresAt.UTC())
+	}
+	history, ok := windowsHistoryOwner(request)
+	if !ok || history.ExpiresAt != expiresAt.UTC() {
+		t.Fatalf("history owner has deadline %v, want %v", history.ExpiresAt, expiresAt.UTC())
+	}
+}
 
 func TestWindowsEventOperatorTLSRoutesAndNamedReadExclusion(t *testing.T) {
 	o := newOperatorFixture(t, time.Minute)

@@ -50,6 +50,7 @@ type prepared struct {
 	readiness *managerReadiness
 
 	operator, agent           http.Handler
+	localPairing              http.Handler
 	operatorTLS, agentTLS     *tls.Config
 	close                     func()
 	maintenance               *enrollmentservice.Service
@@ -68,6 +69,10 @@ func prepareWithAlarms(m lanconfig.Material, enrollment *enrollmentconfig.Materi
 	return prepareWithApplicationChecks(m, enrollment, alarms, applicationcheck.Config{})
 }
 func prepareWithApplicationChecks(m lanconfig.Material, enrollment *enrollmentconfig.Material, alarms alarmdelivery.Config, checks applicationcheck.Config) (*prepared, error) {
+	return prepareManager(m, enrollment, alarms, checks, false)
+}
+
+func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material, alarms alarmdelivery.Config, checks applicationcheck.Config, enableLocalPairing bool) (*prepared, error) {
 	// Deny before any store opening, schema initialization or authority use.
 	if err := lanstore.CheckRestoreQuarantine(m.Config.StateDirectory); err != nil {
 		return nil, err
@@ -605,7 +610,7 @@ func prepareWithApplicationChecks(m lanconfig.Material, enrollment *enrollmentco
 		}
 	}
 	readiness := newManagerReadiness(m, enrollment, appStore, trustStore, enrolledStore, windowsStore, macosStore, macosInventoryStore)
-	operatorConfig := api.LANOperatorConfig{ManagerReadiness: readiness.Snapshot, WindowsManagedMSIRegistry: managedMSI, WindowsSoftwareRegistry: windowsSoftware, WindowsUpdateRegistry: windowsUpdates, WindowsServiceActions: windowsActions, PackageActions: packageActions, AISettings: aiSettings, AlarmSettings: alarmWorker, ApplicationCheckSettings: applicationChecks, ServiceActions: actions, Origin: c.OperatorOrigin, Auth: auth, Registry: registry, InsecureHTTPTest: c.Profile == lanconfig.HTTPTest, Devices: func() ([]model.Device, error) {
+	operatorConfig := api.LANOperatorConfig{LocalPairingEnabled: enableLocalPairing, ManagerReadiness: readiness.Snapshot, WindowsManagedMSIRegistry: managedMSI, WindowsSoftwareRegistry: windowsSoftware, WindowsUpdateRegistry: windowsUpdates, WindowsServiceActions: windowsActions, PackageActions: packageActions, AISettings: aiSettings, AlarmSettings: alarmWorker, ApplicationCheckSettings: applicationChecks, ServiceActions: actions, Origin: c.OperatorOrigin, Auth: auth, Registry: registry, InsecureHTTPTest: c.Profile == lanconfig.HTTPTest, Devices: func() ([]model.Device, error) {
 		return trustStore.Devices(context.Background(), registry.List(), time.Now().UTC())
 	}}
 	if enrolledService != nil {
@@ -635,6 +640,7 @@ func prepareWithApplicationChecks(m lanconfig.Material, enrollment *enrollmentco
 	if windowsService != nil {
 		b := windowsService.Binding()
 		operatorConfig.WindowsEnrollment = windowsService
+		operatorConfig.WindowsAccountUpdatesEnabled = c.WindowsAccountUpdatesEnabled
 		operatorConfig.WindowsEnrollmentBootstrap = api.EnrollmentBootstrap{SchemaVersion: "tracebolt.enrollment-bootstrap.v2", ManagerInstanceID: b.InstanceID, Profile: b.Profile, EnrollmentOrigin: c.OperatorOrigin, AgentOrigin: c.AgentOrigin, CollectionProfile: b.CollectionProfile, ServerCAPEM: enrollment.ServerCAPEM(), IssuerRootPEM: enrollment.RootPEM(), IssuerPEM: enrollment.IssuerPEM()}
 		if windowsService.AutomaticRenewal() {
 			operatorConfig.WindowsEnrollmentBootstrap.SchemaVersion = "tracebolt.enrollment-bootstrap.renewable.v1"
@@ -695,7 +701,8 @@ func prepareWithApplicationChecks(m lanconfig.Material, enrollment *enrollmentco
 		agent = withMacOSInventoryIngress(agent, nil)
 	}
 	leaseHandedOff = true
-	return &prepared{readiness: readiness, operator: operator, agent: agent, operatorTLS: operatorTLS, agentTLS: agentTLS, close: closeAll, maintenance: enrolledService, windowsMaintenance: windowsService, macosInventoryMaintenance: macosInventoryMaintenance, health: app, alarms: alarmWorker, applicationChecks: applicationChecks}, nil
+	localPairing, _ := api.NewLocalPairingHandler(enrolledService, operatorConfig.EnrollmentBootstrap)
+	return &prepared{readiness: readiness, operator: operator, agent: agent, localPairing: localPairing, operatorTLS: operatorTLS, agentTLS: agentTLS, close: closeAll, maintenance: enrolledService, windowsMaintenance: windowsService, macosInventoryMaintenance: macosInventoryMaintenance, health: app, alarms: alarmWorker, applicationChecks: applicationChecks}, nil
 }
 
 func server(handler http.Handler) *http.Server {
@@ -709,7 +716,11 @@ func runWithAlarms(ctx context.Context, m lanconfig.Material, enrollment *enroll
 	return runWithApplicationChecks(ctx, m, enrollment, alarms, applicationcheck.Config{})
 }
 func runWithApplicationChecks(ctx context.Context, m lanconfig.Material, enrollment *enrollmentconfig.Material, alarms alarmdelivery.Config, checks applicationcheck.Config) error {
-	p, err := prepareWithApplicationChecks(m, enrollment, alarms, checks)
+	return runManager(ctx, m, enrollment, alarms, checks, false)
+}
+
+func runManager(ctx context.Context, m lanconfig.Material, enrollment *enrollmentconfig.Material, alarms alarmdelivery.Config, checks applicationcheck.Config, localPairing bool) error {
+	p, err := prepareManager(m, enrollment, alarms, checks, localPairing)
 	if err != nil {
 		return err
 	}
@@ -819,7 +830,20 @@ func runWithApplicationChecks(ctx context.Context, m lanconfig.Material, enrollm
 		defer func() { stopMaintenance(); <-maintenanceDone }()
 	}
 	operators, agents := server(drain.Wrap(p.operator)), server(drain.Wrap(p.agent))
-	results := make(chan error, 2)
+	results := make(chan error, 3)
+	if localPairing {
+		if p.localPairing == nil || m.Config.StateDirectory != "/data/state" {
+			return errors.New("local pairing requires a supported guided HTTP test Docker manager")
+		}
+		listener, pairingErr := listenLocalPairing()
+		if pairingErr != nil {
+			return pairingErr
+		}
+		pairing := server(drain.Wrap(p.localPairing))
+		defer listener.Close()
+		defer pairing.Close()
+		go func() { results <- pairing.Serve(listener) }()
+	}
 	go func() { results <- operators.Serve(operator) }()
 	go func() { results <- agents.Serve(agent) }()
 	if m.Config.Profile == lanconfig.HTTPTest {
@@ -843,6 +867,13 @@ func runWithApplicationChecks(ctx context.Context, m lanconfig.Material, enrollm
 	return err
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--local-pairing-proxy" {
+		if proxyLocalPairing(os.Stdin, os.Stdout) != nil {
+			log.Fatal("Tracebolt private pairing channel unavailable")
+		}
+		return
+	}
+	localPairing := flag.Bool("local-pairing", false, "Enable a private Docker-local enrollment socket for a supported guided HTTP test")
 	path := flag.String("lan-config", "", "Explicit protected LAN profile JSON (required); HTTPS is the default")
 	enrollmentPath := flag.String("enrollment-config", "", "Optional protected guided-enrollment v2 profile; requires a dedicated preprovided issuer and empty legacy registry")
 	alarmPath := flag.String("alarm-config", "", "Optional protected HTTPS alarm config; overrides browser-managed settings as read-only. Without this flag, saved browser settings apply (initially off).")
@@ -880,7 +911,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if runWithApplicationChecks(ctx, material, enrollment, alarms, checks) != nil {
+	if runManager(ctx, material, enrollment, alarms, checks, *localPairing) != nil {
 		log.Fatal("Tracebolt LAN manager failed closed")
 	}
 }

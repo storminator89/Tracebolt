@@ -7,6 +7,8 @@ import { setLocale } from './i18n';
 import type { Device, Metric, Overview } from './types';
 import type { OperationalView } from './operational-types';
 import { emptyEndpointView } from './endpoint-identity-fixtures';
+import { windowsDevice, windowsView } from './windows-inventory-fixture';
+import { macInventoryDevice } from './macos-inventory-fixture';
 
 vi.mock('./api', async original => ({ ...await original<typeof import('./api')>(), request: vi.fn() }));
 const id = `agent_${'7'.repeat(32)}`, secondID = `agent_${'8'.repeat(32)}`;
@@ -34,13 +36,13 @@ function answer(path: string) {
 async function navigate(path: string) {
  await act(async () => { window.history.replaceState({}, '', `/#/${path}`); window.dispatchEvent(new HashChangeEvent('hashchange')); });
 }
-async function open() {
- await navigate(`devices/${id}`);
+async function open(path = `devices/${id}`, name = 'Device Synthetic Linux fixture') {
+ await navigate(path);
  await act(async () => { render(<App/>); });
  // Authentication must settle before the render starts its lazy route import.
  // Await that real import; cold Vite transforms are not a DOM-readiness timeout.
  await act(async () => { await vi.dynamicImportSettled(); });
- return screen.findByRole('region', { name: 'Device Synthetic Linux fixture' });
+ return screen.findByRole('region', { name });
 }
 beforeEach(() => {
  setLocale('en', false); localStorage.clear(); sessionStorage.clear(); window.history.replaceState({}, '', '/');
@@ -64,14 +66,13 @@ describe('dedicated device page', () => {
   expect(within(page).getByText('Not assessed', { selector: '.status' })).toBeVisible();
   expect(within(within(page).getByRole('region', { name: 'Last report' })).getByText('No report recorded yet')).toBeVisible(); expect(page).not.toHaveTextContent('0001');
   expect(screen.queryByLabelText('Search devices')).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: 'Add device' })).not.toBeInTheDocument();
-  fireEvent.click(within(page).getByRole('tab', { name: 'Details' }));
+  fireEvent.click(within(page).getByRole('tab', { name: 'Device profile' }));
   const technical = within(page).getByText('Device profile & technical details').closest('details')!;
   expect(technical).not.toHaveAttribute('open'); expect(within(technical).queryByText('IP address')).not.toBeInTheDocument();
   expect(within(page).getByRole('heading', { name: 'Hostname & interface addresses' })).toBeVisible();
   fireEvent.click(within(technical).getByText('Device profile & technical details'));
   expect(technical).toHaveAttribute('open'); expect(within(technical).getByText('Device name')).toBeVisible();
-  fireEvent.click(within(page).getByRole('tab', { name: /^Capabilities/ }));
-  expect(within(page).getByText('Raw logs')).toBeVisible(); expect(within(page).getByText('Not supported', { selector: '.capability-state' })).toBeVisible();
+  expect(within(page).getByText('Raw logs', { selector: 'strong' })).toBeVisible(); expect(within(page).getByText('Not supported', { selector: '.capability-state' })).toBeVisible();
  });
  it('returns to the inventory with one click and restores a keyboard focus target', async () => {
   const page = await open(); fireEvent.click(within(page).getByRole('button', { name: 'Back to devices' }));
@@ -113,7 +114,49 @@ describe('dedicated device page', () => {
  if (path === '/overview') throw new Error('Synthetic overview unavailable'); return answer(path); });
   const page = await open(); expect(within(page).getByRole('heading', { name: 'Synthetic Linux fixture' })).toBeVisible();
   expect(within(page).getByRole('button', { name: 'Back to devices' })).toBeEnabled();
-  expect(screen.getByRole('alert')).toHaveTextContent('Synthetic overview unavailable');
+  expect(screen.queryByText('Synthetic overview unavailable')).not.toBeInTheDocument();
+ });
+ it('records a Windows inventory section and restores it on reload and browser traversal', async () => {
+  const title = 'Device Synthetic Windows deep link';
+  vi.mocked(request).mockImplementation(async path => {
+   if (path === `/devices/${id}`) return { ...windowsDevice(), name: 'Synthetic Windows deep link' };
+   if (path === `/devices/${id}/windows-inventory`) return windowsView();
+   return answer(path);
+  });
+  const route = `devices/${id}/inventory/storage`;
+  const page = await open(route, title);
+  expect(within(page).getByRole('tab', { name: /^Inventory$/ })).toHaveAttribute('aria-selected', 'true');
+  expect(within(page).getByRole('tab', { name: /^Storage$/ })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.click(within(page).getByRole('tab', { name: /^Updates$/ }));
+  expect(window.location.hash).toBe(`#/devices/${id}/inventory/updates`);
+  const selection = (name: string) => expect(screen.getByRole('tab', { name: new RegExp(`^${name}$`) })).toHaveAttribute('aria-selected', 'true');
+  selection('Updates');
+  window.history.back();
+  await waitFor(() => selection('Storage'));
+  window.history.forward();
+  await waitFor(() => selection('Updates'));
+  cleanup();
+  await open(`devices/${id}/inventory/updates`, title);
+  selection('Updates');
+ });
+ it('uses only sections and tabs available on the device platform', async () => {
+  const page = await open(`devices/${id}/inventory/storage`);
+  expect(within(page).getByRole('tab', { name: /^Packages$/ })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.click(within(page).getByRole('tab', { name: /^Connections$/ }));
+  expect(window.location.hash).toBe(`#/devices/${id}/inventory/sockets`);
+  fireEvent.click(within(page).getByRole('tab', { name: /^Security coverage$/ }));
+  expect(window.location.hash).toBe(`#/devices/${id}/security`);
+  await navigate(`devices/${id}/inventory/packages`);
+  await waitFor(() => expect(screen.getByRole('tab', { name: /^Packages$/ })).toHaveAttribute('aria-selected', 'true'));
+
+  const mac = macInventoryDevice();
+  vi.mocked(request).mockImplementation(async path => path === `/devices/${mac.id}` ? { ...mac, name: 'Synthetic macOS deep link' } : answer(path));
+  await navigate(`devices/${mac.id}/inventory/ipv6`);
+  const macPage = await screen.findByRole('region', { name: 'Device Synthetic macOS deep link' });
+  expect(within(macPage).getByRole('tab', { name: /^IPv6 interfaces$/ })).toHaveAttribute('aria-selected', 'true');
+  await navigate(`devices/${mac.id}/security`);
+  await waitFor(() => expect(screen.getByRole('tab', { name: /^Overview$/ })).toHaveAttribute('aria-selected', 'true'));
+  expect(screen.queryByRole('tab', { name: /^Security coverage$/ })).not.toBeInTheDocument();
  });
 });
 
@@ -147,10 +190,9 @@ it('keeps concise evidence and source context without removing uncertainty or ke
  const page = await open();
  expect(document.querySelector('.demo-banner')).toHaveTextContent('Not for production.');
  expect(document.querySelector('.demo-banner')).not.toHaveTextContent('Approved LAN agents:');
- fireEvent.click(within(page).getByRole('tab', { name: 'Evidence' }));
+ fireEvent.click(within(page).getByRole('tab', { name: 'Device profile' }));
  expect(page.querySelector('.tab-intro')).toBeNull();
- expect(within(page).getByRole('tabpanel', { name: 'Evidence' })).toHaveTextContent('No evidence is available for this device.');
- fireEvent.click(within(page).getByRole('tab', { name: 'Details' }));
+ expect(within(page).queryByRole('region', { name: 'Evidence' })).toBeNull();
  expect(page.querySelector('.provenance-notice')).toHaveTextContent('Accepted agent reports only.');
  expect(page.querySelector('.quality-explainer')).toHaveTextContent('Missing data does not mean the device is healthy.');
  expect(page.querySelector('.quality-explainer strong')).toBeNull();

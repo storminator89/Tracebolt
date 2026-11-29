@@ -1,18 +1,19 @@
 # Read-only patch evidence overview
 
-The device page's **Patch evidence** tab gives authenticated LAN operators a
-compact, source-labelled review of existing Linux or Windows observations.
+Open a device and select **Inventory → Updates** to review existing Linux or
+Windows observations as an authenticated LAN operator. Capture details appear
+alongside the lists they describe.
 It is a source feature, not a current patch-compliance/security assessment or
 native/release acceptance. Synthetic, unknown-platform and macOS devices do not
 gain Linux or Windows patch scope.
 
 ## Linux
 
-The overview reads only the existing metadata endpoint for the separately
-consented [complete cached APT candidate generation](complete-cached-updates-extension.md).
-It does not request candidate rows, query installed packages, refresh APT or open
-a package-action workflow. There is no fallback to the separately consented
-bounded preview. If complete-generation data is absent, its counts remain unknown.
+The default view reads metadata and bounded pages for the separately consented
+[complete cached APT candidate generation](complete-cached-updates-extension.md).
+It reads the manager's stored capture. If complete-generation data is absent,
+its counts remain unknown. Select the bounded preview explicitly to inspect its
+separate source.
 
 An eligible generation shows its original capture, known candidates, held
 candidates, unknown comparisons, compared/installed counts, and original oldest
@@ -31,8 +32,8 @@ the manager only, and does not reset capture or cache age.
 
 ## Windows
 
-The overview reuses the existing admitted Windows inventory resource; opening
-the tab does not start a second reader. Two separate cards summarize:
+Updates reuses the admitted Windows inventory resource and shows both sources
+on the same page:
 
 - [Offline cached WUA results](windows-update-inspection.md): original capture,
   quality, observed-count exactness/lower bound, retained row count, unknown cache
@@ -53,16 +54,12 @@ existing hiding rules and cannot become successful zero-count observations.
 
 ## Source navigation and boundaries
 
-**Open source view** deliberately opens the selected device's existing
-Inventory → Updates view: complete APT candidates on Linux, cached WUA/patch
-context on Windows. Existing source views, setup guides, independent local grants
-and separately reviewed action controls remain authoritative. The overview
-neither prepares nor approves a plan, creates a job, issues a permit, scans,
-installs, accepts update terms, reboots or exports data.
+Opening an update view reads previously captured observations. Separate
+review controls govern package and update jobs, with their own local grants
+and explicit review steps.
 
 No API, wire, ledger, consent, collection, authority, CI/workflow, host or security
 configuration changes are introduced. The existing English/German controls and
 keyboard-accessible device tabs are reused. Verification uses invented source
 and DOM fixtures, including original-age expiry, unknown/partial counts,
-late-response cancellation, no-row-query entry and deliberate source navigation.
-No manual browser or native acceptance is claimed.
+late-response cancellation and deliberate source navigation.

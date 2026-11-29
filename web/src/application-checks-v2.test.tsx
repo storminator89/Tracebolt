@@ -105,7 +105,7 @@ describe('compact mixed-kind retained observations', () => {
         for (const [id, kind, result] of [['fixture-dns', 'DNS', 'Resolved'], ['fixture-tcp', 'TCP', 'Connected']]) {
             const check = row(id);
             expect(check.querySelector('th small')).toHaveTextContent(kind); expect(check).toHaveTextContent(result);
-            expect(within(check).getByRole('img', { name: 'Certificate is not part of this check' })).toHaveTextContent('—');
+            expect(within(check).getByRole('img', { name: 'Certificate is not part of this check' })).toHaveTextContent('Not applicable');
             expect(check.querySelectorAll('time')).toHaveLength(1); expect(check.querySelector('.application-expiry')).toBeNull(); expect(check).not.toHaveTextContent('No TLS');
             expect(check.querySelector('td:last-child time')).toHaveAttribute('datetime', applicationNow);
         }

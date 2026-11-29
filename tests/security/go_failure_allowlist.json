@@ -1,7 +1,5 @@
 {
-  "schemaVersion": 1,
-  "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "0446ebd5669e8be13150e01daa11d4cb17dead4ecf9ce6ed74b298586e345e60",
+  "goSourceSha256": "059b63a4d7e7ed7105cc0972a432e95025b070cec3bf00cfff4ef6da9e6e61ab",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -258,6 +256,9 @@
       "TestCancellationDoesNotFinishBeforeRuntimeCleanup",
       "TestCoordinatedCancellationExitsCleanly",
       "TestEntryUsesOnlyInjectedRuntime"
+    ],
+    "localrmm/cmd/windows-account-updates": [
+      "TestDecodeCopiedUploadCode"
     ],
     "localrmm/cmd/windows-action-broker": [],
     "localrmm/cmd/windows-action-manager-setup": [
@@ -1357,6 +1358,8 @@
       "TestSystemInventoryMetadataFairReadPreservesOperatorGuards",
       "TestSystemInventoryMetadataFinalOutputRechecksIdentityAndSession",
       "TestSystemPageFinalOutputRechecksAfterEncodingAndSession",
+      "TestWindowsAccountUpdatesSeparateHTTPSLifecycle",
+      "TestWindowsAccountUpdatesTokenCannotOutliveOperatorSession",
       "TestWindowsCapacityAuthenticatedReadOnlyAndPolicyMutation",
       "TestWindowsCapacityAuthorityRecheckedAndMissingDevicesHidden",
       "TestWindowsCapacityDisabledMonitorDoesNotReadSource",
@@ -1381,6 +1384,7 @@
       "TestWindowsEventConfiguredOperatorRequiresExactDisplayedSelection",
       "TestWindowsEventConfiguredOperatorTLSLifecycle",
       "TestWindowsEventOperatorTLSRoutesAndNamedReadExclusion",
+      "TestWindowsEventOwnersMatchUTCSessionDeadline",
       "TestWindowsEventSessionBindingIsDomainSeparatedOpaque",
       "TestWindowsFleetSoftwareProtectedOperatorQuery",
       "TestWindowsFleetSoftwareReadRoute",
@@ -1670,6 +1674,7 @@
       "TestFixedPolicyRejectsPackageArgumentInjectionBeforeCommand",
       "TestLocalConsentExactBindingAndScope",
       "TestMetadataAgeDoesNotSaturateAcrossRFC3339Range",
+      "TestMint223CachedPolicyPreservesNativeRelease",
       "TestMissingPolicyIsUnknownNotZeroSuccess",
       "TestNestedAPTConfigDirectivesFailClosed",
       "TestNoSourceAccessWithoutConsentOrIdentity",
@@ -2052,6 +2057,7 @@
       "TestMacOSInventoryServicePreflightRequiresLiveLocalAuthority",
       "TestMacOSInventoryServicePreflightStorageAndCloseFailures",
       "TestMacOSRouteSelectionUsesTrustedRuntimeOnly",
+      "TestNonRenewableWindowsEnrollmentValidatesFixedStore",
       "TestPendingCancellationAndBoundedTimeout",
       "TestPendingResumePreservesIdentityAndSenderState",
       "TestPendingServiceClaimResponseAloneCannotCreateServiceMarker",
@@ -2087,6 +2093,7 @@
       "TestStorageActiveTamperingPoisonsHandle",
       "TestStorageAtomicWriteOrderingAndFailuresPreserveState",
       "TestStorageFirstWriteNeverOverwritesRacingFile",
+      "TestStorageFirstWriteWithoutRenameNoReplace",
       "TestStorageOwnershipAndModePolicy",
       "TestStoragePrivateCreationResumeAndLock",
       "TestStorageProcessLockHelper",
@@ -2178,6 +2185,7 @@
       "TestEndpointIdentityServicePropagatesTrustedClockAcrossReadBoundaries",
       "TestInventoryMaintenanceObservesSuccessAndFailure",
       "TestInvitationPlatformProfileAdmission",
+      "TestLocalClaimBindsProofAndStillRequiresApproval",
       "TestMacOSBasicTLSRenewalTelemetryRetainsIdentityAndReplay",
       "TestMacOSInventoryDeviceProjectionIsScopeOnly",
       "TestMacOSInventoryHistoricalContactProjectionContainsNoRows",
@@ -3445,6 +3453,8 @@
       "TestWindowsInventoryRuntimeEntryRequiresCurrentAuthority",
       "TestWindowsInventorySenderCannotPollPackageActions",
       "TestWindowsInventoryWrongPendingAndExpiredCounter",
+      "TestWindowsLogCapabilityOnlyReusesFreshAcknowledgedConsent",
+      "TestWindowsLogPollJoinsOwnedAttemptOnStop",
       "TestWindowsManagerPipelineOperatorHTTPBoundary",
       "TestWindowsManagerPipelineRejectsOtherProfilesAndMixedScope",
       "TestWindowsManagerPipelineRetryRestartAndLatestView",
@@ -5104,6 +5114,7 @@
       "TestUninstallPendingSequenceDoesNotLatchEarlierSuccess",
       "TestUninstallProgressOnlyRecognizesExactBoundedParagraphs"
     ],
+    "localrmm/internal/windowsaccountupdates": [],
     "localrmm/internal/windowsaction": [
       "TestActionPeerPrimaryTokenIsSelfOnly",
       "TestActionPipeIdentityRevertsBeforeAnyAdmission",
@@ -5420,7 +5431,9 @@
       "TestRegistryOptionalUTF16BoundedWithoutRepairOrTruncation",
       "TestStateExactRetryRestartDisableExpiryAndUsedFloor"
     ],
-    "localrmm/internal/windowsfullsoftwareledger": [],
+    "localrmm/internal/windowsfullsoftwareledger": [
+      "TestRegistrationSearchRetainsNamelessRowsAndBindsMatching"
+    ],
     "localrmm/internal/windowsfullsoftwarewire": [
       "TestFullSoftwareHTTPProofIsPurposeAndBodyBound",
       "TestHistoryScopeIsBoundToExactSignedSoftwareBody",
@@ -5955,6 +5968,7 @@
       "TestObservationDescriptorMemoryFixtures",
       "TestObservationPublicConfigIsExactMarkerNotMeasuredHash",
       "TestObservationSCMAuthorityRejectsUntrustedMutations",
+      "TestObservationWorkerEnvironmentResolvesLayout",
       "TestObservationWorkerExactRestrictedIdentityAndRunningParent",
       "TestObservationWorkerIdentityFailurePrecedesStateReads",
       "TestObservationWorkerRejectsOrphanAndPIDReuse",
@@ -6425,6 +6439,7 @@
       "TestFitPreservesIdentityAgeCountsAndOwnsNestedSlices",
       "TestMandatoryOfflineControlsFailClosed",
       "TestNativeAPISurfaceStaysOfflineMetadataOnly",
+      "TestNativeDispatchExceptionPreservesAccessDenial",
       "TestNativeHRESULTUsesSignedLowWord",
       "TestNativeTraversalRowAndFrameBounds",
       "TestNativeUTF16RejectsMalformedAndBounds",
@@ -6777,5 +6792,7 @@
       "TestWindowsNetworkContextScopeHasBoundedExplicitReadOnlyContract"
     ],
     "localrmm/web/scripts": []
-  }
+  },
+  "schemaVersion": 1,
+  "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e"
 }

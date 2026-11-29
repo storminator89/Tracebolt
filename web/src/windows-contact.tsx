@@ -2,6 +2,8 @@ import { Radio, RefreshCw } from 'lucide-react';
 import { inventoryAge } from './complete-packages-types';
 import { useLocale } from './i18n';
 import type { Device } from './types';
+import { windowsHealthBusyCopy } from './windows-health-policy-row';
+import type { WindowsHealthEditorControl } from './windows-health-policy-row';
 import { fullDate } from './utils';
 import type { WindowsContactResource } from './windows-contact-resource';
 import { windowsContactDeviceEligible, windowsContactStatus } from './windows-contact-types';
@@ -12,26 +14,31 @@ const copy = {
     de: { title: 'Verlauf akzeptierter Meldungen', scope: 'Vom Manager akzeptierte Windows-Meldungen. Die aktuelle Erreichbarkeit wird nicht geprüft.', status: 'Aktuelle Bewertung', unknown: 'Unbekannt', recent: 'Aktuelle Meldung', pending: 'Meldung überfällig · Bestätigung ausstehend', overdue: 'Meldung überfällig · Vorfall offen', receipt: 'Letzte Meldung akzeptiert', sequence: 'Sequenz', evaluated: 'Vom Manager bewertet', never: 'Noch keine akzeptierte Meldung erfasst.', refreshing: 'Meldungsverlauf wird aktualisiert …', unavailable: 'Meldungsverlauf nicht verfügbar. Der aktuelle Zustand ist unbekannt.', noAuthority: 'Die aktuelle Gerätefreigabe konnte nicht bestätigt werden. Der Meldungsverlauf ist ausgeblendet.', refresh: 'Meldungsverlauf aktualisieren', history: 'Letzte Kontaktvorfälle', empty: 'Keine gespeicherten Kontaktvorfälle.', open: 'Offen', recovered: 'Erholt', opened: 'Geöffnet', confirmed: 'Zuletzt als überfällig bestätigt', incidentReceipt: 'Vor Öffnung akzeptierte Meldung', resolved: 'Erholt am', recoveryReceipt: 'Erholungsmeldung akzeptiert', id: 'Vorfall-ID', details: 'Kontaktregeln & Grenzen', rules: 'Ist eine akzeptierte Meldung älter als 120 Sekunden, beginnt eine Wartezeit. Nach 60 Sekunden fortlaufender Bestätigung durch den Manager wird ein Vorfall wegen überfälliger Meldungen geöffnet. Für die Erholung müssen Meldungen 60 Sekunden lang höchstens 120 Sekunden alt bleiben. Eine unterbrochene Bewertung setzt diese Wartezeiten zurück.', limits: 'Unbekannt bedeutet, dass die aktuelle Bewertung nicht feststeht. Das schließt einen bestehenden Vorfall nicht. Dieser Verlauf stellt nicht fest, ob das Gerät offline ist. Es werden keine automatische Benachrichtigung, KI-Analyse oder Behebung gestartet.', retention: 'Bis zu 100 Vorfälle werden gespeichert. Erholte Vorfälle bleiben 30 Tage erhalten, offene bis zur Erholung. Ursprüngliche Annahme- und Bewertungszeiten werden getrennt angezeigt.', stale: 'Für die aktuelle Bewertung ist eine neuere Manager-Bewertung nötig. Der gespeicherte Verlauf wird unten angezeigt.' },
 };
 function Timestamp({ label, value }: { label: string; value: string }) { return <div><dt>{label}</dt><dd><time dateTime={value}>{fullDate(value)}</time></dd></div>; }
-export function WindowsContactPanel({ device, resource, sessionKey, metadataReady }: { device: Device; resource: WindowsContactResource; sessionKey: string | null; metadataReady: boolean }) {
+export function WindowsContactPanel({ device, resource, sessionKey, metadataReady, control, embedded = false }: { device: Device; resource: WindowsContactResource; sessionKey: string | null; metadataReady: boolean; control?: WindowsHealthEditorControl; embedded?: boolean }) {
     const [locale] = useLocale(), c = copy[locale], { elapsedMS } = resource;
     const candidate = resource.view;
     const authority = metadataReady && windowsContactDeviceEligible(device, device.id) && candidate?.deviceId === device.id && sessionKey && Number.isFinite(elapsedMS) && elapsedMS >= 0 && inventoryAge(sessionKey, candidate.serverNow) > elapsedMS && inventoryAge(candidate.certificateExpiresAt, candidate.serverNow) > elapsedMS && device.agentCertificate?.expiresAt && inventoryAge(device.agentCertificate.expiresAt, candidate.serverNow) > elapsedMS && inventoryAge(candidate.serverNow, device.agentCertificate.checkedAt) + elapsedMS >= 0 && inventoryAge(candidate.serverNow, device.agentCertificate.checkedAt) + elapsedMS <= 120000;
     const view = authority && !resource.error && !resource.loading ? candidate : null;
     const status = view ? windowsContactStatus(view, elapsedMS) : 'unknown';
+    const de = locale === 'de';
+    if (control) return <section className="windows-health-contact-tile" aria-label={c.title} data-state={status}>
+        <h3><Radio size={16} aria-hidden="true"/>{de ? 'Letzte Meldung' : 'Last report'}</h3>
+        <strong>{resource.loading ? (de ? 'Wird geprüft …' : 'Checking…') : resource.error === 'busy' ? windowsHealthBusyCopy[locale] : c[status]}</strong>
+        {view?.lastAcceptedAt && <time dateTime={view.lastAcceptedAt}>{fullDate(view.lastAcceptedAt)}</time>}
+        <button type="button" className="text-button" aria-expanded={control.expanded} aria-controls={control.id} onClick={control.toggle}>{de ? 'Meldungsverlauf' : 'Report history'}</button>
+    </section>;
     return <section className="windows-contact" aria-label={c.title}>
-        <header><h2><Radio size={16} aria-hidden="true"/>{c.title}</h2><button type="button" className="text-button" disabled={resource.loading || !metadataReady || !sessionKey || !windowsContactDeviceEligible(device, device.id) || resource.error === 'session'} onClick={resource.refresh}><RefreshCw size={14} aria-hidden="true"/>{c.refresh}</button></header>
-        <p className="windows-contact-scope">{c.scope}</p>
-        <div className="windows-contact-assessment"><span>{c.status}</span><strong>{c[status]}</strong></div>
-        {!view && <p role="status">{resource.loading ? c.refreshing : resource.error ? c.unavailable : c.noAuthority}</p>}
+        <header><h2><Radio size={16} aria-hidden="true"/>{c.title}</h2>{!embedded && <button type="button" className="text-button" disabled={resource.loading || !metadataReady || !sessionKey || !windowsContactDeviceEligible(device, device.id) || resource.error === 'session'} onClick={resource.refresh}><RefreshCw size={14} aria-hidden="true"/>{c.refresh}</button>}</header>
+        <div className="windows-contact-assessment" data-state={status}><span className="sr-only">{c.status}</span><strong>{c[status]}</strong></div>
+        {!view && <p role="status">{resource.loading ? c.refreshing : resource.error === 'busy' ? windowsHealthBusyCopy[locale] : resource.error && resource.error !== 'authority' ? c.unavailable : c.noAuthority}</p>}
         {view && <>
             <dl className="windows-contact-times">{view.lastAcceptedAt ? <><Timestamp label={c.receipt} value={view.lastAcceptedAt}/><div><dt>{c.sequence}</dt><dd>{view.sequence}</dd></div></> : <div><dd>{c.never}</dd></div>}{view.evaluatedAt && <Timestamp label={c.evaluated} value={view.evaluatedAt}/>}</dl>
             {status === 'unknown' && view.evaluatedAt && <p role="status">{c.stale}</p>}
-            <h3>{c.history}</h3>
-            {view.incidents.length === 0 ? <p>{c.empty}</p> : <ol className="windows-contact-incidents">{[...view.incidents].sort((a, b) => inventoryAge(b.openedAt, a.openedAt)).map(row => <li key={row.id}>
+            {view.incidents.length === 0 ? <p>{c.empty}</p> : <><h3>{c.history}</h3><ol className="windows-contact-incidents">{[...view.incidents].sort((a, b) => inventoryAge(b.openedAt, a.openedAt)).map(row => <li key={row.id}>
                 <div className="windows-contact-incident-heading"><strong>{row.resolvedAt ? c.recovered : c.open}</strong><span>{c.id}: <code>{row.id}</code></span></div>
                 <dl className="windows-contact-times"><Timestamp label={c.opened} value={row.openedAt}/><Timestamp label={c.confirmed} value={row.lastConfirmedAt}/><Timestamp label={c.incidentReceipt} value={row.lastAcceptedAt}/><div><dt>{c.sequence}</dt><dd>{row.sequence}</dd></div>{row.resolvedAt && <Timestamp label={c.resolved} value={row.resolvedAt}/>} {row.recoveryAcceptedAt && <><Timestamp label={c.recoveryReceipt} value={row.recoveryAcceptedAt}/><div><dt>{c.sequence}</dt><dd>{row.recoverySequence}</dd></div></>}</dl>
-            </li>)}</ol>}
+            </li>)}</ol></>}
         </>}
-        <details className="windows-inventory-scope"><summary>{c.details}</summary><p>{c.rules}</p><p>{c.limits}</p><p>{c.retention}</p></details>
+        <details className="windows-inventory-scope"><summary>{c.details}</summary><div className="windows-health-explanation"><p>{c.scope}</p><p>{c.rules}</p><p>{c.limits}</p><p>{c.retention}</p></div></details>
     </section>;
 }

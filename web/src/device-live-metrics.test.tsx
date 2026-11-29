@@ -44,12 +44,12 @@ describe('live device metadata', () => {
             return answer(path);
         });
         await advance(121000); expect(reads().length).toBeGreaterThan(2);
-        fireEvent.click(screen.getByRole('tab', { name: 'Capabilities' })); await flush();
+        fireEvent.click(screen.getByRole('tab', { name: 'Device profile' })); await flush();
         const state = () => document.querySelector('.device-readiness [data-report-state]');
         expect(state()).toHaveAttribute('data-report-state', mode === 'backward' ? 'unknown' : 'stale');
         expect(document.querySelector('.device-readiness [data-certificate-state]')).toHaveAttribute('data-certificate-state', mode === 'backward' ? 'unknown' : 'expired');
         fireEvent.click(screen.getByRole('tab', { name: 'Overview' })); await flush();
-        fireEvent.click(screen.getByRole('tab', { name: 'Capabilities' })); await flush();
+        fireEvent.click(screen.getByRole('tab', { name: 'Device profile' })); await flush();
         expect(state()).toHaveAttribute('data-report-state', mode === 'backward' ? 'unknown' : 'stale');
         expect(mutate).not.toHaveBeenCalled(); expect(mutateRaw).not.toHaveBeenCalled();
     });
@@ -57,7 +57,7 @@ describe('live device metadata', () => {
         await start();
         vi.mocked(request).mockRejectedValue(new APIError('Synthetic unavailable', 503));
         await advance(121000);
-        fireEvent.click(screen.getByRole('tab', { name: 'Capabilities' })); await flush();
+        fireEvent.click(screen.getByRole('tab', { name: 'Device profile' })); await flush();
         expect(document.querySelector('.device-readiness [data-report-state]')).toHaveAttribute('data-report-state', 'stale');
         expect(document.querySelector('.device-readiness [data-report-state] time')).toHaveAttribute('datetime', now);
         expect(mutate).not.toHaveBeenCalled(); expect(mutateRaw).not.toHaveBeenCalled();
@@ -76,7 +76,7 @@ describe('live device metadata', () => {
         expect(reads()[1][1]).toEqual({ signal: expect.any(AbortSignal) }); expect(reads()[1][2]).toBe(262144);
         expect(mutate).not.toHaveBeenCalled(); expect(mutateRaw).not.toHaveBeenCalled();
     });
-    it.each(['Inventory', 'Details', 'Logs'])('keeps the header current on %s without remounting the active panel or resetting scroll', async tab => {
+    it.each(['Inventory', 'Device profile', 'Logs'])('keeps the header current on %s without remounting the active panel or resetting scroll', async tab => {
         await start(); fireEvent.click(screen.getByRole('tab', { name: tab })); await flush();
         const selected = screen.getByRole('tab', { name: tab }), main = screen.getByRole('main');
         const content = document.getElementById(selected.getAttribute('aria-controls')!)!;
@@ -139,10 +139,10 @@ describe('live device metadata', () => {
     it('continues one in-flight metadata check across device tabs without resetting the new disclosure', async () => {
         await start(); const held = deferred<Device>(); vi.mocked(request).mockImplementation(path => path === `/devices/${id}` ? held.promise : Promise.resolve(answer(path)));
         await advance(15000); const signal = reads()[1][1]!.signal as AbortSignal;
-        fireEvent.click(screen.getByRole('tab', { name: 'Details' })); await flush(); expect(signal.aborted).toBe(false);
+        fireEvent.click(screen.getByRole('tab', { name: 'Device profile' })); await flush(); expect(signal.aborted).toBe(false);
         const details = screen.getByText('Device profile & technical details').closest('details')!; fireEvent.click(screen.getByText('Device profile & technical details'));
         await act(async () => held.resolve(device(99)));
-        expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true'); expect(details).toHaveAttribute('open'); expect(reads()).toHaveLength(2);
+        expect(screen.getByRole('tab', { name: 'Device profile' })).toHaveAttribute('aria-selected', 'true'); expect(details).toHaveAttribute('open'); expect(reads()).toHaveLength(2);
         expect(document.querySelector('.device-metrics')).toHaveTextContent('99%');
         vi.mocked(request).mockImplementation(async path => answer(path)); await advance(15000); expect(reads()).toHaveLength(3); expect(details).toHaveAttribute('open');
         fireEvent.click(screen.getByRole('tab', { name: 'Overview' })); await flush(); await advance(15000); expect(reads()).toHaveLength(4);

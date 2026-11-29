@@ -57,6 +57,17 @@ type Update struct {
 	MetadataTruncated bool     `json:"metadataTruncated"`
 }
 
+// Cache is the source result without sender or grant identity. The foreground
+// account reader carries it in its separate report, never in signed telemetry.
+type Cache struct {
+	Quality       string   `json:"quality"`
+	Reason        string   `json:"reason"`
+	CountExact    bool     `json:"countExact"`
+	ObservedCount uint32   `json:"observedCount"`
+	Truncated     bool     `json:"truncated"`
+	Rows          []Update `json:"rows"`
+}
+
 // CountExact describes the fixed search's cached result count, never online
 // availability, whole-machine coverage or the number of retained rows.
 // CollectedAt is inspection time, NOT cache time. CacheFreshness stays unknown.
@@ -194,7 +205,31 @@ func validReason(s string) bool {
 	return false
 }
 func validate(s Snapshot, checkBytes bool) error {
-	if s.SchemaVersion != SchemaVersion || s.Scope != Scope || !hex(s.GrantID, 32) || !validGeneration(s.GenerationID) || !validTime(s.CollectedAt) || s.Source != "wua-cache" || s.CacheFreshness != "unknown" || s.Rows == nil || len(s.Rows) > MaxRows || s.ObservedCount > 1<<31-1 || s.ObservedCount < uint32(len(s.Rows)) || s.Truncated != (s.ObservedCount > uint32(len(s.Rows))) || !validReason(s.Reason) {
+	if s.SchemaVersion != SchemaVersion || s.Scope != Scope || !hex(s.GrantID, 32) || !validGeneration(s.GenerationID) || !validTime(s.CollectedAt) || s.Source != "wua-cache" || s.CacheFreshness != "unknown" || validateCache(Cache{s.Quality, s.Reason, s.CountExact, s.ObservedCount, s.Truncated, s.Rows}) != nil {
+		return ErrInvalid
+	}
+	if checkBytes {
+		b, e := json.Marshal(s)
+		if e != nil || len(b) > MaxBytes {
+			return ErrInvalid
+		}
+	}
+	return nil
+}
+
+func ValidateCache(cache Cache) error {
+	if e := validateCache(cache); e != nil {
+		return e
+	}
+	b, e := json.Marshal(cache)
+	if e != nil || len(b) > MaxBytes {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func validateCache(s Cache) error {
+	if s.Rows == nil || len(s.Rows) > MaxRows || s.ObservedCount > 1<<31-1 || s.ObservedCount < uint32(len(s.Rows)) || s.Truncated != (s.ObservedCount > uint32(len(s.Rows))) || !validReason(s.Reason) {
 		return ErrInvalid
 	}
 	switch s.Quality {
@@ -215,12 +250,6 @@ func validate(s Snapshot, checkBytes bool) error {
 	}
 	for i, u := range s.Rows {
 		if !validUpdate(u) || i > 0 && !less(s.Rows[i-1], u) {
-			return ErrInvalid
-		}
-	}
-	if checkBytes {
-		b, e := json.Marshal(s)
-		if e != nil || len(b) > MaxBytes {
 			return ErrInvalid
 		}
 	}

@@ -12,7 +12,7 @@ import { advanceNetworkReadClock, compareNetworkObservations, networkObservation
 import type { NetworkObservation, NetworkReadClock } from './network-interval-model';
 import './operational.css';
 
-export interface OperationalInventoryPanelProps { deviceId: string; sessionKey?: string | number }
+export interface OperationalInventoryPanelProps { deviceId: string; sessionKey?: string | number; section?: 'processes' | 'volumes' }
 const copy = {
     en: {
         title: 'Operational inventory', subtitle: 'Read-only Linux observations', refresh: 'Refresh observations', loading: 'Loading operational inventory…',
@@ -115,12 +115,12 @@ function InventoryTable({ name, section, filter, locale }: { name: OperationalSe
     return <><div className="operational-table-scroll" tabIndex={0} role="region" aria-label={labels[name]}><table className="operational-table"><caption className="sr-only">{labels[name]} · {labels.filterHint}</caption><thead><tr>{headings.map(heading => <th key={heading} scope="col">{heading}</th>)}</tr></thead><tbody>{matching.map(row => <tr key={row.key} className={row.failed ? 'operational-failed-row' : undefined}>{row.values.map((value, index) => <td key={index}>{value}</td>)}</tr>)}</tbody></table>{matching.length === 0 && <p className="operational-empty">{rows.length > 0 ? labels.noMatches : section.meta.complete ? labels.empty : labels.noData}</p>}</div>{filter.trim() && <p className="operational-filter-count" role="status">{fmt(matching.length)} {labels.matches}</p>}{note && <p className="operational-table-note"><Info size={13}/>{note}</p>}</>;
 }
 /** Must be rendered under the existing AuthBoundary. It performs only a protected GET. */
-export function OperationalInventoryPanel({ deviceId, sessionKey }: OperationalInventoryPanelProps) {
+export function OperationalInventoryPanel({ deviceId, sessionKey, section }: OperationalInventoryPanelProps) {
     const operator = useOperator();
-    const identity = JSON.stringify([deviceId, sessionKey ?? null, operator?.mode ?? null, operator?.authenticated ?? null, operator?.expiresAt ?? null]);
-    return <OperationalInventorySession key={identity} deviceId={deviceId}/>;
+    const identity = JSON.stringify([deviceId, section, sessionKey ?? null, operator?.mode ?? null, operator?.authenticated ?? null, operator?.expiresAt ?? null]);
+    return <OperationalInventorySession key={identity} deviceId={deviceId} section={section}/>;
 }
-function OperationalInventorySession({ deviceId }: { deviceId: string }) {
+function OperationalInventorySession({ deviceId, section }: { deviceId: string; section?: OperationalInventoryPanelProps['section'] }) {
     const [locale] = useLocale();
     const labels = copy[locale];
     const headingId = useId();
@@ -129,7 +129,7 @@ function OperationalInventorySession({ deviceId }: { deviceId: string }) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<'loadError' | 'invalid' | 'timeout' | 'missing' | 'session' | null>(null);
     const [retry, setRetry] = useState(0);
-    const [selected, setSelected] = useState<OperationalSectionName>('volumes');
+    const [selected, setSelected] = useState<OperationalSectionName>(section ?? 'volumes');
     const [filter, setFilter] = useState('');
     const networkReadClock = useRef<NetworkReadClock | null>(null);
     const networkClockInvalid = useRef(false);
@@ -226,31 +226,32 @@ function OperationalInventorySession({ deviceId }: { deviceId: string }) {
     const isStale = (section: Section | null) => status !== 'fresh' || Boolean(section && now - Date.parse(section.meta.observedAt) > (view?.maxAgeSeconds ?? 0) * 1000);
     const explanation = status === 'not_configured' ? labels.notConfigured : status === 'awaiting' ? labels.awaiting : status === 'revoked' ? labels.revoked : status === 'unavailable' ? labels.unavailable : null;
     return <section className="operational-panel" aria-labelledby={headingId} aria-busy={loading}>
-        <header className="operational-heading"><div className="operational-heading-icon"><Database size={19}/></div><div><h2 id={headingId}>{labels.title}</h2><p>{labels.subtitle}</p></div><button type="button" className="button small" onClick={() => setRetry(value => value + 1)} disabled={loading || error === 'session'}><RefreshCw size={14}/>{labels.refresh}</button></header>
+        <header className="operational-heading"><div className="operational-heading-icon"><Database size={19}/></div><div><h2 id={headingId}>{section ? labels[section] : labels.title}</h2><p>{section ? locale === 'de' ? 'Stichprobe aus der letzten Agentenmeldung. Vollständige Erfassung braucht eine eigene Freigabe.' : 'Sample from the latest agent report. Full collection needs separate approval.' : labels.subtitle}</p></div><button type="button" className="button small" onClick={() => setRetry(value => value + 1)} disabled={loading || error === 'session'}><RefreshCw size={14}/>{labels.refresh}</button></header>
         {loading && <div className="operational-loading" role="status"><LoaderCircle className="spin" size={18}/>{labels.loading}</div>}
         {error && <div className="operational-notice error" role="alert"><TriangleAlert size={17}/><p>{labels[error]}</p></div>}
         {view && status && <>
-            <div className="operational-provenance"><span className={`operational-quality ${status === 'fresh' ? 'neutral' : 'caution'}`}>{statusLabel(status, labels)}</span><span>{labels.source}: Linux agent</span><span>{labels.profile}: <code>{OPERATIONAL_PROFILE}</code></span></div>
+            {!section && <><div className="operational-provenance"><span className={`operational-quality ${status === 'fresh' ? 'neutral' : 'caution'}`}>{statusLabel(status, labels)}</span><span>{labels.source}: Linux agent</span><span>{labels.profile}: <code>{OPERATIONAL_PROFILE}</code></span></div>
             <p className="operational-table-note"><Info size={13}/>{labels.scopeNote}</p>
             {(view.snapshot || view.receivedAt) && <dl className="operational-timing">{view.snapshot && <div><dt>{labels.collected}</dt><dd><time dateTime={view.snapshot.collectedAt}>{date(view.snapshot.collectedAt, locale)}</time></dd></div>}{view.receivedAt && <div><dt>{labels.received}</dt><dd><time dateTime={view.receivedAt}>{date(view.receivedAt, locale)}</time></dd></div>}{view.snapshot && <div><dt>{labels.age}</dt><dd><Clock3 size={12}/>{now < Date.parse(view.snapshot.collectedAt) ? labels.unknown : `${number(Math.floor((now - Date.parse(view.snapshot.collectedAt)) / 1000), locale, labels)} ${labels.seconds}`}</dd></div>}</dl>}
+            </>}
             {explanation && <div className="operational-notice"><Info size={16}/><p>{explanation}</p></div>}
-            <div className="operational-sections" aria-label={labels.title}>{SECTION_NAMES.map(name => {
+            {!section && <div className="operational-sections" aria-label={labels.title}>{SECTION_NAMES.map(name => {
                 const { latest, shown, retained } = currentSection(view, name);
                 const Icon = icons[name];
                 const stale = isStale(shown);
                 return <button type="button" key={name} className={selected === name ? 'selected' : undefined} aria-pressed={selected === name} aria-label={`${labels[name]} · ${qualityLabel(latest ?? shown, retained, stale, labels)}`} onClick={() => { setSelected(name); setFilter(''); }}><span className="operational-section-name"><Icon size={15}/>{labels[name]}</span><strong>{shown && (shown.meta.quality === 'healthy' || shown.meta.quality === 'stale') ? shown.items.length : '—'}</strong><span className={`operational-quality ${qualityTone(shown, retained, stale)}`}>{qualityLabel(latest ?? shown, retained, stale, labels)}</span></button>;
-            })}</div>
-            {chosen && <div className="operational-section-detail"><div className="operational-section-heading"><h3>{labels[selected]}</h3><span className={`operational-quality ${qualityTone(chosen.shown, chosen.retained, isStale(chosen.shown))}`}>{qualityLabel(chosen.latest ?? chosen.shown, chosen.retained, isStale(chosen.shown), labels)}</span></div>
-                {(selected === 'processes' || selected === 'volumes') && <p className="operational-table-note">{locale === 'de' ? 'Ältere begrenzte Stichprobe. Die Registerkarten Prozesse und Mounts zeigen separat vollständig empfangene Generationen mit Seitenwechsel. Diese Vorschau kann das Fehlen einer Zeile nicht belegen.' : 'Legacy bounded sample. Processes and Mounts show separately completed generations with pagination. This preview cannot establish that a row is absent.'}</p>}
-                {chosen.latest && <p className="operational-attempt">{labels.latest}: <time dateTime={chosen.latest.meta.observedAt}>{date(chosen.latest.meta.observedAt, locale)}</time> · {reasonLabel(chosen.latest.meta.reason, labels)}</p>}
+            })}</div>}
+            {chosen && <div className="operational-section-detail"><div className="operational-section-heading">{!section && <h3>{labels[selected]}</h3>}<span className={`operational-quality ${qualityTone(chosen.shown, chosen.retained, isStale(chosen.shown))}`}>{qualityLabel(chosen.latest ?? chosen.shown, chosen.retained, isStale(chosen.shown), labels)}</span></div>
+                {!section && (selected === 'processes' || selected === 'volumes') && <p className="operational-table-note">{locale === 'de' ? 'Ältere begrenzte Stichprobe. Die Registerkarten Prozesse und Mounts zeigen separat vollständig empfangene Generationen mit Seitenwechsel. Diese Vorschau kann das Fehlen einer Zeile nicht belegen.' : 'Legacy bounded sample. Processes and Mounts show separately completed generations with pagination. This preview cannot establish that a row is absent.'}</p>}
+                {!section && chosen.latest && <p className="operational-attempt">{labels.latest}: <time dateTime={chosen.latest.meta.observedAt}>{date(chosen.latest.meta.observedAt, locale)}</time> · {reasonLabel(chosen.latest.meta.reason, labels)}</p>}
                 {chosen.retained && <div className="operational-notice caution"><Clock3 size={16}/><p>{labels.retainedNote}</p></div>}
                 {chosen.shown && <><dl className="operational-coverage"><div><dt>{labels.sectionTime}</dt><dd><time dateTime={chosen.shown.meta.observedAt}>{date(chosen.shown.meta.observedAt, locale)}</time></dd></div><div><dt>{chosen.shown.meta.countExact ? labels.exact : labels.lowerBound}</dt><dd>{number(chosen.shown.meta.observedCount, locale, labels)} {selected === 'events' ? labels.sourceEvents : labels.discovered}</dd></div><div><dt>{labels.cap}</dt><dd>{SECTION_LIMITS[selected]}</dd></div></dl><div className="operational-coverage-line"><span>{chosen.shown.items.length} {selected === 'events' ? labels.eventGroups : labels.shown}</span><span>{chosen.shown.meta.complete ? labels.complete : labels.incomplete}</span>{chosen.shown.meta.truncated && <strong>{labels.truncated}</strong>}{chosen.shown.meta.reason !== 'none' && <span>{reasonLabel(chosen.shown.meta.reason, labels)}</span>}</div></>}
                 {chosen.shown && <><label className="operational-filter" htmlFor={filterId}><Search size={15}/><input id={filterId} type="search" maxLength={160} placeholder={labels.filter} aria-label={labels.filter} value={filter} onChange={event => setFilter(event.target.value)}/></label><InventoryTable name={selected} section={chosen.shown} filter={filter} locale={locale}/></>}
                 {!chosen.shown && <p className="operational-empty">{labels.noData}</p>}
             </div>}
-            <div className="operational-assessments">{(['updates', 'vulnerabilities'] as const).map(name => <div key={name}><ShieldQuestion size={18}/><div><h3>{labels[name]}</h3><strong>{labels.assessment}</strong><p>{labels.not_implemented}</p></div></div>)}</div><p className="operational-footnote">{labels.assessmentNote}</p>
+            {!section && <><div className="operational-assessments">{(['updates', 'vulnerabilities'] as const).map(name => <div key={name}><ShieldQuestion size={18}/><div><h3>{labels[name]}</h3><strong>{labels.assessment}</strong><p>{labels.not_implemented}</p></div></div>)}</div><p className="operational-footnote">{labels.assessmentNote}</p></>}
         </>}
         {selected === 'network' && <NetworkInterval key={networkBaseline.value?.generationId ?? 'no-baseline'} baseline={networkBaseline.value} current={networkCurrent} pending={loading} cleared={networkBaseline.cleared} onSet={chooseNetworkBaseline} onClear={() => setNetworkBaseline({ value: null, cleared: false })}/> }
-        <footer className="operational-footer"><Info size={14}/><div><p>{labels.healthyNote}</p><p>{labels.privacy}</p></div></footer>
+        {!section && <footer className="operational-footer"><Info size={14}/><div><p>{labels.healthyNote}</p><p>{labels.privacy}</p></div></footer>}
     </section>;
 }

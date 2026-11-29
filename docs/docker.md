@@ -142,6 +142,32 @@ third-party dependencies retain their own licenses and notices.
 
 ## Explicit HTTP LAN test profile
 
+For the **same Linux host as Docker**, the optional `deploy/compose.http-local-pairing.yaml`
+override pairs the basic read-only agent without a typed invitation. Build the
+current source image as `tracebolt-manager:local-pairing` and apply the override
+after the standalone HTTP test file and the guided test override. This is a
+separate opt-in for a disposable, guided `basic-readonly-v1` manager. The private
+socket is accessible through the existing local Docker authority, and no pairing
+port is published. Enabling this path authorizes local Docker administrators to
+stage a signed claim for operator review.
+
+Run the matching native `enroll-agent` with `--local-pairing-container NAME`,
+`--state-directory ABS_PATH`, and `--insecure-http-test`. Use a fresh private
+directory for a new identity. In the signed-in dashboard, review the locally
+paired device and select **Add this computer**. Once the client finishes, use its
+`lan-agent --config … --foreground` handoff to send reports. This path uses the
+same credential issuance and activation checks as guided enrollment. The agent's
+reports and browser session still use the selected plaintext test transport.
+
+For a fresh `managed-operations-v3` test identity, apply
+`deploy/compose.http-complete-local-pairing.yaml` after the complete test Compose
+file. Use its separate manager config and volume. Select the extended profile
+explicitly with `--ack-managed-metadata` in addition to `--insecure-http-test`
+and use a new state directory. The client rejects a profile mismatch before
+creating an identity. This foreground path does not provision the separate
+systemd, journal, hostname/address, complete process/mount, full cached APT or
+socket-owner grants.
+
 HTTPS is optional **only in the separately selected `http-test` mode**. This can
 serve both the operator UI and agent API on a chosen LAN address. It is not a TLS
 verification bypass and the normal TLS profile does not fall back to it.

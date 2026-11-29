@@ -65,10 +65,18 @@ describe('private bilingual software history', () => {
         if (scenario === 'resource_limit') { expect(await screen.findByText(/complete comparison exceeded/)).toBeVisible(); expect(screen.getByText('1500')).toBeVisible(); }
         if (scenario === 'expired-counts') { expect(await screen.findByText('205')).toBeVisible(); expect(screen.queryByText(/Latest captures compared/)).toBeNull(); }
     });
-    it('keeps current inventory as default and does not query history until selected', async () => {
+    it('opens machine inventory by default and queries the other sources only when selected', async () => {
         const s = server(); render(<WindowsSoftwareWorkspace deviceId={softwareHistoryDevice} sessionKey="session-a"/>); await flush(); expect(s.state.requests).toHaveLength(0);
-        fireEvent.click(screen.getByRole('button', { name: 'Change history' })); await screen.findByRole('table'); fireEvent.click(screen.getByRole('button', { name: 'Current inventory' })); expect(rows()).toHaveLength(0);
-        fireEvent.click(screen.getByRole('button', { name: 'Change history' })); await screen.findByRole('table'); expect(s.state.requests.at(-1)!.cursor).toBe('');
+        const selectedAccountRequests = () => s.fetch.mock.calls.filter(([path]) => path.endsWith('/windows-selected-user-software/query'));
+        expect(screen.getByRole('button', { name: 'Machine registrations', pressed: true })).toBeVisible();
+        expect(selectedAccountRequests()).toHaveLength(0);
+        fireEvent.click(screen.getByRole('button', { name: 'Machine change history' })); await screen.findByRole('table');
+        fireEvent.click(screen.getByRole('button', { name: 'Selected user apps' })); await flush();
+        expect(selectedAccountRequests()).toHaveLength(1);
+        expect(rows()).toHaveLength(0);
+        fireEvent.click(screen.getByRole('button', { name: 'Machine registrations' })); await flush();
+        expect(selectedAccountRequests()).toHaveLength(1);
+        fireEvent.click(screen.getByRole('button', { name: 'Machine change history' })); await screen.findByRole('table'); expect(s.state.requests.at(-1)!.cursor).toBe('');
     });
     it.each(['blur', 'pagehide', 'hashchange', 'visibility'])('clears rows, details, search and cursors at %s', async event => {
         const s = server(); open(); await screen.findByRole('table'); fireEvent.click(screen.getByRole('button', { name: 'Next history page' })); await waitFor(() => expect(rows()[0]).toHaveTextContent('Fixture Software 0101'));

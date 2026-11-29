@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { WindowsHealthPolicyRow, windowsHealthBusyCopy, windowsHealthPolicyRowState } from './windows-health-policy-row';
+import type { WindowsHealthEditorControl } from './windows-health-policy-row';
 import { getProtectedRequestEpoch } from './api';
 import { Cpu, HardDrive, MemoryStick, RefreshCw } from 'lucide-react';
 import { inventoryAge } from './complete-packages-types';
@@ -64,7 +66,7 @@ function PolicyEditor({ policy, resource, c, allowed, scope }: { policy: Windows
         <div className="windows-capacity-actions"><button type="submit" className="button" disabled={!editable || !valid || !changed}>{resource.saving ? c.saving : c.save}</button><button type="button" className="text-button" disabled={!editable || !changed && !conflicted} onClick={() => { setDraft(null); setConflicted(false); }}>{c.cancel}</button></div>
     </form>;
 }
-export function WindowsCapacityPanel({ device, resource, sessionKey, metadataReady, admin, metric = 'disk', invalidateDraft = false }: { device: Device; resource: WindowsCapacityResource; sessionKey: string | null; metadataReady: boolean; admin: boolean; metric?: WindowsPercentageMetric; invalidateDraft?: boolean }) {
+export function WindowsCapacityPanel({ device, resource, sessionKey, metadataReady, admin, metric = 'disk', invalidateDraft = false, control, embedded = false }: { device: Device; resource: WindowsCapacityResource; sessionKey: string | null; metadataReady: boolean; admin: boolean; metric?: WindowsPercentageMetric; invalidateDraft?: boolean; control?: WindowsHealthEditorControl; embedded?: boolean }) {
     const [locale] = useLocale(), c = policyCopy(locale, metric), { elapsedMS } = resource, candidate = resource.view;
     const matchesMetric = resource.metric === metric && (metric === 'disk' ? candidate?.schemaVersion === 'tracebolt.windows-capacity-view.v1' : candidate?.schemaVersion === 'tracebolt.windows-resource-view.v1' && candidate.metric === metric);
     const Icon = metric === 'cpu' ? Cpu : metric === 'memory' ? MemoryStick : HardDrive;
@@ -72,27 +74,38 @@ export function WindowsCapacityPanel({ device, resource, sessionKey, metadataRea
     const view = authority && !resource.error && !resource.loading && !resource.saving ? candidate : null;
     const status = view ? windowsCapacityStatus(view, elapsedMS) : 'unknown';
     const editorScope = JSON.stringify([metric, device.id, sessionKey, getProtectedRequestEpoch(), resource.draftGeneration, invalidateDraft, admin, windowsCapacityDeviceEligible(device, device.id), resource.error === 'session' || resource.error === 'authority']);
+    if (control) {
+        const label = metric === 'cpu' ? 'CPU' : metric === 'memory' ? 'RAM' : locale === 'de' ? 'Systemlaufwerk' : 'System drive';
+        return <WindowsHealthPolicyRow title={c.title} label={label} state={windowsHealthPolicyRowState(resource, view?.policy, status, metadataReady)}
+            assessment={c[status]} variant={status === 'pressure' || status === 'pending' ? 'attention' : status === 'within-policy' ? 'ok' : undefined} admin={admin} control={control}/>;
+    }
+    const settings = <>
+        {!admin && <p>{c.readOnly}</p>}
+        <PolicyEditor key={editorScope} scope={editorScope} policy={view?.policy ?? null} resource={resource} c={c} allowed={admin}/>
+    </>;
     return <section className="windows-capacity" data-metric={metric} aria-label={c.title}>
-        <header><h2><Icon size={16} aria-hidden="true"/>{c.title}</h2><button type="button" className="text-button" disabled={resource.loading || resource.saving || !metadataReady || !sessionKey || !windowsCapacityDeviceEligible(device, device.id) || resource.error === 'session'} onClick={resource.refresh}><RefreshCw size={14} aria-hidden="true"/>{c.refresh}</button></header>
-        <p className="windows-capacity-scope">{c.scope}</p>
-        <div className="windows-capacity-assessment"><span>{c.status}</span><strong>{c[status]}</strong></div>
-        {!view && <p role="status">{resource.saving ? c.saving : resource.loading ? c.refreshing : resource.error ? c.unavailable : c.noAuthority}</p>}
+        <header><h2><Icon size={16} aria-hidden="true"/>{c.title}</h2>{!embedded && <button type="button" className="text-button" disabled={resource.loading || resource.saving || !metadataReady || !sessionKey || !windowsCapacityDeviceEligible(device, device.id) || resource.error === 'session'} onClick={resource.refresh}><RefreshCw size={14} aria-hidden="true"/>{c.refresh}</button>}</header>
+        <div className="windows-capacity-assessment" data-state={status}><span className="sr-only">{c.status}</span><strong>{c[status]}</strong></div>
+        {!view && <p role="status">{resource.saving ? c.saving : resource.loading ? c.refreshing : resource.error === 'busy' ? windowsHealthBusyCopy[locale] : resource.error && resource.error !== 'authority' ? c.unavailable : c.noAuthority}</p>}
         {resource.notice && <p role="status">{c[resource.notice]}</p>}
+        {embedded && settings}
         {view && <>
-            <dl className="windows-capacity-times"><div><dt>{c.threshold}</dt><dd>{view.policy.thresholdPercent} %</dd></div>{view.evaluatedAt && <Timestamp label={c.evaluated} value={view.evaluatedAt}/>}</dl>
+            {view.policy.enabled && <dl className="windows-capacity-times"><div><dt>{c.threshold}</dt><dd>{view.policy.thresholdPercent} %</dd></div>{view.evaluatedAt && <Timestamp label={c.evaluated} value={view.evaluatedAt}/>}</dl>}
             {status !== 'unknown' && view.observation && <Observation value={view.observation} c={c}/>}
             {status === 'unknown' && <p role="status">{c.stale}</p>}
-            <h3>{c.history}</h3>
-            {view.incidents.length === 0 ? <p>{c.empty}</p> : <ol className="windows-capacity-incidents">{view.incidents.map(row => <li key={row.id}>
+            {view.incidents.length === 0 ? view.policy.enabled && <p>{c.empty}</p> : <><h3>{c.history}</h3><ol className="windows-capacity-incidents">{view.incidents.map(row => <li key={row.id}>
                 <div className="windows-capacity-incident-heading"><strong>{row.resolvedAt ? row.closedReason === 'policy-changed' ? c.changed : c.recovered : c.open}</strong><span>{c.id}: <code>{row.id}</code></span></div>
                 <dl className="windows-capacity-times"><Timestamp label={c.opened} value={row.openedAt}/><Timestamp label={c.confirmed} value={row.lastConfirmedAt}/><div><dt>{c.threshold}</dt><dd>{row.thresholdPercent} %</dd></div><div><dt>{c.revision}</dt><dd>{row.policyRevision}</dd></div>{row.resolvedAt && <Timestamp label={c.resolved} value={row.resolvedAt}/>}</dl>
-                <details><summary>{c.opening}</summary><Observation value={row.openingObservation} c={c}/></details><details><summary>{c.high}</summary><Observation value={row.lastHighObservation} c={c}/></details>{row.recoveryObservation && <details><summary>{c.recovery}</summary><Observation value={row.recoveryObservation} c={c}/></details>}
-            </li>)}</ol>}
+                <details className="windows-incident-record"><summary>{locale === 'de' ? 'Messnachweise' : 'Observation evidence'}</summary>
+                    <section><h4>{c.opening}</h4><Observation value={row.openingObservation} c={c}/></section>
+                    <section><h4>{c.high}</h4><Observation value={row.lastHighObservation} c={c}/></section>
+                    {row.recoveryObservation && <section><h4>{c.recovery}</h4><Observation value={row.recoveryObservation} c={c}/></section>}
+                </details>
+            </li>)}</ol></>}
         </>}
-        <details className="windows-inventory-scope"><summary>{c.settings}</summary>
-            {!admin && <p>{c.readOnly}</p>}
-            <PolicyEditor key={editorScope} scope={editorScope} policy={view?.policy ?? null} resource={resource} c={c} allowed={admin}/>
-            <p>{c.rules}</p><p>{c.limits}</p><p>{c.scopeLimit}</p><p>{c.retention}</p>
+        <details className="windows-inventory-scope"><summary>{embedded ? (locale === 'de' ? 'Quelle und Prüfregeln' : 'Source and check rules') : c.settings}</summary>
+            {!embedded && settings}
+            <div className="windows-health-explanation"><p>{c.scope}</p><p>{c.rules}</p><p>{c.limits}</p><p>{c.scopeLimit}</p><p>{c.retention}</p></div>
         </details>
     </section>;
 }

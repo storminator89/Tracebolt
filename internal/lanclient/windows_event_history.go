@@ -164,6 +164,9 @@ func (s *windowsEventHistorySender) reportCapability(ctx context.Context, c wind
 	})
 }
 func (s *windowsEventHistorySender) Run(ctx context.Context) string {
+	return s.run(ctx, nil)
+}
+func (s *windowsEventHistorySender) run(ctx context.Context, heartbeat *windowsLogCapability[windowshistoryrequest.Consent]) string {
 	if s == nil {
 		return "disabled"
 	}
@@ -182,7 +185,7 @@ func (s *windowsEventHistorySender) Run(ctx context.Context) string {
 	if !c.Enabled {
 		s.discard()
 	}
-	if e := s.reportCapability(ctx, c); e != nil {
+	if e := heartbeat.report(ctx, s.now().UTC(), c, s.reportCapability); e != nil {
 		if errors.Is(e, errEventHistoryRejected) || errors.Is(e, ErrState) || errors.Is(e, windowshistorystate.ErrState) {
 			s.discard()
 			return "denied"
@@ -373,7 +376,7 @@ func runWindowsEventHistoryAttempt(ctx context.Context, s *windowsEventHistorySe
 	if s == nil {
 		return ""
 	}
-	bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
+	bounded, cancel := context.WithTimeout(ctx, windowsLogAttemptBudget)
 	defer cancel()
 	return s.Run(bounded)
 }

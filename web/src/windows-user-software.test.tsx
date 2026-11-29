@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { abortProtectedRequests, AUTH_REQUIRED_EVENT } from './api';
 import { useOperator } from './auth';
@@ -27,6 +27,21 @@ describe('selected-account bounded Software workspace',()=>{
   fireEvent.click(screen.getByRole('button',{name:locale==='en'?'Next software page':'Nächste Softwareseite'}));await screen.findByText('Selected App 0100');expect(s.state.requests.at(-1)!.accountContextId).toBe('d'.repeat(64));
   fireEvent.change(screen.getByRole('combobox',{name:locale==='en'?'Sources':'Quellen'}),{target:{value:'msix'}});expect(screen.queryByRole('table')).toBeNull();fireEvent.click(screen.getByRole('button',{name:locale==='en'?'Apply':'Anwenden'}));await screen.findByText('Selected App 0001');expect(s.state.requests.at(-1)).toMatchObject({source:'msix',cursor:'',accountContextId:'d'.repeat(64)});
   fireEvent.change(screen.getByRole('searchbox'),{target:{value:'0203'}});fireEvent.click(screen.getByRole('button',{name:locale==='en'?'Apply':'Anwenden'}));await screen.findByText('Selected App 0203');expect(document.querySelectorAll('tbody tr')).toHaveLength(1);expect(s.fetch.mock.calls.every(([path])=>!path.includes('?')&&!path.includes('capture')&&!path.includes('consent'))).toBe(true);
+ });
+ it('keeps an HKCU registration with no display name beside the captured MSIX identity', async () => {
+  const s = server(), [hkcu, msix] = s.state.rows;
+  hkcu.name = null;
+  hkcu.nameQuality = 'unavailable';
+  s.state.rows = [hkcu, msix];
+  s.state.complete = userSoftwareComplete(s.state.rows);
+  open();
+  const table = await screen.findByRole('table');
+  const unnamed = within(table).getByText('Display name unavailable').closest('tr')!;
+  expect(within(unnamed).getByText('HKCU')).toBeVisible();
+  expect(within(unnamed).getByText(`id:${hkcu.registrationId.slice(0, 12)}`)).toHaveAttribute('title', `id:${hkcu.registrationId}`);
+  const named = within(table).getByText(msix.name!).closest('tr')!;
+  expect(within(named).getByText('MSIX / Store')).toBeVisible();
+  expect(s.state.requests).toHaveLength(1);
  });
  it('shows both failed sources as unknown, never positive empty',async()=>{const s=server();s.state.kind='bothUnavailable';open();await screen.findByText('Neither source was available; no empty inventory is established.');expect(screen.getByText(/Partial coverage/)).toHaveTextContent('HKCU: Access denied · MSIX: Unsupported');expect(screen.queryByRole('table')).toBeNull()});
  it('gives the precise default-off source-candidate next step',async()=>{const s=server();s.state.kind='notConfigured';open();await screen.findByText('Off. Separate local consent and a foreground capture are required.');fireEvent.click(screen.getByText('Capture this account'));expect(screen.getByText(/--user-software-enable/)).toHaveTextContent('--apply --selected-user-software');expect(screen.getByText(/--user-software-enable/)).toHaveTextContent('Setup does not install or start it');expect(s.state.requests).toHaveLength(1)});

@@ -38,22 +38,22 @@ export async function windowsServiceHealthCompleteLegacyRead({route,base,prefix}
 }
 export async function exerciseWindowsServiceHealth({page,expect,locale,width,shot,setPhase,mark}){
  const de=locale==='de',c=windowsServiceHealthCopy[locale];
- mark('services-source');await page.getByRole('combobox',{name:completeServicePickerCopy[locale].sourceLabel,exact:true}).selectOption('preview');
- const panel=page.locator('.windows-service-health'),refresh=panel.getByRole('button',{name:c.refresh,exact:true});
+ const configure=page.getByRole('button',{name:de?'Konfigurieren: Dienste':'Configure: Services',exact:true});
+ mark('services-source');await configure.click();await page.getByRole('combobox',{name:completeServicePickerCopy[locale].sourceLabel,exact:true}).selectOption('preview');
+ const panel=page.locator('.windows-service-health'),refresh=page.getByRole('button',{name:de?'Status aktualisieren':'Refresh status',exact:true});
  const metadata=page.getByRole('button',{name:de?'Gerätedaten aktualisieren':'Refresh device metadata',exact:true});
  const read=async phase=>{mark(phase);setPhase(phase);await metadata.click();await expect(metadata).toBeEnabled();await refresh.click();await expect(refresh).toBeEnabled();};
  const capture=async label=>{expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);await panel.scrollIntoViewIfNeeded();await shot(page,`synthetic-windows-service-health-${label}-${width}-${locale}`,windowsServiceHealthDisclosure);};
  await read('services-disabled');await expect(panel.getByText(c.disabled,{exact:true})).toBeVisible();
- const settings=panel.getByText(c.settings,{exact:true});await expect(settings.locator('..')).not.toHaveAttribute('open','');await settings.click();
  const enabled=panel.getByRole('checkbox',{name:c.enable,exact:true}),save=panel.getByRole('button',{name:c.save,exact:true});
  await expect(enabled).not.toBeChecked();await expect(save).toBeDisabled();await enabled.check();await expect(save).toBeDisabled();
  await panel.getByRole('searchbox',{name:c.search,exact:true}).fill('background');const choice=panel.getByRole('checkbox',{name:/Fixture Background Service/});await choice.check();await expect(save).toBeEnabled();
  // A passive metadata/policy refresh preserves only the unsaved draft.
  await metadata.click();await expect(metadata).toBeEnabled();await expect(enabled).toBeChecked();await expect(panel.getByRole('button',{name:`${c.remove}: FixtureService`,exact:true})).toBeVisible();await expect(save).toBeEnabled();
  await panel.getByRole('button',{name:c.cancel,exact:true}).click();await expect(enabled).not.toBeChecked();await expect(save).toBeDisabled();await capture('disabled');
- await read('services-pending');await expect(enabled).toBeChecked();await expect(panel.locator('.windows-capacity-assessment').getByText(c.pending,{exact:true})).toBeVisible();await expect(save).toBeDisabled();await settings.click();await capture('pending');
+ await read('services-pending');await expect(enabled).toBeChecked();await expect(panel.locator('.windows-capacity-assessment').getByText(c.pending,{exact:true})).toBeVisible();await expect(save).toBeDisabled();await capture('pending');
  await read('services-attention');await expect(panel.locator('.windows-capacity-assessment').getByText(c.attention,{exact:true})).toBeVisible();await expect(panel.getByText('wservice_0000000000000001',{exact:true})).toBeVisible();const original=await panel.locator('.windows-service-checks time').first().getAttribute('datetime');await refresh.click();await expect(panel.locator('.windows-service-checks time').first()).toHaveAttribute('datetime',original);await capture('attention');
  await read('services-unknown');await expect(panel.locator('.windows-capacity-assessment').getByText(c.unknown,{exact:true})).toBeVisible();await expect(panel.getByText(c.open,{exact:true})).toBeVisible();await expect(panel.locator('.windows-service-checks time')).toHaveCount(0);await capture('unknown');
  await read('services-recovered');await expect(panel.getByText(c.running,{exact:true})).toBeVisible();await expect(panel.getByText(c.recovered,{exact:true})).toBeVisible();await capture('recovered');
- await read('services-policy-changed');await expect(panel.getByText(c.changed,{exact:true})).toBeVisible();await expect(panel.getByText(c.recovered,{exact:true})).toHaveCount(0);await expect(panel.getByText(c.recovery,{exact:true})).toHaveCount(0);await capture('policy-changed');
+ await read('services-policy-changed');await expect(panel.getByText(c.changed,{exact:true})).toBeVisible();await expect(panel.getByText(c.recovered,{exact:true})).toHaveCount(0);await expect(panel.getByText(c.recovery,{exact:true})).toHaveCount(0);await capture('policy-changed');await configure.click();
 }

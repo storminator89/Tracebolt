@@ -6,6 +6,28 @@ This slice connects [cached WUA inspection](windows-update-inspection.md) to the
 existing Windows sender, signed manager admission, private operator view and UI.
 It does not provide CVE coverage, online detection or update installation.
 
+## Optional foreground report from a Windows user account
+
+Some Windows configurations deny WUA reads to `LocalService` even though the
+signed-in user's token can read the history and cache. The separate
+`windows-account-updates` reader runs once in a non-elevated interactive Windows
+session. Enable `windowsAccountUpdatesEnabled` only on an HTTPS LAN manager
+with Windows enrollment. In **Inventory → Updates**, a signed-in operator can
+prepare a one-time upload code for the existing Windows device. The code lasts
+up to ten minutes and stops working when the initiating session ends or the
+device's access changes.
+
+Run the reviewed Windows build with `--manager-origin` set to the exact HTTPS
+dashboard origin and `--server-ca` pointing to its verified public root
+certificate. Copy the dashboard code in the Windows browser before starting the
+reader. Type `PASTE` to read and send the report with that code. Alternatively,
+type `READ` and enter the code at the hidden prompt after collection. The reader
+uses the same bounded offline cache and
+history fields. The original capture time governs the report's 24-hour display
+window. Reports are held in manager memory and disappear on restart. The
+dashboard labels them as observations from the Windows user account. Windows
+build and reboot indicators continue to come from the installed service.
+
 ## Explicit local scope
 
 The independent scope is `windows-cached-update-inspection-v1`. An owned existing
@@ -45,7 +67,8 @@ collector. The installed sender therefore uses `internal/windowsupdateworker`:
   exact sender binding, grant ID, base generation and original capture time.
   At most 24 KiB of canonical snapshot data returns through stdout. Stderr goes
   to the null device. No secrets are inherited through environment variables;
-  Windows receives only `SystemRoot` derived from the OS, not ambient input.
+  The worker receives only the OS-derived system paths needed to resolve its
+  Windows installation and protected state.
 - Before private state or WUA access, the child verifies the inherited restricted
   LocalService identity, exact enabled owning service SID and privilege set.
   Generic LocalService membership is insufficient. It obtains its actual creator

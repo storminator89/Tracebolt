@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { APIError, AUTH_REQUIRED_EVENT, getProtectedRequestEpoch, mutateRaw, request } from './api';
+import { APIError, AUTH_REQUIRED_EVENT, getProtectedRequestEpoch, mutateRaw } from './api';
+import { readWindowsHealthView } from './windows-health-read';
 import { hasLogoutIntent } from './auth';
 import { inventoryAge } from './complete-packages-types';
 import { acceptWindowsCapacityClock, windowsCapacityElapsed } from './windows-capacity-clock';
 import { validWindowsCapacityDeviceId, validWindowsCapacityThreshold, validWindowsCapacityTimestamp, validWindowsPercentageView, WINDOWS_CAPACITY_VIEW_BYTES } from './windows-capacity-types';
 import type { WindowsCapacityPolicy, WindowsPercentageMetric, WindowsPercentageView } from './windows-capacity-types';
 
-export type WindowsCapacityFailure = 'invalid' | 'unavailable' | 'timeout' | 'session' | 'authority' | 'clock';
+export type WindowsCapacityFailure = 'invalid' | 'busy' | 'unavailable' | 'timeout' | 'session' | 'authority' | 'clock';
 export type WindowsCapacityNotice = 'saved' | 'uncertain' | 'conflict' | null;
 type Anchor = { mono: number; wall: number };
 type Accepted = { key: string; epoch: number; view: WindowsPercentageView; started: Anchor };
@@ -67,7 +68,7 @@ export function useWindowsCapacity(deviceId: string, enabled: boolean, sessionKe
                 return true;
             };
             try {
-                const response: unknown = await request(`/devices/${encodeURIComponent(deviceId)}/${endpoint}`, { signal: controller.signal }, WINDOWS_CAPACITY_VIEW_BYTES);
+                const response = await readWindowsHealthView(`/devices/${encodeURIComponent(deviceId)}/${endpoint}`, controller.signal, WINDOWS_CAPACITY_VIEW_BYTES, active);
                 if (!active()) return;
                 if (!validWindowsPercentageView(response, deviceId, metric)) { clear('invalid'); return; }
                 const floor = policyFloor.current?.policy;
@@ -89,7 +90,8 @@ export function useWindowsCapacity(deviceId: string, enabled: boolean, sessionKe
             } catch (caught) {
                 if (!active()) return;
                 if (caught instanceof APIError && caught.status === 401) lock();
-                else clear(caught instanceof APIError && [403, 404, 410].includes(caught.status ?? 0) ? 'authority' : 'unavailable');
+                else if (caught instanceof APIError && caught.status === 429) clear('busy');
+                else clear(caught instanceof APIError && [403, 404, 409, 410].includes(caught.status ?? 0) ? 'authority' : 'unavailable');
             } finally {
                 if (current === revision) { window.clearTimeout(pending?.timeout); pending = null; if (alive) setLoading(false); }
             }

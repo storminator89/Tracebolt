@@ -350,7 +350,7 @@ func (s *localStore) Read(name string) ([]byte, error) {
 }
 
 // Write durably creates a private temporary, then atomically publishes it.
-// First writes use RENAME_NOREPLACE. Replacements require the previous file to
+// First writes require no-replace publication. Replacements require the previous file to
 // match its validated snapshot immediately before rename. Any uncertain result
 // fails closed; no path ever unlinks a leftover temporary or unrelated file.
 func (s *localStore) Write(name string, raw []byte) (result error) {
@@ -393,8 +393,10 @@ func (s *localStore) Write(name string, raw []byte) (result error) {
 	if _, exists := s.files[name]; exists {
 		flags = 0
 	}
-	if s.ops.rename(dfd, storeTempName, dfd, name, flags) != nil {
-		return ErrState
+	if err := s.ops.rename(dfd, storeTempName, dfd, name, flags); err != nil {
+		if flags == 0 || (!errors.Is(err, unix.EINVAL) && !errors.Is(err, unix.EOPNOTSUPP)) || publishFirstLink(dfd, name, current) != nil {
+			return ErrState
+		}
 	}
 	// A successful rename can update ctime. Take its post-rename snapshot only
 	// after checking that it is still the exact inode and bytes we wrote.
@@ -407,6 +409,22 @@ func (s *localStore) Write(name string, raw []byte) (result error) {
 		return ErrState
 	}
 	return s.verify("")
+}
+
+// Some encrypted filesystems support atomic Linkat but not RENAME_NOREPLACE.
+// A link can never overwrite a target. Check both names before removing our
+// temporary. An interruption leaves a temporary and the store fails closed.
+func publishFirstLink(dfd int, name string, expected unix.Stat_t) error {
+	var source, target unix.Stat_t
+	if unix.Fstatat(dfd, storeTempName, &source, unix.AT_SYMLINK_NOFOLLOW) != nil || !storePrivateFile(source) || !storeUnchanged(expected, source) ||
+		unix.Linkat(dfd, storeTempName, dfd, name, 0) != nil {
+		return ErrState
+	}
+	if unix.Fstatat(dfd, storeTempName, &source, unix.AT_SYMLINK_NOFOLLOW) != nil || unix.Fstatat(dfd, name, &target, unix.AT_SYMLINK_NOFOLLOW) != nil ||
+		!storeSameFile(expected, source) || !storeSameFile(expected, target) || source.Nlink != 2 || target.Nlink != 2 {
+		return ErrState
+	}
+	return unix.Unlinkat(dfd, storeTempName, 0)
 }
 
 func (s *localStore) openTelemetry() error {

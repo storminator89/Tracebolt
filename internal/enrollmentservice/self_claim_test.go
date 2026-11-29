@@ -11,6 +11,7 @@ import (
 	"errors"
 	"localrmm/internal/enrollmentcrypto"
 	"localrmm/internal/enrollmentstate"
+	"localrmm/internal/enrollmentstore"
 	"path/filepath"
 	"testing"
 )
@@ -66,6 +67,51 @@ func TestSelfClaimRequiresProofAndOperatorApproval(t *testing.T) {
 				t.Fatal("credential mismatch", err)
 			}
 		})
+	}
+}
+
+func TestLocalClaimBindsProofAndStillRequiresApproval(t *testing.T) {
+	for _, profile := range []string{enrollmentcrypto.CollectionProfile, enrollmentcrypto.CollectionProfileComplete} {
+		t.Run(profile, func(t *testing.T) { testLocalClaimApproval(t, profile) })
+	}
+}
+
+func testLocalClaimApproval(t *testing.T, profile string) {
+	t.Helper()
+	f := newFixture(t, "http-test")
+	if f.config.Binding.CollectionProfile != profile {
+		f.config.Binding.CollectionProfile = profile
+		f.path = filepath.Join(t.TempDir(), "private", "local-pairing.db")
+		f.restart(t)
+	}
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{38}, 32))
+	c := challenge(t, f, id("invite", 90), id("claim", 90), "claim")
+	message, err := enrollmentcrypto.ClaimSigningMessage(c.Context, id("request", 90), csr, secret, f.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(map[string]string{"schemaVersion": enrollmentcrypto.ClaimVersion, "managerInstanceId": c.Context.ManagerInstanceID, "profile": c.Context.Profile, "origin": c.Context.Origin, "collectionProfile": c.Context.CollectionProfile, "invitationId": c.Context.InvitationID, "claimId": c.Context.ClaimID, "requestId": id("request", 90), "challenge": c.Context.Challenge, "invitationSecret": secret, "csr": base64.RawStdEncoding.EncodeToString(csr), "proof": base64.RawStdEncoding.EncodeToString(ed25519.Sign(key, message))})
+	if _, err := f.service.SelfClaim(context.Background(), c.Context.Challenge, body); !errors.Is(err, ErrPlatform) {
+		t.Fatal("HTTP self-claim admitted through ordinary transport", err)
+	}
+	pending, err := f.service.LocalClaim(context.Background(), c.Context.Challenge, body)
+	if err != nil || pending.State != enrollmentstate.ClaimedPending || !enrollmentstore.IsLocalPairing(pending) {
+		t.Fatal("local claim was not bound and staged", err)
+	}
+	c, proof := status(t, f, pending.InvitationID, pending.Claim.ClaimID, "credential", 91, key)
+	if _, err := f.service.CredentialEnvelope(context.Background(), c.Context.Challenge, proof); err == nil {
+		t.Fatal("local claim received a credential before approval")
+	}
+	if _, err := f.service.Approve(context.Background(), pending.InvitationID, id("request", 92), pending.Claim.KeyFingerprint, pending.Revision); err != nil {
+		t.Fatal("local claim could not be approved", err)
 	}
 }
 

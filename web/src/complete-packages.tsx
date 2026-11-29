@@ -59,13 +59,13 @@ function CompletePackages({ deviceId }: { deviceId: string }) {
     const number = (value: number) => new Intl.NumberFormat(locale).format(value);
     const field = (name: string, value: string) => <div><dt>{name}</dt><dd>{value}</dd></div>;
     const captureDetails = view && (selected || view.transfer || view.failure) && <details className="inventory-capture-details"><summary>{labels.capture}</summary>
+        <p className="package-note">{labels.searchHint}</p>
         {selected && <dl className="package-facts">{field(labels.generation, selected.binding.generationId)}{field(labels.sequence, selected.binding.sequence)}{field(labels.collected, selected.manifest.collectedAt)}{field(labels.completed, selected.completedAt)}{field(labels.retained, selected.retainedUntil)}</dl>}
         {view.transfer && <section aria-label={labels.transfer}><h4>{labels.transfer}</h4><p>{labels[view.transfer.state === 'expired' ? 'transferExpired' : view.transfer.state]}</p><dl className="package-facts">{field(labels.accepted, `${number(view.transfer.acceptedRows)} / ${number(view.transfer.declaredRows)}`)}{field(labels.chunks, `${number(view.transfer.acceptedChunks)} / ${number(view.transfer.expectedChunks)}`)}{field(labels.collected, view.transfer.collectedAt)}</dl></section>}
         {view.failure && <section aria-label={labels.failure}><h4>{labels.failure}</h4><dl className="package-facts">{field(labels.attempted, view.failure.attemptedAt)}{field(labels.sequence, view.failure.sequence)}</dl></section>}
     </details>;
     return <div className="package-observations complete-packages" aria-labelledby={id} aria-busy={resource.loading}>
         <header className="package-heading"><h3 id={id}>{labels.title}</h3><button className="button small" type="button" disabled={resource.loading || resource.error === 'session'} onClick={resource.refresh} aria-label={labels.refresh} title={labels.refresh}><RefreshCw size={14}/>{locale === 'de' ? 'Aktualisieren' : 'Refresh'}</button></header>
-        <p className="package-note">{labels.intro}</p>
         <InventoryLiveStatus state={resource.liveState}/>
         {resource.loading && <p role="status"><LoaderCircle size={16} className="spin"/>{labels.loading}</p>}
         {resource.error && <p className="package-error" role="alert"><TriangleAlert size={16}/>{labels[resource.error]}</p>}
@@ -80,7 +80,7 @@ function CompletePackages({ deviceId }: { deviceId: string }) {
             {view.failure && <p className="package-error" role="status">{labels.failure}: {labels[view.failure.reason]}</p>}
             {(view.failure || view.transfer && view.transfer.state !== 'complete') && <p className="package-note">{labels.transferNote}</p>}
             {visible && <section>
-                <form className="complete-package-search" onSubmit={event => { event.preventDefault(); resource.startSearch(); }}><label htmlFor={`${id}-search`}>{labels.search}</label><div><input id={`${id}-search`} type="search" value={resource.search} maxLength={128} onChange={event => resource.changeSearch(event.target.value)} autoComplete="off" spellCheck={false}/><button type="submit" className="button" disabled={resource.loading}><Search size={15}/>{labels.submit}</button></div><p className="package-note">{labels.searchHint}</p></form>
+                <form className="complete-package-search" onSubmit={event => { event.preventDefault(); resource.startSearch(); }}><label htmlFor={`${id}-search`}>{labels.search}</label><div><input id={`${id}-search`} type="search" value={resource.search} maxLength={128} onChange={event => resource.changeSearch(event.target.value)} autoComplete="off" spellCheck={false}/><button type="submit" className="button" disabled={resource.loading}><Search size={15}/>{labels.submit}</button></div></form>
                 {page && <dl className="package-counts inventory-summary">{field(labels.scanned, `${number(resource.scanned)} / ${number(page.totalRows)}`)}{field(labels.matches, number(resource.matches))}{field(labels.shown, number(page.items.length))}</dl>}
                 {captureDetails}
                 {page && <>
@@ -90,6 +90,7 @@ function CompletePackages({ deviceId }: { deviceId: string }) {
             </section>}
             {!visible && captureDetails}
         </>}
+        <p className="package-note">{labels.intro}</p>
         <p className="package-note package-retention"><Info size={16}/>{labels.retention}</p>
     </div>;
 }

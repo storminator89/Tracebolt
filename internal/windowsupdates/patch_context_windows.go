@@ -18,7 +18,11 @@ type nativePatchSource struct{ source *nativeSource }
 type nativeHistoryRows struct{ rows *automation }
 
 func openPatchNative(ctx context.Context) (windowspatchcontext.Source, error) {
-	s, e := openNative(ctx)
+	return openPatch(ctx, openNative)
+}
+
+func openPatch(ctx context.Context, open OpenSource) (windowspatchcontext.Source, error) {
+	s, e := open(ctx)
 	if e != nil {
 		return nil, patchError(e)
 	}

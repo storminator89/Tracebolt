@@ -1,10 +1,18 @@
-.device-security-sources { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.device-legacy-sources { margin: 16px 0; font-size: 13px; }
-.device-legacy-sources summary { cursor: pointer; color: var(--secondary); }
-.device-legacy-sources label { display: block; margin: 10px 0 6px; }
-.device-legacy-sources select { max-width: 100%; min-height: 38px; padding: 8px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; }
-.inventory-legacy-source { margin: 12px 0 18px; }
-.inventory-legacy-source button { margin-top: 12px; }
-.inventory-preview-intro { padding: 16px 0; }
+/* Hallmark · app: device security · genre: modern-minimal · theme: Tracebolt · redesign: full · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · route to real evidence with one compact source switch. */
+.device-security-heading,.device-security-sources { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem var(--space-md); }
+.device-security-heading { justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: .45rem; }
+.device-security-sources .text-button { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.4rem; }
+.device-security-sources .text-button:hover,.device-security-sources .text-button:active { color: var(--accent); }
+.device-security-workspace .device-legacy-sources { display: flex; align-items: center; gap: .35rem .6rem; flex-wrap: wrap; min-width: 0; font-size: var(--text-meta); color: var(--secondary); }
+.device-security-workspace .device-legacy-sources select { max-width: 100%; min-height: 2.4rem; padding: .35rem .5rem; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-section); }
+.device-security-workspace :is(button,select,summary):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.device-security-workspace>.security-panel,.device-security-workspace>.package-disclosure { border: 0; border-block: 1px solid var(--line); border-radius: 0; background: transparent; }
+.device-security-workspace>.security-panel .security-heading,.device-security-workspace>.package-disclosure .package-disclosure-toggle { padding-inline: 0; }
+.device-security-workspace>.security-panel .security-symbol { display: none; }
+@media(max-width:680px){.device-security-sources .text-button,.device-security-workspace .device-legacy-sources select{min-height:2.75rem}}
+.inventory-legacy-source { margin: var(--space-sm) 0 var(--space-md); font-size: var(--text-meta); }
+.inventory-legacy-source summary { cursor: pointer; color: var(--secondary); }
+.inventory-legacy-source button { margin-top: var(--space-sm); }
+.inventory-preview-intro { padding: var(--space-md) 0; }
 .inventory-preview-intro p { color: var(--secondary); line-height: 1.6; }
-@media (max-width: 680px) { .device-security-sources .button { min-height: 44px; } }

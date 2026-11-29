@@ -26,7 +26,7 @@ describe('actual SQLite software pages through protected UI', () => {
             const vector = query.search ? later : first; expect(query).toEqual(vector.query); return reply(clocked(vector.page, began));
         }));
         render(<WindowsFullSoftwarePanel deviceId={first.page.deviceId} sessionKey="fixture"/>); await screen.findByText('InventedSoftware00000'); expect(document.querySelectorAll('tbody tr')).toHaveLength(100);
-        expect(screen.getByText(locale === 'en' ? 'Captured' : 'Erfasst').nextElementSibling).toHaveTextContent('2051');
+        expect(screen.getByText(locale === 'en' ? 'Registrations captured' : 'Erfasste Registrierungen').nextElementSibling).toHaveTextContent('2051');
         fireEvent.change(screen.getByRole('searchbox'), { target: { value: later.query.search } }); fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Apply' : 'Anwenden' }));
         await screen.findByText('InventedSoftware02049'); expect(document.querySelectorAll('tbody tr')).toHaveLength(1); expect(sent).toHaveLength(2); expect(screen.getByText(locale === 'en' ? 'Matching' : 'Treffer').nextElementSibling).toHaveTextContent('1');
         expect(document.querySelector('.windows-full-software-details')).not.toHaveAttribute('open');
@@ -47,8 +47,10 @@ describe('actual SQLite software pages through protected UI', () => {
         render(<WindowsFullSoftwareTable page={page} locale={locale}/>);
         expect(document.querySelectorAll('tbody tr')).toHaveLength(4);
         expect(new Set(Array.from(document.querySelectorAll('tbody tr')).map(row => row.getAttribute('data-registration-id'))).size).toBe(4);
-        expect(screen.getAllByText(locale === 'en' ? 'Unavailable' : 'Nicht verfügbar')).toHaveLength(3);
-        expect(screen.getAllByText(locale === 'en' ? 'Empty value' : 'Leerer Wert')).toHaveLength(3);
+        expect(screen.getAllByText(locale === 'en' ? 'Unavailable' : 'Nicht verfügbar')).toHaveLength(2);
+        expect(screen.getByText(locale === 'en' ? 'Display name unavailable' : 'Anzeigename nicht verfügbar')).toBeVisible();
+        expect(screen.getAllByText(locale === 'en' ? 'Empty value' : 'Leerer Wert')).toHaveLength(2);
+        expect(screen.getByText(locale === 'en' ? 'Display name empty' : 'Anzeigename leer')).toBeVisible();
         expect(screen.getAllByText('HKLM 32').length).toBeGreaterThan(0); expect(screen.getAllByText('HKLM 64').length).toBeGreaterThan(0);
     });
     it('renders exact offset700 without client sorting and bounds repeated work to one100-row page', () => {

@@ -15,12 +15,12 @@ const copy = {
         configure: 'Add targets', edit: 'Edit targets', enable: 'Enable checks', disable: 'Disable checks', save: 'Save draft', confirmEnable: 'Confirm enable', confirmDisable: 'Confirm disable',
         readonly: 'Application-check setup requires administrator permission.', external: 'Read-only targets from the manager’s startup file.', unavailable: 'Managed application-check setup is unavailable on this manager.',
         blocked: 'The manager has stopped checks and blocked changes. Review its configuration and storage before restarting.',
-        interval: 'Interval (seconds)', intervalHelp: '60–3600 seconds after each completed round.', target: 'Target', id: 'Target ID', kind: 'Type', url: 'URL', dnsHost: 'Hostname', tcpHost: 'Hostname or IP address', port: 'Port', ips: 'Allowed IP addresses',
+        interval: 'Interval (seconds)', intervalHelp: '60–3600 seconds after each completed round.', target: 'Target', id: 'Target ID', kind: 'Type', webKind: 'Web (HTTP or HTTPS)', dnsKind: 'DNS lookup', tcpKind: 'TCP connection', url: 'URL', dnsHost: 'Hostname', tcpHost: 'Hostname or IP address', port: 'Port', ips: 'Allowed IP addresses',
         ipsHelp: '1–16 exact IPs; commas or new lines, no ranges. Every resolved address must match.', targetHelp: 'Use a fixed, side-effect-free target. No credentials, query strings, headers or request bodies.',
         privateAck: 'I approve private-LAN access to this exact target and its listed IP addresses.', httpAck: 'I accept unencrypted HTTP requests to this exact target.', add: 'Add target', remove: 'Remove target',
         saveNote: 'Saves a validated draft and stops previous checks. Checks stay off.',
         invalid: 'Check settings are invalid: use unique IDs (a–z, 0–9, _ or -), valid fixed destinations, exact allowed IPs and the required acknowledgements.', invalidInterval: 'Enter a whole interval from 60 to 3600 seconds.',
-        review: 'Review saved targets', every: 'Seconds after each round', allowed: 'Allowed IPs', private: 'Private LAN approved', plaintextTarget: 'Plaintext HTTP approved',
+        review: 'Review saved targets', every: 'seconds after each round', allowed: 'Allowed IPs', private: 'Private LAN approved', plaintextTarget: 'Plaintext HTTP approved',
         managerAck: 'I understand these checks run from the management server, not from the agents.',
         destinationsAck: 'I approve recurring checks to exactly these saved destinations and IP addresses at this interval.',
         transportAck: 'I understand this HTTP-test connection exposes target settings and approvals between this browser and the manager.',
@@ -37,7 +37,7 @@ const copy = {
         configure: 'Ziele hinzufügen', edit: 'Ziele bearbeiten', enable: 'Prüfungen aktivieren', disable: 'Prüfungen deaktivieren', save: 'Entwurf speichern', confirmEnable: 'Aktivierung bestätigen', confirmDisable: 'Deaktivierung bestätigen',
         readonly: 'Die Einrichtung von Anwendungsprüfungen erfordert Administratorrechte.', external: 'Schreibgeschützte Ziele aus der Startdatei des Managers.', unavailable: 'Die verwaltete Einrichtung von Anwendungsprüfungen ist auf diesem Manager nicht verfügbar.',
         blocked: 'Der Manager hat Prüfungen gestoppt und Änderungen gesperrt. Vor einem Neustart Konfiguration und Speicher prüfen.',
-        interval: 'Intervall (Sekunden)', intervalHelp: '60–3600 Sekunden nach jeder abgeschlossenen Prüfrunde.', target: 'Ziel', id: 'Ziel-ID', kind: 'Typ', url: 'URL', dnsHost: 'Hostname', tcpHost: 'Hostname oder IP-Adresse', port: 'Port', ips: 'Erlaubte IP-Adressen',
+        interval: 'Intervall (Sekunden)', intervalHelp: '60–3600 Sekunden nach jeder abgeschlossenen Prüfrunde.', target: 'Ziel', id: 'Ziel-ID', kind: 'Typ', webKind: 'Web (HTTP oder HTTPS)', dnsKind: 'DNS-Abfrage', tcpKind: 'TCP-Verbindung', url: 'URL', dnsHost: 'Hostname', tcpHost: 'Hostname oder IP-Adresse', port: 'Port', ips: 'Erlaubte IP-Adressen',
         ipsHelp: '1–16 exakte IPs; Kommas oder Zeilenumbrüche, keine Bereiche. Jede aufgelöste Adresse muss übereinstimmen.', targetHelp: 'Ein festes Ziel ohne Seiteneffekte verwenden. Keine Zugangsdaten, Abfrageparameter, Header oder Anfrageinhalte.',
         privateAck: 'Ich erlaube den Zugriff auf dieses genaue Ziel und seine aufgeführten IP-Adressen im privaten LAN.', httpAck: 'Ich akzeptiere unverschlüsselte HTTP-Anfragen an dieses genaue Ziel.', add: 'Ziel hinzufügen', remove: 'Ziel entfernen',
         saveNote: 'Speichert einen geprüften Entwurf und stoppt bisherige Prüfungen. Prüfungen bleiben aus.',
@@ -123,14 +123,23 @@ function useApplicationSettings(clearForm: () => void, conceal: () => void) {
     return { view: viewEpoch.current === getProtectedRequestEpoch() && !hasLogoutIntent() ? view : null, busy, locked, failure, notice, refresh: () => commands.current.read(), write: (value: ApplicationCheckSettingsChange) => commands.current.write(value), dismiss: () => commands.current.dismiss() };
 }
 function SavedTargets({ view, labels }: { view: ApplicationCheckSettings; labels: Labels }) {
-    return <div className="check-settings-snapshot"><p>{labels.every}: <strong>{view.intervalSeconds}</strong></p><ol>{view.targets.map(target => <li key={target.id}><strong>{target.id} · {target.kind === 'http' ? 'HTTP / HTTPS' : target.kind.toUpperCase()}</strong><span className="check-settings-destination">{target.kind === 'http' ? target.url : target.kind === 'tcp' ? `${target.host.includes(':') ? `[${target.host}]` : target.host}:${target.port}` : target.host}</span><span>{labels.allowed}: {target.allowedAddresses.join(', ')}</span>{target.allowPrivateLAN && <span>{labels.private}</span>}{target.kind === 'http' && target.plaintextHTTPAcknowledged && <span>{labels.plaintextTarget}</span>}</li>)}</ol></div>;
+    return <div className="check-settings-snapshot">
+        <p><strong>{view.intervalSeconds}</strong> {labels.every}</p>
+        <ol>{view.targets.map(target => <li key={target.id}>
+            <div className="check-settings-target-name"><strong>{target.id}</strong><span>{target.kind === 'http' ? 'HTTP / HTTPS' : target.kind.toUpperCase()}</span></div>
+            <span className="check-settings-destination">{target.kind === 'http' ? target.url : target.kind === 'tcp' ? `${target.host.includes(':') ? `[${target.host}]` : target.host}:${target.port}` : target.host}</span>
+            <span>{labels.allowed}: {target.allowedAddresses.join(', ')}</span>
+            {target.allowPrivateLAN && <span>{labels.private}</span>}
+            {target.kind === 'http' && target.plaintextHTTPAcknowledged && <span>{labels.plaintextTarget}</span>}
+        </li>)}</ol>
+    </div>;
 }
 function TargetForm({ draft, index, count, labels, change, remove }: { draft: Draft; index: number; count: number; labels: Labels; change: (draft: Draft) => void; remove: () => void }) {
     const help = useId();
     const patch = (field: keyof Draft, value: string) => change({ ...draft, [field]: value, privateAck: false, httpAck: false });
     return <fieldset className="check-settings-target"><legend>{labels.target} {index + 1}</legend><div className="check-settings-fields">
         <label>{labels.id}<input value={draft.id} maxLength={48} spellCheck={false} autoCapitalize="none" onChange={event => patch('id', event.target.value)}/></label>
-        <label>{labels.kind}<select value={draft.kind} onChange={event => change(emptyTarget(event.target.value as Draft['kind'], draft.id))}><option value="http">HTTP / HTTPS</option><option value="dns">DNS</option><option value="tcp">TCP</option></select></label>
+        <label>{labels.kind}<select value={draft.kind} onChange={event => change(emptyTarget(event.target.value as Draft['kind'], draft.id))}><option value="http">{labels.webKind}</option><option value="dns">{labels.dnsKind}</option><option value="tcp">{labels.tcpKind}</option></select></label>
         {draft.kind === 'http' ? <label className="check-settings-wide">{labels.url}<input type="text" value={draft.url} maxLength={1024} spellCheck={false} autoCapitalize="none" onChange={event => patch('url', event.target.value)}/></label> : <label className={draft.kind === 'dns' ? 'check-settings-wide' : ''}>{draft.kind === 'dns' ? labels.dnsHost : labels.tcpHost}<input value={draft.host} maxLength={253} spellCheck={false} autoCapitalize="none" onChange={event => patch('host', event.target.value)}/></label>}
         {draft.kind === 'tcp' && <label>{labels.port}<input type="text" inputMode="numeric" value={draft.port} maxLength={5} onChange={event => patch('port', event.target.value)}/></label>}
         <label className="check-settings-wide">{labels.ips}<textarea value={draft.ips} maxLength={1024} rows={2} spellCheck={false} autoCapitalize="none" aria-describedby={help} onChange={event => patch('ips', event.target.value)}/></label>
@@ -184,11 +193,14 @@ function ApplicationCheckSettingsContent({ insecureTestMode, initialAdd }: { ins
     };
     const close = () => { entryPending.current = false; focusDraft.current = false; dismiss(); setExpanded(false); toggle.current?.focus(); };
     return <section ref={section} className="panel check-settings application-check-settings" aria-labelledby={heading} onKeyDown={event => { if (event.key === 'Escape' && expanded) { event.preventDefault(); close(); } }}>
-        <div className="check-settings-heading"><h2 id={heading}><button ref={toggle} className="check-settings-toggle" aria-expanded={expanded} aria-controls={body} onClick={() => expanded ? close() : setExpanded(true)}><Activity size={17}/>{labels.title}<ChevronDown size={15}/></button></h2><span className="check-settings-state">{view ? view.configured ? `${view.targets.length} · ${view.enabled ? labels.on : labels.off}` : labels.unconfigured : busy === 'read' ? labels.loading : labels.unknown}</span><button className="icon-button" aria-label={labels.refresh} disabled={!!busy || locked} onClick={refresh}><RefreshCw size={15}/></button></div>
+        <div className="check-settings-heading"><h2 id={heading}><button ref={toggle} className="check-settings-toggle" aria-expanded={expanded} aria-controls={body} onClick={() => expanded ? close() : setExpanded(true)}><Activity size={17}/>{labels.title}<ChevronDown size={15}/></button></h2><span className="check-settings-state">{view ? view.configured ? `${view.targets.length} ${locale === 'de' ? (view.targets.length === 1 ? 'Ziel' : 'Ziele') : (view.targets.length === 1 ? 'target' : 'targets')}, ${view.enabled ? labels.on : labels.off}` : labels.unconfigured : busy === 'read' ? labels.loading : labels.unknown}</span><button className="icon-button" aria-label={labels.refresh} disabled={!!busy || locked} onClick={refresh}><RefreshCw size={15}/></button></div>
         {failure && <p className="check-settings-notice" role="alert">{labels[failure]}</p>}{notice && <p className="check-settings-notice" role="status">{labels[notice]}</p>}{busy === 'write' && <p className="check-settings-notice" role="status">{labels.working}</p>}
         {expanded && <div id={body} className="check-settings-body">
-            <p>{applicationCheckEntryCopy[locale].examples}</p>
-            {editor === null && <p>{labels.intro}</p>}{insecureTestMode && <p className="check-settings-warning">{labels.transportNote}</p>}
+            {(editor === 'save' || editor === null && view?.configured === false) && <details className="check-settings-examples">
+                <summary>{locale === 'de' ? 'Beispiele für Prüfziele' : 'Example check targets'}</summary>
+                <p>{applicationCheckEntryCopy[locale].examples}</p>
+                <p>{labels.intro}</p>
+            </details>}{insecureTestMode && <p className="check-settings-warning">{labels.transportNote}</p>}
             {view?.mode === 'external' && <p>{labels.external}</p>}{view?.mode === 'unavailable' && <p>{labels.unavailable}</p>}{view?.blocked && <p role="alert">{labels.blocked}</p>}
             {view?.configured && editor !== 'save' && <>{editor === 'enable' && <h3>{labels.review}</h3>}<SavedTargets view={view} labels={labels}/></>}
             {editable && editor === null && <div className="check-settings-actions"><button className="button" onClick={() => choose('save')}>{view.configured ? labels.edit : labels.configure}</button>{view.configured && <button className="button" onClick={() => choose(view.enabled ? 'disable' : 'enable')}>{view.enabled ? labels.disable : labels.enable}</button>}</div>}

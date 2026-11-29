@@ -105,7 +105,9 @@ text and cursors stay in bodies. Request fields are search, sort, limit and
 cursor. Sorts are name/version/publisher/view with asc/desc suffixes. Literal
 Unicode case-insensitive search covers captured display name, version, publisher
 and view; version ordering is text, not upgrade order. Missing values sort last;
-opaque registration ID provides stable ties.
+opaque registration ID provides stable ties. The explicit `id:` search with 12
+to 64 hexadecimal characters matches an existing opaque ID prefix. Its cursors
+bind this matching rule separately from literal text search.
 
 The complete generation is validated before full matching count/search. Pages
 are at most 100 rows / 256 KiB. Cursors bind exact device, grant/revision,
@@ -114,8 +116,10 @@ or expired authority/generation returns restart_required, never silently joins
 replacement rows. Current identity/grant and original lifetime are rechecked at
 response time. Missing/failed data is not a successful empty inventory.
 
-The UI is compact: coverage badge, useful counts, search/sort, registration table
-and paging. Full scope/age details are on demand. Pending requests, session/tab/
+The UI shows every captured registration in the same table. When the display
+name is empty or unavailable, it shows the searchable opaque ID prefix and
+makes the full ID available on that value. Full scope and capture details are
+on demand. Pending requests, session/tab/
 device changes, visibility or focus loss, untrusted time and original expiry
 clear private rows and cursors. No UI read creates consent or collects host data.
 

@@ -7,21 +7,22 @@ does not establish native Windows acceptance.
 
 ## Operator flow
 
-The production Device → Logs panel keeps the existing bounded header sample,
-local filters and pagination. An administrator can select 1–16 displayed
-Application/System rows across those pages. Named read users cannot enqueue
-content. An inline review shows all six original fields, including full decimal
-record IDs and original UTC timestamps at 100 ns precision. Changing the exact
-selection invalidates the acknowledgement.
+The Device → Logs panel keeps the bounded header sample, local filters and
+pagination. With the sampled-message grant available, each row offers a
+deliberate read action alongside a sensitive-content notice. HTTPS requests that
+one exact message from the action. HTTP-test first displays the selected row and
+requires separate acknowledgement of plaintext before sending.
 
-The operator separately acknowledges sensitive message content and, in HTTP-test,
-plaintext transmission. Only the explicit “Request messages once” control creates
-a request. Header filters, sample refreshes, content status checks and opening the
-review never create one. Header/five-scope consent never substitutes for content
-consent. HTTP warnings explain that signatures provide no encryption or manager
-response authentication.
+An administrator can also choose **Select multiple** for up to 16 displayed
+Application/System rows across pages. The batch review shows all six original
+fields and requires the content acknowledgement before **Request messages once**.
+Changing the exact selection clears its acknowledgement. Named read users cannot
+enqueue content. Header filters, refreshes, status checks and opening the review
+never create requests. Header/five-scope consent does not authorize messages.
+HTTP warnings explain the encryption and server-authentication limits.
 
-A pending request is polled with GET. Once its exact receipt becomes available,
+Opening a row shows its exact event and the current read phase immediately.
+The browser checks pending or claimed requests with a one-second GET cadence. Once its exact receipt becomes available,
 the real production hook reads the bounded result with a CSRF-protected POST.
 An ambiguous create is reconciled through GET and is never resubmitted. Cancel
 remains available while create/result/status work is in flight. If a create has

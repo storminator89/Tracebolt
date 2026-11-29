@@ -27,6 +27,59 @@ const enable = () => fireEvent.click(screen.getByRole('checkbox', { name: 'Enabl
 const refreshed = () => { const value = windowsCapacityView('unknown'); value.policy = { enabled: true, thresholdPercent: 90, revision: 1 }; return value; };
 beforeEach(() => { abortProtectedRequests(); vi.useFakeTimers(); vi.setSystemTime(windowsNow); setLocale('en', false); vi.mocked(request).mockReset().mockResolvedValue(windowsCapacityView()); vi.mocked(mutateRaw).mockReset().mockResolvedValue(refreshed()); vi.mocked(useOperator).mockReturnValue(operator); });
 afterEach(() => { cleanup(); abortProtectedRequests(); vi.useRealTimers(); vi.restoreAllMocks(); });
+
+describe('Windows Health storage contention', () => {
+    const busy = () => new APIError('private storage diagnostic', 429, 'storage_busy');
+    it('retries a busy policy GET once after the manager backoff', async () => {
+        vi.mocked(request).mockRejectedValueOnce(busy()).mockResolvedValue(windowsCapacityView('within-policy'));
+        render(<BaseHarness/>);
+        await flush();
+        await advance(1999);
+        expect(request).toHaveBeenCalledOnce();
+        expect(screen.getByText('Refreshing capacity policy…')).toBeVisible();
+        await advance(1);
+        expect(request).toHaveBeenCalledTimes(2);
+        expect(vi.mocked(request).mock.calls[1]).toEqual(vi.mocked(request).mock.calls[0]);
+        expect(history()).toBeVisible();
+        expect(mutateRaw).not.toHaveBeenCalled();
+    });
+    it('shows remaining contention after the single allowed retry', async () => {
+        vi.mocked(request).mockRejectedValue(busy());
+        render(<BaseHarness/>);
+        await flush();
+        await advance(4000);
+        expect(request).toHaveBeenCalledTimes(2);
+        expect(screen.getByText('Manager busy')).toBeVisible();
+        expect(history()).toBeNull();
+        expect(document.body).not.toHaveTextContent('private storage diagnostic');
+        expect(mutateRaw).not.toHaveBeenCalled();
+    });
+    it('cancels a delayed retry when newer metadata starts another read', async () => {
+        vi.mocked(request).mockRejectedValueOnce(busy()).mockResolvedValue(windowsCapacityView('within-policy'));
+        const view = render(<BaseHarness/>);
+        await flush();
+        const firstSignal = vi.mocked(request).mock.calls[0][1]?.signal;
+        view.rerender(<BaseHarness metadataReady={false}/>);
+        view.rerender(<BaseHarness/>);
+        await flush();
+        expect(firstSignal?.aborted).toBe(true);
+        expect(history()).toBeVisible();
+        await advance(2000);
+        expect(request).toHaveBeenCalledTimes(2);
+        expect(history()).toBeVisible();
+        expect(mutateRaw).not.toHaveBeenCalled();
+    });
+    it.each([429, 503])('does not retry HTTP %i without a storage busy response', async status => {
+        vi.mocked(request).mockRejectedValue(new APIError('private failure', status));
+        render(<BaseHarness/>);
+        await flush();
+        await advance(2000);
+        expect(request).toHaveBeenCalledOnce();
+        expect(screen.getByText(status === 429 ? 'Manager busy' : 'Capacity policy unavailable. Current assessment is unknown.')).toBeVisible();
+        expect(mutateRaw).not.toHaveBeenCalled();
+    });
+});
+
 describe.each(['disk', 'cpu', 'memory'] as const)('%s policy component and shared private-resource lifecycle', metric => {
     const name = metric === 'disk' ? 'capacity' : metric === 'cpu' ? 'CPU' : 'RAM';
     const endpoint = metric === 'disk' ? 'windows-capacity' : `windows-resource/${metric}`;
@@ -92,20 +145,45 @@ describe('shared percentage policy editor and incident display', () => {
     it('shows policy-change closure as closed, without claiming recovery', async () => { const v = viewFixture(); v.policy.revision = 2; v.incidents = [windowsCapacityIncident('policy-changed')]; vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await flush(); expect(screen.getByText('Closed because policy changed')).toBeVisible(); expect(screen.queryByText('Recovered within policy')).toBeNull(); expect(screen.queryByText('Recovery observation')).toBeNull(); });
 });
 
+function openHealthEditor(label: string, admin = true) {
+    const button = screen.getByRole('button', { name: `${admin ? 'Configure' : 'View'}: ${label}` });
+    if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
+    return within(document.getElementById(button.getAttribute('aria-controls')!)!);
+}
+
 describe('Windows Health capacity composition', () => {
     const setup = () => vi.mocked(request).mockImplementation(async path => path === `/devices/${windowsDeviceId}` ? windowsCapacityDevice() : path.endsWith('/windows-inventory') ? windowsView() : path.endsWith('/windows-contact') ? windowsContactView() : path.endsWith('/windows-capacity') ? windowsCapacityView() : path.endsWith('/windows-resource/cpu') ? windowsResourceView('cpu') : path.endsWith('/windows-resource/memory') ? windowsResourceView('memory') : path.endsWith('/windows-services/complete') ? Promise.reject(new APIError('This policy uses another explicit source version.', 409)) : Promise.reject(new Error('Unexpected fixture request')));
-    it('preserves an unsaved same-revision draft across real DeviceDetail metadata refresh', async () => { setup(); render(<DeviceDetail id={windowsDeviceId} initialTab="health" onClose={vi.fn()} onCase={vi.fn()}/>); await flush(); settings(); enable(); fireEvent.change(within(screen.getByRole('region', { name: 'System-volume capacity policy' })).getByRole('spinbutton'), { target: { value: '97' } }); fireEvent.click(screen.getByRole('button', { name: 'Refresh device metadata' })); await flush(); expect(screen.getByRole('checkbox', { name: 'Enable system-volume capacity policy' })).toBeChecked(); expect(within(screen.getByRole('region', { name: 'System-volume capacity policy' })).getByRole('spinbutton')).toHaveValue(97); expect(screen.getByRole('button', { name: 'Save capacity policy' })).toBeEnabled(); expect(mutateRaw).not.toHaveBeenCalled(); });
-    it('retains neutral system-volume summary and reads only isolated operator endpoints', async () => { setup(); render(<DeviceDetail id={windowsDeviceId} initialTab="health" onClose={vi.fn()} onCase={vi.fn()}/>); await flush(); expect(within(screen.getByRole('region', { name: 'System-volume capacity policy' })).getByText('Policy disabled')).toBeVisible(); expect(within(screen.getByRole('region', { name: 'System volume' })).getByText('61.0 %')).toBeVisible(); expect(vi.mocked(request).mock.calls.every(([path]) => [`/devices/${windowsDeviceId}`, `/devices/${windowsDeviceId}/windows-inventory`, `/devices/${windowsDeviceId}/windows-contact`, `/devices/${windowsDeviceId}/windows-capacity`, `/devices/${windowsDeviceId}/windows-resource/cpu`, `/devices/${windowsDeviceId}/windows-resource/memory`, `/devices/${windowsDeviceId}/windows-services/complete`].includes(path))).toBe(true); expect(mutateRaw).not.toHaveBeenCalled(); fireEvent.click(screen.getByRole('button', { name: 'Inspect storage' })); expect(screen.queryByText('System-volume capacity policy')).toBeNull(); });
-    it.each([{ loginMode: 'named' as const, hasExplicitMetadata: true }, { loginMode: 'shared' as const, hasExplicitMetadata: false }])('requires explicit shared admin metadata %j', async access => { setup(); vi.mocked(useOperator).mockReturnValue({ ...operator, ...access }); render(<DeviceDetail id={windowsDeviceId} initialTab="health" onClose={vi.fn()} onCase={vi.fn()}/>); await flush(); settings(); expect(screen.getByRole('checkbox', { name: 'Enable system-volume capacity policy' })).toBeDisabled(); expect(mutateRaw).not.toHaveBeenCalled(); });
+    it('preserves an unsaved same-revision draft across real DeviceDetail metadata refresh', async () => { setup(); render(<DeviceDetail id={windowsDeviceId} initialTab="health" onClose={vi.fn()} onCase={vi.fn()}/>); await flush(); const editor = openHealthEditor('System drive'); enable(); fireEvent.change(editor.getByRole('spinbutton'), { target: { value: '97' } }); fireEvent.click(screen.getByRole('button', { name: 'Refresh device metadata' })); await flush(); expect(screen.getByRole('checkbox', { name: 'Enable system-volume capacity policy' })).toBeChecked(); expect(editor.getByRole('spinbutton')).toHaveValue(97); expect(screen.getByRole('button', { name: 'Save capacity policy' })).toBeEnabled(); expect(mutateRaw).not.toHaveBeenCalled(); });
+    it('retains neutral system-volume summary and reads only isolated operator endpoints', async () => { setup(); render(<DeviceDetail id={windowsDeviceId} initialTab="health" onClose={vi.fn()} onCase={vi.fn()}/>); await flush(); expect(within(screen.getByRole('region', { name: 'System-volume capacity policy' })).getByText('Not configured')).toBeVisible(); expect(screen.queryByRole('spinbutton')).toBeNull(); expect(within(screen.getByRole('region', { name: 'System volume' })).getByText('61.0 %')).toBeVisible(); expect(vi.mocked(request).mock.calls.every(([path]) => [`/devices/${windowsDeviceId}`, `/devices/${windowsDeviceId}/windows-inventory`, `/devices/${windowsDeviceId}/windows-contact`, `/devices/${windowsDeviceId}/windows-capacity`, `/devices/${windowsDeviceId}/windows-resource/cpu`, `/devices/${windowsDeviceId}/windows-resource/memory`, `/devices/${windowsDeviceId}/windows-services/complete`].includes(path))).toBe(true); expect(mutateRaw).not.toHaveBeenCalled(); fireEvent.click(screen.getByRole('button', { name: 'Inspect storage' })); expect(screen.queryByText('System-volume capacity policy')).toBeNull(); });
+    it.each([{ loginMode: 'named' as const, hasExplicitMetadata: true }, { loginMode: 'shared' as const, hasExplicitMetadata: false }])('requires explicit shared admin metadata %j', async access => { setup(); vi.mocked(useOperator).mockReturnValue({ ...operator, ...access }); render(<DeviceDetail id={windowsDeviceId} initialTab="health" onClose={vi.fn()} onCase={vi.fn()}/>); await flush(); openHealthEditor('System drive', false); expect(screen.getByRole('checkbox', { name: 'Enable system-volume capacity policy' })).toBeDisabled(); expect(mutateRaw).not.toHaveBeenCalled(); });
     it('never requests capacity policy on Overview', async () => { setup(); render(<DeviceDetail id={windowsDeviceId} onClose={vi.fn()} onCase={vi.fn()}/>); await flush(); expect(vi.mocked(request).mock.calls.some(([path]) => path.endsWith('/windows-capacity'))).toBe(false); });
+    it('separates a default-off policy, manager failure, missing authority and another service source', async () => {
+        setup();
+        const original = vi.mocked(request).getMockImplementation()!;
+        vi.mocked(request).mockImplementation((...args) => {
+            const [path] = args;
+            if (path.endsWith('/windows-capacity')) return Promise.reject(new APIError('private diagnostic', 503));
+            if (path.endsWith('/windows-resource/memory')) return Promise.reject(new APIError('private diagnostic', 404));
+            if (path.endsWith('/windows-services/complete')) return Promise.reject(new APIError('private diagnostic', 409, 'windows_service_source_conflict'));
+            return original(...args);
+        });
+        render(<DeviceDetail id={windowsDeviceId} initialTab="health" onClose={vi.fn()} onCase={vi.fn()}/>); await flush();
+        expect(within(screen.getByRole('region', { name: 'CPU percentage policy' })).getByText('Not configured')).toBeVisible();
+        expect(within(screen.getByRole('region', { name: 'System-volume capacity policy' })).getByText('Policy unavailable')).toBeVisible();
+        expect(within(screen.getByRole('region', { name: 'Physical RAM percentage policy' })).getByText('Device access unverified')).toBeVisible();
+        expect(within(screen.getByRole('region', { name: 'Complete-generation service checks' })).getByText('Uses another source')).toBeVisible();
+        expect(screen.getAllByRole('button', { name: 'Refresh status' })).toHaveLength(1);
+        expect(screen.queryByRole('spinbutton')).toBeNull();
+        expect(document.body).not.toHaveTextContent('private diagnostic');
+        expect(mutateRaw).not.toHaveBeenCalled();
+    });
 });
 
 describe('independent CPU and physical RAM policies in the real Windows Health composition', () => {
     const title = (metric: 'cpu' | 'memory') => metric === 'cpu' ? 'CPU percentage policy' : 'Physical RAM percentage policy';
-    const panel = (metric: 'cpu' | 'memory') => within(screen.getByRole('region', { name: title(metric) }));
+    const panel = (metric: 'cpu' | 'memory') => openHealthEditor(metric === 'cpu' ? 'CPU' : 'RAM');
     const edit = (metric: 'cpu' | 'memory', threshold = '97') => {
-        const region = panel(metric), name = metric === 'cpu' ? 'CPU' : 'RAM';
-        fireEvent.click(region.getByText(`${name} policy settings & limits`));
+        const region = panel(metric);
         fireEvent.click(region.getByRole('checkbox'));
         fireEvent.change(region.getByRole('spinbutton'), { target: { value: threshold } });
     };
@@ -167,9 +245,12 @@ describe('independent CPU and physical RAM policies in the real Windows Health c
     it('clears both drafts and aborts all policy reads when leaving Health, then reads fresh on return', async () => {
         setup(); renderHealth(); await flush(); edit('cpu'); edit('memory');
         vi.mocked(request).mockReturnValue(new Promise(() => {}));
-        fireEvent.click(panel('cpu').getByRole('button', { name: 'Refresh CPU policy' }));
-        fireEvent.click(panel('memory').getByRole('button', { name: 'Refresh RAM policy' }));
-        const signals = vi.mocked(request).mock.calls.slice(-2).map(([, options]) => options?.signal);
+        const beforeRefresh = vi.mocked(request).mock.calls.length;
+        fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+        const signals = vi.mocked(request).mock.calls.slice(beforeRefresh)
+            .filter(([path]) => path.endsWith('/windows-resource/cpu') || path.endsWith('/windows-resource/memory'))
+            .map(([, options]) => options?.signal);
+        expect(signals).toHaveLength(2);
         fireEvent.click(screen.getByRole('button', { name: 'Inspect storage' }));
         expect(signals.every(signal => signal?.aborted)).toBe(true);
         expect(screen.queryByRole('region', { name: title('cpu') })).toBeNull(); expect(screen.queryByRole('region', { name: title('memory') })).toBeNull();
@@ -179,7 +260,7 @@ describe('independent CPU and physical RAM policies in the real Windows Health c
     });
     it.each(['overview', 'details', 'inventory', 'logs'] as const)('does not fetch CPU/RAM policies on %s', async tab => {
         setup(); const view = render(<DeviceDetail id={windowsDeviceId} onClose={vi.fn()} onCase={vi.fn()}/>); await flush();
-        if (tab !== 'overview') { const label = tab === 'details' ? 'Details' : tab === 'inventory' ? 'Inventory' : 'Logs'; fireEvent.click(screen.getByRole('tab', { name: label })); await flush(); }
+        if (tab !== 'overview') { const label = tab === 'details' ? 'Device profile' : tab === 'inventory' ? 'Inventory' : 'Logs'; fireEvent.click(screen.getByRole('tab', { name: label })); await flush(); }
         expect(vi.mocked(request).mock.calls.some(([path]) => path.includes('/windows-resource/'))).toBe(false); view.unmount();
     });
 });

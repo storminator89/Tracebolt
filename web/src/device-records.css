@@ -1,0 +1,37 @@
+/* Hallmark · app: device record · genre: modern-minimal · theme: Tracebolt · redesign: full · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · lead with contact and trust, then open exact evidence on demand. */
+.device-records,.device-evidence-record{max-width:68rem;margin-inline:auto;min-width:0}
+.device-records{display:grid;gap:0}
+.device-record-facts,.device-records>.agent-certificate,.device-records>.endpoint-identity,.device-records>.software-overview,.device-page .device-records .device-record-disclosure{margin:0;padding:var(--space-md) 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}
+.device-record-facts{border-top:0;padding-top:0}
+.device-record-facts header{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem var(--space-md);flex-wrap:wrap}
+.device-record-facts h2,.device-evidence-record h2{margin:0;font-size:var(--text-section);min-width:0;overflow-wrap:break-word;text-wrap:balance}
+.device-page .device-record-facts .provenance-notice{display:block;margin:0;padding:0;background:none;border:0;color:var(--secondary);font-size:var(--text-meta)}
+.device-record-facts dl,.device-record-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem 1.25rem;margin:.9rem 0 0}
+.device-records dt{color:var(--secondary);font-size:var(--text-meta)}
+.device-records dd{margin:.25rem 0 0;overflow-wrap:anywhere}
+.device-record-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:2.5rem;list-style:none;cursor:pointer}
+.device-page .device-records .device-record-disclosure{padding-block:.25rem}
+.device-record-disclosure>summary::-webkit-details-marker{display:none}
+.device-record-disclosure[open]>summary>svg{transform:rotate(90deg)}
+.device-record-disclosure[open]{padding-bottom:var(--space-md)}
+.device-observation-record>p,.device-record-source{display:block;margin:.5rem 0 0;max-width:65ch;color:var(--secondary);font-size:var(--text-meta)}
+.device-observation-record h3{font-size:var(--text-body);margin:var(--space-md) 0 0}
+.device-page .device-observation-record>.quality-explainer{margin:.65rem 0 0;padding:0;border:0;background:none}
+.device-record-tags{display:flex;gap:.5rem;flex-wrap:wrap;margin:.75rem 0 0;padding:0;list-style:none}
+.device-record-tags li{padding:.2rem .5rem;background:var(--panel);color:var(--secondary);font-size:var(--text-meta);overflow-wrap:anywhere}
+.device-evidence-record>ul{padding:0;margin:.75rem 0 0;list-style:none;border-top:1px solid var(--line)}
+.device-evidence-record li{border-bottom:1px solid var(--line);padding:.75rem 0}
+.device-evidence-heading{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;gap:.75rem}
+.device-evidence-heading strong,.device-evidence-body code{overflow-wrap:anywhere}
+.device-evidence-record time,.device-evidence-body{color:var(--secondary);font-size:var(--text-meta)}
+.device-evidence-body{display:grid;gap:.25rem;padding:.35rem 0 0;max-width:65ch}
+.device-evidence-body>div{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
+.device-evidence-body>div>code{color:var(--text)}
+.device-record-disclosure>summary:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.device-record-disclosure>summary:active{background:var(--panel)}
+@media(max-width:680px){
+    .device-record-facts dl,.device-record-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .device-evidence-heading{grid-template-columns:minmax(0,1fr) auto;gap:.3rem .65rem}
+    .device-evidence-heading time{grid-column:1/-1;grid-row:2}
+}

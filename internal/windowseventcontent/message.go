@@ -64,7 +64,12 @@ func decodeMessage(buffer []uint16, used uint32) (string, error) {
 	if len(buffer) > maxNativeMessageUnits || used < 1 || used > uint32(len(buffer)) || buffer[used-1] != 0 {
 		return "", ErrInvalidData
 	}
-	units := buffer[:used-1]
+	// EvtFormatMessage may include multiple trailing NULs in BufferUsed.
+	// Strip the written suffix and still reject any NUL inside the text.
+	for used > 0 && buffer[used-1] == 0 {
+		used--
+	}
+	units := buffer[:used]
 	for i := 0; i < len(units); i++ {
 		u := units[i]
 		if u == 0 {

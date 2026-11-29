@@ -53,7 +53,6 @@ export function CachedUpdatesPanel({ resource }: { resource: CachedUpdatesResour
     const field = (label: string, value: string | number) => <div><dt>{label}</dt><dd>{value}</dd></div>;
     return <section className="cached-updates package-observations" aria-labelledby={id} aria-busy={resource.loading}>
         <header className="package-heading"><h3 id={id}>{labels.title}</h3><button type="button" className="button small" disabled={resource.loading || resource.error === 'session'} onClick={resource.refresh} aria-label={labels.refresh} title={labels.refresh}><RefreshCw size={14}/>{locale === 'de' ? 'Aktualisieren' : 'Refresh'}</button></header>
-        <p className="package-note">{labels.intro}</p>
         {resource.loading && <p role="status"><LoaderCircle size={16} className="spin"/>{resource.recovering ? labels.recovering : labels.loading}</p>}
         {resource.error && <p className="package-error" role="alert"><TriangleAlert size={16}/>{labels[resource.error]}</p>}
         {status && <p className="package-status">{labels[status]}</p>}
@@ -61,15 +60,18 @@ export function CachedUpdatesPanel({ resource }: { resource: CachedUpdatesResour
         {(status === 'not_collected' || status === 'unknown') && <p className="package-note">{labels.permission}</p>}
         {snapshot && <>
             <p className={snapshot.coverage === 'complete' ? 'package-note' : 'package-error'}>{labels[snapshot.coverage]}{snapshot.reason !== 'none' && <>: {labels[snapshot.reason === 'timeout' ? 'collectionTimeout' : snapshot.reason]}</>}</p>
-            {snapshot.candidateCount !== null && <><dl className="package-counts">{field(labels.candidates, snapshot.candidateCount)}{field(labels.held, snapshot.heldCount!)}{field(labels.unknownCount, snapshot.unknownCount!)}</dl><dl className="package-facts">{field(labels.installed, snapshot.installedCount!)}{field(labels.checked, snapshot.checkedCount!)}</dl></>}
+            {snapshot.candidateCount !== null && <dl className="package-counts">{field(labels.candidates, snapshot.candidateCount)}{field(labels.held, snapshot.heldCount!)}{field(labels.unknownCount, snapshot.unknownCount!)}</dl>}
             {snapshot.candidateCount === 0 && snapshot.unknownCount === 0 && <p>{labels.zero}</p>}
             {snapshot.unknownCount !== null && snapshot.unknownCount > 0 && <p className="package-note">{labels.unknownHint}</p>}
             {snapshot.truncated && <p className="package-note">{labels.truncated}</p>}
             <p className={snapshot.metadata.freshness === 'stale' ? 'package-error' : 'package-note'}>{snapshot.metadata.freshness === 'stale' ? labels.metadataStale : labels.metadataUnknown}</p>
-            <dl className="package-facts">{field(labels.source, labels.sourceValue)}{field(labels.method, snapshot.coverage === 'unavailable' ? labels.notCompared : labels.comparison)}{field(labels.observed, snapshot.collectedAt)}{snapshot.metadata.oldestIndexModifiedAt && field(labels.sourceTime, snapshot.metadata.oldestIndexModifiedAt)}{snapshot.metadata.ageSeconds !== null && field(labels.age, new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(snapshot.metadata.ageSeconds / 3600))}</dl>
             {snapshot.items.length > 0 && <div className="package-table-scroll" role="region" aria-label={labels.title} tabIndex={0}><table><caption className="sr-only">{labels.title}</caption><thead><tr><PackageUpdateSelectionHeader/>{[labels.package, labels.architecture, labels.installedVersion, labels.candidateVersion, labels.state].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{snapshot.items.map(row => <tr key={`${row.name}:${row.architecture}`}><PackageUpdateSelectionCell name={row.name} architecture={row.architecture} held={row.state === 'held'}/><th scope="row">{row.name}</th><td>{row.architecture}</td><td>{row.installedVersion}</td><td>{row.candidateVersion}</td><td>{row.state === 'held' ? labels.heldState : labels.candidate_only}</td></tr>)}</tbody></table></div>}
+            <dl className="package-facts update-source-facts">{field(labels.source, labels.sourceValue)}{field(labels.method, snapshot.coverage === 'unavailable' ? labels.notCompared : labels.comparison)}{field(labels.observed, snapshot.collectedAt)}{snapshot.metadata.oldestIndexModifiedAt && field(labels.sourceTime, snapshot.metadata.oldestIndexModifiedAt)}{snapshot.metadata.ageSeconds !== null && field(labels.age, new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(snapshot.metadata.ageSeconds / 3600))}</dl>
         </>}
         <p className="package-note">{labels.securitySummary}</p>
-        <details><summary><Info size={14}/>{labels.details}</summary><p>{labels.scope}</p><p>{labels.permission}</p><p>{labels.retention}</p></details>
+        <details><summary><Info size={14} aria-hidden="true"/>{labels.details}</summary>
+            {snapshot?.candidateCount != null && <dl className="package-facts">{field(labels.installed, snapshot.installedCount!)}{field(labels.checked, snapshot.checkedCount!)}</dl>}
+            <p>{labels.intro}</p><p>{labels.scope}</p><p>{labels.permission}</p><p>{labels.retention}</p>
+        </details>
     </section>;
 }

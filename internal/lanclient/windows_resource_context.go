@@ -57,7 +57,7 @@ func appendWindowsResourceContext(ctx context.Context, m Material, f frame, c wi
 	} else {
 		f.Observation.Privacy = append(f.Observation.Privacy, windowsResourceContextTelemetryPrivacy)
 	}
-	b, e := json.Marshal(f)
+	b, e := marshalWindowsComposedFrame(ctx, &f)
 	for e == nil && len(b) > MaxFrameBytes {
 		if f.WindowsSecurityCoverage != nil && len(f.WindowsSecurityCoverage.Antivirus.Rows) > 0 {
 			raw, _ := json.Marshal(f.WindowsSecurityCoverage)

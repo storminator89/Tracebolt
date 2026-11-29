@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 describe('one-glance health facts', () => {
     it('uses current CPU and memory readings without inventing CPU alert rules or an overall score', () => {
         draw(); const cards = screen.getByRole('list', { name: 'Current checks' }); expect(cards).toHaveTextContent('99.9%'); expect(cards).toHaveTextContent('31.2%'); expect(cards).toHaveTextContent('14.2%');
-        expect(screen.getByText('Monitored checks clear')).toBeVisible(); expect(screen.getByText('Selected checks only')).toBeVisible(); expect(screen.getByText('No service checks selected')).toBeVisible(); expect(document.body).not.toHaveTextContent(/health score|Device is healthy|100% healthy/i);
+        expect(screen.getByText('Monitored checks clear')).toBeVisible(); expect(screen.getByText('Contact · root disk · selected services')).toBeVisible(); expect(screen.getByText('No service checks selected')).toBeVisible(); expect(document.body).not.toHaveTextContent(/health score|Device is healthy|100% healthy/i);
         expect(screen.getByText(/no alert rules are configured/)).toBeVisible();
     });
     it('does not turn missing metadata or zero selected services into green readings', () => {
@@ -31,7 +31,7 @@ describe('one-glance health facts', () => {
         const v = view(); v.evaluatedAt = null; v.status = 'unknown'; v.checks.forEach(check => { check.state = 'unknown'; check.value = null; check.observedAt = null; }); draw(v); expect(screen.getByText('Waiting for the first health evaluation')).toBeVisible(); expect(screen.queryByText('Monitored checks clear')).not.toBeInTheDocument();
     });
     it('does not conceal open alerts during maintenance', () => {
-        const v = view(); v.status = 'maintenance'; v.maintenanceUntil = '2026-10-07T20:15:00Z'; v.checks[1].state = 'open'; v.checks[1].value = 95; v.incidents = [{ id: 'health_0000000000000001', key: 'filesystem:root', kind: 'filesystem', target: '/', openedAt: at, lastObservedAt: at, resolvedAt: null, acknowledgedAt: null }]; draw(v); expect(screen.getByText('Maintenance active')).toBeVisible(); expect(screen.getByRole('region', { name: 'Current issues' })).toHaveTextContent('Review disk usage'); expect(screen.getByRole('button', { name: 'Acknowledge alert: Root disk /' })).toBeVisible();
+        const v = view(); v.status = 'maintenance'; v.maintenanceUntil = '2026-10-07T20:15:00Z'; v.checks[1].state = 'open'; v.checks[1].value = 95; v.incidents = [{ id: 'health_0000000000000001', key: 'filesystem:root', kind: 'filesystem', target: '/', openedAt: at, lastObservedAt: at, resolvedAt: null, acknowledgedAt: null }]; draw(v); expect(screen.getByText('Maintenance active')).toBeVisible(); expect(screen.getByRole('region', { name: 'Current issues' })).toHaveTextContent('Root disk /Alert open'); expect(screen.getByRole('button', { name: 'Acknowledge alert: Root disk /' })).toBeVisible();
     });
     it('offers scoped service logs and selection without executing repairs', () => {
         const v = view(); v.status = 'attention'; v.monitoredServices = ['fixture.service']; v.checks.push({ key: 'service:fixture.service', kind: 'service', target: 'fixture.service', state: 'pending', observedAt: at, value: null }); const handlers = draw(v);

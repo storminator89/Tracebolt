@@ -22,7 +22,8 @@ import (
 )
 
 type Options struct {
-	recovery *serviceRecoveryAuthority
+	localPairingTransport http.RoundTripper
+	recovery              *serviceRecoveryAuthority
 	// ApproveMacOSInventory receives the full disclosure before any private write.
 	// Returning true is the explicit local decision; no default is supplied.
 	ApproveMacOSInventory     func(string) (bool, error)
@@ -127,6 +128,9 @@ func Run(ctx context.Context, b Bootstrap, o Options) (Result, error) {
 	return runEnrollment(ctx, b, o)
 }
 func runEnrollment(ctx context.Context, b Bootstrap, o Options) (result Result, err error) {
+	if (b.SchemaVersion == LocalPairingBootstrapVersion) != (o.localPairingTransport != nil) || o.localPairingTransport != nil && (runtime.GOOS != "linux" || o.ClaimOnly || o.ResumeOnly || o.Secret != nil) {
+		return Result{}, ErrBootstrap
+	}
 	if o.recovery != nil && (!o.ResumeOnly || b.Profile != "tls" || b.RenewalPolicy != "") {
 		return Result{}, ErrBootstrap
 	}
@@ -208,6 +212,9 @@ func runEnrollment(ctx context.Context, b Bootstrap, o Options) (result Result, 
 	c, err := newEnrollmentHTTPClient(b)
 	if err != nil {
 		return Result{}, ErrBootstrap
+	}
+	if o.localPairingTransport != nil {
+		c.Transport = o.localPairingTransport
 	}
 	defer c.CloseIdleConnections()
 	s.wire = &wireClient{client: c, origin: b.EnrollmentOrigin, collectionProfile: b.CollectionProfile}

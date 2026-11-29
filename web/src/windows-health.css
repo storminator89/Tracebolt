@@ -1,10 +1,29 @@
-.windows-health-summary{min-width:0;margin-bottom:24px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+/* Hallmark · app: Windows health · genre: modern-minimal · theme: Tracebolt · redesign: full · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · keep a current signal above expandable details. */
+.windows-health-summary{min-width:0;margin-bottom:var(--space-lg);padding-bottom:var(--space-xs);border-bottom:1px solid var(--line)}
 .windows-health-summary>h2{font-size:15px}
-.windows-health-scope,.windows-health-note{font-size:12px;color:var(--secondary);margin:10px 0}
-.windows-health-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
-.windows-health-cards>section{display:flex;flex-direction:column;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0;background:var(--panel)}
-.windows-health-cards h3{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--secondary)}
+.windows-health-scope,.windows-health-note{font-size:12px;color:var(--secondary);margin:var(--space-xs) 0}
+.windows-health-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-sm);margin-top:var(--space-md)}
+.windows-health-cards>section{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-xs);border:1px solid var(--line);border-radius:8px;padding:var(--space-md);min-width:0;background:var(--panel)}
+.windows-health-cards h3{display:flex;align-items:center;gap:var(--space-xs);font-size:12px;color:var(--secondary)}
 .windows-health-cards strong{font-size:20px;font-weight:600;overflow-wrap:anywhere}
 .windows-health-cards p,.windows-health-cards>section>span{font-size:12px;color:var(--secondary);overflow-wrap:anywhere}
 .windows-health-cards button{margin-top:auto}
 @media(max-width:600px){.windows-health-cards{grid-template-columns:1fr}}
+
+.windows-health-workspace{min-width:0}
+.windows-health-workspace>.windows-health-summary{margin-bottom:0;padding-bottom:.75rem}
+.windows-health-readings .windows-health-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.75rem 1.15rem;margin-top:.5rem}
+.windows-health-readings .windows-health-cards>section{gap:.35rem;padding:.5rem 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}
+.windows-health-readings .windows-health-cards strong{font-size:var(--text-value);font-variant-numeric:tabular-nums}
+.windows-health-readings .windows-health-cards button{margin:0}
+.windows-health-workspace .windows-health-events{border-top:1px solid var(--line);padding-top:var(--space-md);margin-top:var(--space-md)}
+.windows-health-events .windows-inventory-section-header>div{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.windows-health-event-status{display:flex;gap:.35rem var(--space-md);flex-wrap:wrap;color:var(--secondary);font-size:var(--text-meta)}
+.windows-health-event-channels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-md);margin:.65rem 0}
+.windows-health-event-channels>section{min-width:0;border-top:1px solid var(--line);padding:.6rem 0}
+.windows-health-event-channels>section p{color:var(--secondary);font-size:var(--text-meta)}
+.windows-health-event-channels>section summary{cursor:pointer;min-height:2.4rem;padding:.5rem 0}
+.windows-health-workspace .windows-contact{margin:.85rem 0}
+.windows-health-explanation{display:grid;gap:.6rem;max-width:65ch;margin-top:.65rem}
+@media(max-width:620px){.windows-health-event-channels{grid-template-columns:1fr}}

@@ -455,6 +455,34 @@ func TestStorageFirstWriteNeverOverwritesRacingFile(t *testing.T) {
 	}
 }
 
+func TestStorageFirstWriteWithoutRenameNoReplace(t *testing.T) {
+	for _, race := range []bool{false, true} {
+		s, dir := storageFixture(t)
+		s.ops.rename = func(_ int, _ string, _ int, name string, flags uint) error {
+			if flags != unix.RENAME_NOREPLACE {
+				t.Fatal("first publication did not request no-replace")
+			}
+			if race {
+				storageWriteFixture(t, filepath.Join(dir, name), "unrelated fixture", 0600)
+			}
+			return unix.EINVAL
+		}
+		err := s.Write("ledger.json", []byte("new fixture"))
+		if race {
+			storageExpectError(t, err, ErrState)
+			got, err := os.ReadFile(filepath.Join(dir, "ledger.json"))
+			if err != nil || string(got) != "unrelated fixture" {
+				t.Fatal("fallback overwrote a racing target")
+			}
+		} else if got, readErr := s.Read("ledger.json"); err != nil || readErr != nil || string(got) != "new fixture" {
+			t.Fatal("fallback did not publish a readable private file", err, readErr)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestStorageReplacementRechecksValidatedFileAfterTempSync(t *testing.T) {
 	s, dir := storageFixture(t)
 	storagePersistLedger(t, s)

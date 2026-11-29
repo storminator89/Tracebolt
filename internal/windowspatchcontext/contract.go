@@ -215,7 +215,33 @@ func validate(s Snapshot, checkBytes bool) error {
 	if s.SchemaVersion != SchemaVersion || s.Scope != Scope || !hex(s.GrantID, 32) || !strings.HasPrefix(s.GenerationID, "sample_") || !hex(strings.TrimPrefix(s.GenerationID, "sample_"), 32) || !validTime(s.CollectedAt) || !validValue(s.OS.Edition, 64, false) || !validValue(s.OS.Release, 32, false) || !validValue(s.OS.Build, 10, true) || !validValue(s.OS.Revision, 10, true) || !validState(s.Reboot.WindowsUpdate) || !validState(s.Reboot.Servicing) || !validState(s.Reboot.FileOperations) {
 		return ErrInvalid
 	}
-	h := s.History
+	if validateHistory(s.History, s.CollectedAt) != nil {
+		return ErrInvalid
+	}
+	if checkBytes {
+		b, e := json.Marshal(s)
+		if e != nil || len(b) > MaxBytes {
+			return ErrInvalid
+		}
+	}
+	return nil
+}
+
+func ValidateHistory(h History, at time.Time) error {
+	if e := validateHistory(h, at); e != nil {
+		return e
+	}
+	b, e := json.Marshal(h)
+	if e != nil || len(b) > MaxBytes {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func validateHistory(h History, at time.Time) error {
+	if !validTime(at) {
+		return ErrInvalid
+	}
 	if h.Rows == nil || len(h.Rows) > MaxRows || h.TotalCount > 1<<31-1 || h.TotalCount < uint32(len(h.Rows)) || h.Truncated != (h.TotalCount > uint32(len(h.Rows))) || !validReason(h.Reason) {
 		return ErrInvalid
 	}
@@ -236,13 +262,7 @@ func validate(s Snapshot, checkBytes bool) error {
 		return ErrInvalid
 	}
 	for i, r := range h.Rows {
-		if !validEntry(r, s.CollectedAt) || r.Index >= h.TotalCount || i > 0 && (h.Rows[i-1].Index >= r.Index || h.Rows[i-1].OccurredAt.Before(r.OccurredAt)) {
-			return ErrInvalid
-		}
-	}
-	if checkBytes {
-		b, e := json.Marshal(s)
-		if e != nil || len(b) > MaxBytes {
+		if !validEntry(r, at) || r.Index >= h.TotalCount || i > 0 && (h.Rows[i-1].Index >= r.Index || h.Rows[i-1].OccurredAt.Before(r.OccurredAt)) {
 			return ErrInvalid
 		}
 	}

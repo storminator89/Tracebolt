@@ -64,16 +64,22 @@ export async function windowsFullProcessesBrowserCase({page,expect,base,login,sh
   }
   if(request.method()!=='GET'&&!['/api/auth/login','/api/auth/logout'].includes(url.pathname)){unexpected.push('unexpected-write');return route.abort('blockedbyclient');}
   if(url.pathname===prefix){const device=windowsDevice();device.id=deviceId;device.agentCertificate.expiresAt='2027-02-15T08:00:00Z';return fulfill(route,device);}
-  if(url.pathname===prefix+'/windows-inventory'){const view=windowsView();view.deviceId=deviceId;view.serverNow=new Date(Date.parse(view.serverNow)+Date.now()-began).toISOString();return fulfill(route,view);}
+  if(url.pathname===prefix+'/windows-inventory'){
+   const view=windowsView();view.deviceId=deviceId;view.serverNow=new Date(Date.parse(view.serverNow)+Date.now()-began).toISOString();
+   view.processMetrics={schemaVersion:'tracebolt.windows-process-metrics.v1',scope:'windows-process-metrics-v1',grantId:'e'.repeat(32),generationId:view.snapshot.generationId,collectedAt:view.snapshot.collectedAt,observedCount:1,truncated:false,rows:[{pid:view.snapshot.processes.rows[0].pid,cpuPercent:null,cpuQuality:'denied',memoryBytes:null,memoryQuality:'denied'}]};
+   return fulfill(route,view);
+  }
   if(url.pathname.startsWith(prefix+'/'))return fulfill(route,{error:{code:'synthetic_unavailable'}},404);
   return route.continue();
  });
- const panel=page.locator('.windows-full-processes'),rows=panel.locator('.windows-inventory-table-wrap').first().locator('tbody tr');
+ const panel=page.locator('.windows-full-processes'),rows=panel.locator('tbody tr[data-snapshot-pid]');
  const mount=async locale=>{await page.goto(base+'/#/devices');await expect(page.locator('.device-page')).toHaveCount(0);await page.goto(`${base}/#/devices/${deviceId}`);await page.getByRole('tab',{name:locale==='de'?'Inventar':'Inventory',exact:true}).click();};
  for(const locale of ['en','de'])for(const width of [1440,390]){
   const de=locale==='de';await page.setViewportSize({width,height:width===390?844:1000});await page.getByLabel(/Language|Sprache/).selectOption(locale);mode='normal';await mount(locale);
   stage='pages';await expect(rows).toHaveCount(100);await expect(rows.first()).toHaveAttribute('data-snapshot-pid','0');await expect(panel).toContainText('2051');await expect(panel.locator('.windows-full-processes-details')).not.toHaveAttribute('open');await expect(panel.locator('.windows-full-processes-preview')).not.toHaveAttribute('open');
-  await expect(panel.locator('.windows-full-processes-preview>summary')).toContainText('128');
+  await expect(panel.locator('.windows-full-processes-preview>summary')).toContainText(de?'CPU und RAM je Prozess':'CPU and RAM by process');
+  await expect(panel.getByText('CPU 0/1',{exact:true})).toBeVisible();
+  await expect(panel.getByText(de?'Zugriff bei 1 verweigert':'Access denied for 1',{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.body.scrollWidth<=innerWidth)).toBe(true);
   if(width===390){const cell=rows.first().locator('td').nth(1);expect(await cell.evaluate(el=>getComputedStyle(el,'::before').content)).toBe(JSON.stringify(de?'Snapshot-PID':'Snapshot PID'));}
   await panel.scrollIntoViewIfNeeded();await shot(page,`synthetic-windows-full-processes-${width}-${locale}`,windowsFullProcessesDisclosure);
@@ -85,7 +91,7 @@ export async function windowsFullProcessesBrowserCase({page,expect,base,login,sh
  stage='duplicates';mode='duplicates';await mount('en');await expect(rows).toHaveCount(windowsFullProcessesVector('duplicateNamesUnavailableZero').page.rows.length);await expect(rows.first()).toHaveAttribute('data-snapshot-pid','0');await expect(rows.first()).toContainText('Unavailable');
  stage='failed-attempt';mode='failed-attempt';await mount('en');await expect(rows).toHaveCount(100);await expect(panel).toContainText('Showing earlier capture');await expect(panel.locator('.windows-full-processes-age time')).toHaveAttribute('datetime',first.page.complete.manifest.captureStartedAt);
  stage='pending';mode='normal';await mount('en');await expect(rows).toHaveCount(100);let release,arrived;const received=new Promise(resolve=>{arrived=resolve;});hold={arrived,promise:new Promise(resolve=>{release=resolve;})};await panel.getByRole('button',{name:'Refresh process inventory',exact:true}).click();await received;await expect(panel.locator('[data-snapshot-pid]')).toHaveCount(0);await expect(panel.getByRole('searchbox',{name:'Search captured processes',exact:true})).toHaveCount(0);
- stage='navigation';await page.getByRole('tab',{name:'Hostname',exact:true}).click();release();await expect(panel).toHaveCount(0);await page.getByRole('tab',{name:'Processes',exact:true}).click();await expect(rows).toHaveCount(100);expect(queries.at(-1).cursor).toBe('');
+ stage='navigation';await page.getByRole('tab',{name:'System',exact:true}).click();release();await expect(panel).toHaveCount(0);await page.getByRole('tab',{name:'Processes',exact:true}).click();await expect(rows).toHaveCount(100);expect(queries.at(-1).cursor).toBe('');
  stage='focus';await page.evaluate(()=>window.dispatchEvent(new Event('blur')));await expect(panel.locator('[data-snapshot-pid]')).toHaveCount(0);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await expect(rows).toHaveCount(100);expect(queries.at(-1).cursor).toBe('');
  stage='restart';mode='restart';await panel.getByRole('button',{name:'Refresh process inventory',exact:true}).click();await expect(panel.getByRole('alert')).toContainText('Reload latest');await expect(panel.locator('[data-snapshot-pid]')).toHaveCount(0);mode='normal';await panel.getByRole('button',{name:'Reload latest process capture',exact:true}).click();await expect(rows).toHaveCount(100);expect(queries.at(-1).cursor).toBe('');
  stage='expiry';mode='expiry';await mount('en');await expect(panel.getByRole('alert')).toContainText('expired');await expect(panel.locator('[data-snapshot-pid]')).toHaveCount(0);

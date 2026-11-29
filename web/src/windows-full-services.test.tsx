@@ -52,7 +52,10 @@ afterEach(() => { cleanup(); abortProtectedRequests(); vi.useRealTimers(); vi.un
 
 describe('complete Windows service browsing through released protected fetch', () => {
     it.each(['en', 'de'] as const)('browses all 617 Go-generated rows in bounded pages with later search and literal labels (%s)', async locale => {
-        setLocale(locale, false); const server = fixtureServer(); open(); await screen.findByRole('table');
+        setLocale(locale, false); const server = fixtureServer(); open(); const table = await screen.findByRole('table');
+        const pager = screen.getByRole('navigation');
+        const heading = table.closest('section[aria-labelledby]')!.querySelector('h3');
+        expect(Boolean(pager.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
         expect(names()).toHaveLength(100); expect(screen.getByRole('button', { name: locale === 'en' ? 'Previous service page' : 'Vorherige Dienstseite' })).toBeDisabled();
         const details = document.querySelector('.windows-full-services-details')!;
         expect(details).not.toHaveAttribute('open');
@@ -62,7 +65,13 @@ describe('complete Windows service browsing through released protected fetch', (
         expect(originalReceipt).not.toBeVisible(); fireEvent.click(details.querySelector('summary')!); expect(originalReceipt).toBeVisible();
         fireEvent.click(details.querySelector('summary')!); expect(originalReceipt).not.toBeVisible();
         const seen = [...names()];
-        for (let i = 1; i <= 6; i++) { fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Next service page' : 'Nächste Dienstseite' })); await waitFor(() => expect(names()[0]).toBe(`FixtureService${String(i * 100).padStart(4, '0')}`)); expect(names().length).toBeLessThanOrEqual(100); seen.push(...names()); }
+        for (let i = 1; i <= 6; i++) {
+            fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Next service page' : 'Nächste Dienstseite' }));
+            expect(heading).toHaveFocus();
+            await waitFor(() => expect(names()[0]).toBe(`FixtureService${String(i * 100).padStart(4, '0')}`));
+            expect(names().length).toBeLessThanOrEqual(100);
+            seen.push(...names());
+        }
         expect(seen).toEqual(server.rows.map(row => row.name)); expect(names()).toHaveLength(17); expect(screen.getByRole('button', { name: locale === 'en' ? 'Next service page' : 'Nächste Dienstseite' })).toBeDisabled();
         expect(screen.getByText('<img src=x onerror=alert(1)> [.*] ÄÖÜ & 🛠')).toBeVisible(); expect(document.querySelector('img,script:not([src])')).toBeNull(); expect(screen.queryByRole('link')).toBeNull();
         expect(screen.getAllByText(locale === 'en' ? 'Unavailable in this capture' : 'In dieser Erfassung nicht verfügbar')).toHaveLength(8);
@@ -174,5 +183,19 @@ describe('full-service private resource lifecycle', () => {
         const server = fixtureServer(); function Workspace() { const resource = useWindowsInventory(fullServicesDevice, true, 'session-a'); return <WindowsInventoryWorkspace resource={resource} fullServices={{ deviceId: fullServicesDevice, sessionKey: 'session-a', enabled: true }}/>; }
         render(<Workspace/>); await screen.findByText('fixture.exe'); expect(server.state.requests).toHaveLength(0); fireEvent.click(screen.getByRole('tab', { name: 'Services' })); await screen.findByText('FixtureService0000'); expect(screen.getByText('Bounded service preview: separate source, at most 128 rows')).toBeVisible();
         const region = screen.getByRole('region', { name: 'Complete caller-visible services' }); fireEvent.change(within(region).getByRole('searchbox'), { target: { value: 'private-search' } }); fireEvent.click(screen.getByRole('tab', { name: 'Software' })); expect(screen.queryByRole('region', { name: 'Complete caller-visible services' })).toBeNull(); fireEvent.click(screen.getByRole('tab', { name: 'Services' })); await screen.findByText('FixtureService0000'); expect(within(screen.getByRole('region', { name: 'Complete caller-visible services' })).getByRole('searchbox')).toHaveValue('');
+    });
+    it('shows the admitted bounded rows when the complete query is busy', async () => {
+        const server = fixtureServer(); server.state.failure = 429;
+        function Workspace() { return <WindowsInventoryWorkspace resource={useWindowsInventory(fullServicesDevice, true, 'session-a')} fullServices={{ deviceId: fullServicesDevice, sessionKey: 'session-a', enabled: true }}/>; }
+        render(<Workspace/>); await screen.findByText('fixture.exe');
+        fireEvent.click(screen.getByRole('tab', { name: 'Services' }));
+        const preview = await screen.findByRole('region', { name: /Bounded service preview/ });
+        expect(await within(preview).findByText('FixtureService')).toBeVisible();
+        expect(screen.getByRole('alert')).toHaveTextContent('The manager is busy');
+        expect(screen.queryByText('Complete within the caller-visible API scope')).toBeNull();
+        expect(screen.getAllByRole('button', { name: /refresh/i })).toHaveLength(1);
+        server.state.failure = 403; fireEvent.click(screen.getByRole('button', { name: 'Refresh service page' }));
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('no longer authorized'));
+        expect(screen.queryByText('FixtureService')).toBeNull();
     });
 });

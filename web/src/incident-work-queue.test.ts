@@ -72,7 +72,7 @@ describe('federated incident queue contracts', () => {
     it('labels page-local filters and missing coverage without zero-count or whole-fleet success claims', () => {
         const linux: InvestigationsResource = { view: null, counts: null, readiness: 'unknown', pending: false, failure: null, locked: false, refresh: () => {} };
         const html = renderToStaticMarkup(createElement(IncidentWorkQueue, { devices: [], sessionKey: null, linux, scope: 'active', onScope: () => {}, linuxOffset: 0, onLinuxPage: () => {} }));
-        for (const label of ['Platform on loaded pages', 'Source on loaded pages', 'Seen on loaded pages', 'Each source has its own live page and total.', 'Source coverage is incomplete.', 'No current Linux investigation data.', 'No current Windows incident data.', 'Missing source rows and totals remain unknown.']) expect(html).toContain(label);
+        for (const label of ['Platform on loaded pages', 'Source on loaded pages', 'Seen on loaded pages', 'Filters apply to the loaded pages.', 'Some sources are unavailable. The list is incomplete.', 'No current Linux investigation data.', 'No current Windows incident data.', 'Missing source rows and totals remain unknown.']) expect(html).toContain(label);
         expect(html).not.toMatch(/0 retained|0 authorized devices|Mark seen|Review service/);
     });
 });

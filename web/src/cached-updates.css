@@ -1,5 +1,7 @@
-.cached-updates { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Tracebolt · redesign: full · v2.0.0
+ * Critique: keep cache coverage and counts before the rows, with source limits after them. */
+.cached-updates { margin: 0; }
 .cached-updates h4 { margin-bottom: .25rem; }
-.cached-updates details { margin-top: 1rem; font-size: .85rem; color: var(--secondary); }
+.cached-updates details { margin-top: var(--space-md); font-size: .85rem; color: var(--secondary); }
 .cached-updates summary { cursor: pointer; display: flex; align-items: center; gap: .4rem; }
 .cached-updates .package-heading { flex-wrap: wrap; }

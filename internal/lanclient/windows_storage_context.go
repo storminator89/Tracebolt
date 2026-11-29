@@ -43,7 +43,7 @@ func appendWindowsStorageContext(ctx context.Context, m Material, f frame, c win
 	f.WindowsStorageContext = &s
 	f.Observation.GeneratedAt = time.Now().UTC()
 	f.Observation.Privacy = append(append([]string{}, f.Observation.Privacy...), windowsstorage.TelemetryPrivacy)
-	b, e := json.Marshal(f)
+	b, e := marshalWindowsComposedFrame(ctx, &f)
 	for e == nil && len(b) > MaxFrameBytes {
 		if len(f.WindowsStorageContext.Disks.Rows) > 0 || len(f.WindowsStorageContext.Drives.Rows) > 0 {
 			raw, _ := json.Marshal(f.WindowsStorageContext)

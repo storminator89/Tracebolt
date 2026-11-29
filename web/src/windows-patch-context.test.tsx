@@ -43,20 +43,24 @@ describe('Compact patch context in the existing Updates tab', () => {
             const original = JSON.stringify(v); vi.mocked(request).mockResolvedValue(v); const rendered = render(<Harness/>); await ready();
             const region = screen.getByRole('region', { name: de ? 'Patch-Kontext' : 'Patch context' }), reads = vi.mocked(request).mock.calls.length;
             const assertEvidence = () => {
-                expect(within(region).getByText(source), state).toBeVisible();
+                const assertDetail = (element: HTMLElement) => {
+                    if (details().open) expect(element, state).toBeVisible();
+                    else expect(element, state).not.toBeVisible();
+                };
+                assertDetail(within(region).getByText(source));
                 if (v.patchContext.history.truncated) expect(within(region).getByText(de ? 'Einige Verlaufszeilen wurden ausgelassen.' : 'Some history rows were omitted.'), state).toBeVisible();
                 if (state === 'partial without rows') expect(within(region).getByText(de ? 'Einige Verlaufsmetadaten waren ungültig.' : 'Some history metadata was invalid.'), state).toBeVisible();
                 if (state === 'denied') expect(within(region).getByText(de ? 'Zugriff auf Verlauf verweigert.' : 'History access denied.'), state).toBeVisible();
                 if (state === 'offline unverified') expect(within(region).getByText(de ? 'Rein lokaler Verlaufszugriff konnte nicht bestätigt werden.' : 'Offline-only history access could not be verified.'), state).toBeVisible();
                 // The existing browser contract reserves this selector for the three reboot sources.
                 expect(region.querySelectorAll('.windows-patch-sources dd'), state).toHaveLength(3);
-                expect(within(region).getByText(de ? /kein aktueller Installationsbestand/ : /not current installed inventory/), state).toBeVisible();
-                expect(within(region).getByText(de ? /Keine CVE-Bewertung/ : /No CVE assessment/), state).toBeVisible();
+                assertDetail(within(region).getByText(de ? /kein aktueller Installationsbestand/ : /not current installed inventory/));
+                assertDetail(within(region).getByText(de ? /Keine CVE-Bewertung/ : /No CVE assessment/));
                 expect(region.querySelector(`time[datetime="${v.patchContext.collectedAt}"]`), state).toBeVisible();
-                expect(within(region).getByText(de ? 'Prüfmethode' : 'Inspection method'), state).toBeVisible();
-                if (unavailable) { expect(within(region).getByText(noRead), state).toBeVisible(); expect(within(region).queryByText(/GetTotalHistoryCount/), state).toBeNull(); }
+                assertDetail(within(region).getByText(de ? 'Prüfmethode' : 'Inspection method'));
+                if (unavailable) { assertDetail(within(region).getByText(noRead)); expect(within(region).queryByText(/GetTotalHistoryCount/), state).toBeNull(); }
                 else {
-                    const method = within(region).getByText(/GetTotalHistoryCount/); expect(method, state).toBeVisible(); expect(within(region).queryByText(noRead), state).toBeNull();
+                    const method = within(region).getByText(/GetTotalHistoryCount/); assertDetail(method); expect(within(region).queryByText(noRead), state).toBeNull();
                     expect(method, state).toHaveTextContent(de ? state === 'zero' ? 'QueryHistory nicht nötig' : state.startsWith('partial') ? 'Teilweiser WUA-Verlaufsversuch' : 'Offline-WUA-Abfrage' : state === 'zero' ? 'QueryHistory not needed' : state.startsWith('partial') ? 'Partial WUA retained-history attempt' : 'Offline WUA');
                 }
             };
@@ -69,10 +73,10 @@ describe('Compact patch context in the existing Updates tab', () => {
             expect(request).toHaveBeenCalledTimes(reads); expect(JSON.stringify(v)).toBe(original); rendered.unmount();
         }
     });
-    it.each(['en', 'de'] as const)('shows separate OS/reboot evidence and collapsed retained history in %s', async locale => {
+    it.each(['en', 'de'] as const)('shows retained history directly and keeps source details on demand in %s', async locale => {
         setLocale(locale, false); render(<Harness/>); await ready(); const de = locale === 'de';
         expect(screen.getByText(/Windows 11 Pro ·/)).toHaveTextContent('26100.1000'); expect(document.querySelector('.windows-patch-reboot strong')).toHaveTextContent(de ? 'Ausstehend' : 'Pending');
-        expect(screen.getByText('Synthetic cumulative update')).not.toBeVisible(); expect(details().open).toBe(false);
+        expect(screen.getByText('Synthetic cumulative update')).toBeVisible(); expect(details().open).toBe(false);
         fireEvent.click(details().querySelector('summary')!); expect(screen.getByRole('table', { name: de ? 'Gespeicherter Updateverlauf' : 'Retained update history' })).toBeVisible();
         expect(screen.getByText(de ? 'Dateioperationen' : 'File operations')).toBeVisible(); expect(within(screen.getByRole('region', { name: de ? 'Patch-Kontext' : 'Patch context' })).getByText(de ? 'Nicht verfügbar' : 'Unavailable')).toBeVisible();
         expect(within(screen.getByRole('table', { name: de ? 'Gespeicherter Updateverlauf' : 'Retained update history' })).getByText(de ? 'Deinstallation' : 'Uninstallation')).toBeVisible(); expect(screen.getByText('HRESULT: 80240022')).toBeVisible();
@@ -82,7 +86,7 @@ describe('Compact patch context in the existing Updates tab', () => {
     });
     it('coexists with separately granted cached rows and resets history details on tab navigation', async () => {
         vi.mocked(request).mockResolvedValue({ ...windowsPatchContextView(), updates: windowsUpdates() }); render(<Harness/>); await ready(); expect(screen.getByText('Synthetic cached update 001')).toBeVisible(); fireEvent.click(details().querySelector('summary')!); expect(screen.getAllByRole('table')).toHaveLength(2);
-        fireEvent.click(screen.getByRole('tab', { name: 'Hostname' })); fireEvent.click(screen.getByRole('tab', { name: 'Updates' })); expect(details().open).toBe(false);
+        fireEvent.click(screen.getByRole('tab', { name: 'System' })); fireEvent.click(screen.getByRole('tab', { name: 'Updates' })); expect(details().open).toBe(false);
     });
     it('does not invent healthy reboot or installed-inventory conclusions from unknown/empty evidence', async () => {
         const v = windowsPatchContextView(); Object.assign(v.patchContext.history, { rows: [], totalCount: 0, truncated: false }); v.patchContext.reboot.windowsUpdate = 'clear'; vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await ready(); expect(screen.getByText('Unknown')).toBeVisible(); fireEvent.click(details().querySelector('summary')!); expect(screen.getByText(/No retained events returned/)).toBeVisible(); expect(screen.queryByRole('table')).toBeNull();
@@ -91,10 +95,11 @@ describe('Compact patch context in the existing Updates tab', () => {
     it('keeps denied OS/history quality explicit and renders source titles as inert text', async () => {
         const title = '<img src=x onerror=alert(1)> & <script>alert(1)</script> <a href="https://untrusted.invalid/">not a link</a>';
         const v = windowsPatchContextView(); v.patchContext.os.edition = { value: null, quality: 'denied' }; v.patchContext.history.rows[0].title = title; vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await ready(); fireEvent.click(details().querySelector('summary')!); expect(screen.getByText(/Access denied ·/)).toBeVisible(); expect(screen.getByText(title)).toBeVisible(); expect(document.querySelector('img, script, iframe')).toBeNull(); expectOnlySetupGuide();
-        Object.assign(v.patchContext.history, { quality: 'denied', reason: 'windows_patch_context_access_denied', countExact: false, totalCount: 0, truncated: false, rows: [] }); refresh(); await flush(); fireEvent.click(details().querySelector('summary')!); expect(screen.getByText(/History unavailable/)).toBeVisible(); expect(screen.queryByText(title)).toBeNull();
+        Object.assign(v.patchContext.history, { quality: 'denied', reason: 'windows_patch_context_access_denied', countExact: false, totalCount: 0, truncated: false, rows: [] }); refresh(); await flush(); fireEvent.click(details().querySelector('summary')!); expect(screen.getByText(/History access denied/)).toBeVisible(); expect(screen.queryByText(title)).toBeNull();
     });
     it('hides the subsection when the optional scope is absent or malformed', async () => {
         vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); expect(screen.queryByRole('region', { name: 'Patch context' })).toBeNull();
+        expect(screen.getByText(/This report does not include Windows update history/)).toBeVisible();
         vi.mocked(request).mockResolvedValue({ ...windowsPatchContextView(), patchContext: { ...windowsPatchContextView().patchContext, raw: 'private raw marker' } }); refresh(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private raw marker');
     });
 });

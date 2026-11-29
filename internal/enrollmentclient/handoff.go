@@ -110,7 +110,10 @@ func (s *session) validateArtifacts() error {
 			}
 		}
 	}
-	if s.l.Bootstrap.RenewalPolicy == "" {
+	// The non-renewable Windows store already rejects undeclared files when
+	// checking its fixed manifest. Reading a name outside that manifest fails
+	// with a policy error, even when the file is absent.
+	if s.l.Bootstrap.RenewalPolicy == "" && runtime.GOOS != "windows" {
 		for _, name := range []string{renewalidentity.ManifestName, renewalidentity.LedgerName} {
 			if _, e := s.store.Read(name); !errors.Is(e, os.ErrNotExist) {
 				return ErrState

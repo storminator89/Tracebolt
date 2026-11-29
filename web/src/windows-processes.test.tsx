@@ -81,9 +81,26 @@ describe('captured process controls', () => {
     });
     it('labels metric totals as captured independently of page and filter size', () => {
         const view = processView(); view.processMetrics = metrics(view); render(<WindowsInventoryWorkspace resource={resource(view)}/>);
-        expect(screen.getByText('61 captured · 61 observed within bounded scope')).toBeVisible(); expect(displayedNames()).toHaveLength(25);
+        expect(screen.getByText('61 of 61 selected process metric rows reported')).toBeVisible(); expect(displayedNames()).toHaveLength(25);
         fireEvent.change(screen.getByRole('searchbox'), { target: { value: '061' } });
-        expect(displayedNames()).toHaveLength(1); expect(screen.getByText('61 captured · 61 observed within bounded scope')).toBeVisible(); expect(screen.queryByText(/^61 shown/)).toBeNull();
+        expect(displayedNames()).toHaveLength(1); expect(screen.getByText('61 of 61 selected process metric rows reported')).toBeVisible(); expect(screen.queryByText(/^61 shown/)).toBeNull();
+    });
+    it('distinguishes actual readings and Windows denials from omitted metric rows', () => {
+        const view = processView(4);
+        const sample = metrics(view);
+        sample.rows = sample.rows.slice(0, 3);
+        sample.truncated = true;
+        Object.assign(sample.rows[1], { cpuPercent: null, cpuQuality: 'denied', memoryBytes: null, memoryQuality: 'denied' });
+        Object.assign(sample.rows[2], { cpuPercent: null, cpuQuality: 'first-sample' });
+        view.processMetrics = sample;
+        const reported = resource(view);
+        render(<WindowsInventoryWorkspace resource={reported}/>);
+        expect(screen.getByText('3 of 4 selected process metric rows reported')).toBeVisible();
+        expect(screen.getByText('CPU measured for 1 · RAM measured for 2 · Access denied for 1')).toBeVisible();
+        expect(screen.getByText('CPU 1/4')).toBeVisible();
+        expect(screen.getByText('RAM 2/4')).toBeVisible();
+        expect(screen.getByText('Access denied for 1', { exact: true })).toBeVisible();
+        expect(screen.getByText(/Process metric rows omitted by collection or transfer limits/)).toBeVisible();
     });
     it('retains controls through a deferred same-snapshot poll but never retains visible private rows', async () => {
         vi.useFakeTimers(); vi.setSystemTime(windowsNow); const view = processView(); view.processMetrics = metrics(view); vi.mocked(request).mockResolvedValueOnce(view);
@@ -153,7 +170,7 @@ describe('captured process controls', () => {
         render(<Harness/>); await act(async () => {});
         fireEvent.change(screen.getByRole('combobox'), { target: { value: 'cpu-desc' } }); fireEvent.click(screen.getByRole('button', { name: 'Next page' })); expect(displayedNames()[0]).toBe('fixture-036.exe');
         await act(async () => vi.advanceTimersByTimeAsync(1000));
-        expect(displayedNames()[0]).toBe('fixture-026.exe'); expect(screen.getByText(/Separate local consent is required/)).toBeVisible(); expect(screen.queryByText('36 %')).toBeNull(); expect(screen.getByText('Page 2 of 3')).toBeVisible();
+        expect(displayedNames()[0]).toBe('fixture-026.exe'); expect(screen.getByText('The process CPU and RAM capture has expired.')).toBeVisible(); expect(screen.queryByText('36 %')).toBeNull(); expect(screen.getByText('Page 2 of 3')).toBeVisible();
         expect(within(screen.getAllByRole('row')[1]).getAllByRole('cell')[4]).toHaveTextContent('Unavailable');
     });
     it('hides the entire captured page on original inventory expiry', async () => {

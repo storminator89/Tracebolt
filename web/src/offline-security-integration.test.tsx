@@ -48,7 +48,7 @@ function answer(path: string): unknown {
 function readPaths() { return vi.mocked(request).mock.calls.map(([path]) => path); }
 async function navigate(hash: string) { await act(async () => { window.history.replaceState({}, '', `/#/${hash}`); window.dispatchEvent(new HashChangeEvent('hashchange')); }); }
 function renderDetail() { return render(<AuthBoundary><DeviceDetail id={currentDevice.id} onClose={vi.fn()} onCase={vi.fn()}/></AuthBoundary>); }
-async function openSecurity() { fireEvent.click(await screen.findByRole('tab', { name: 'Security coverage' })); fireEvent.click(screen.getByText('Legacy diagnostics', { selector: 'summary' })); fireEvent.change(screen.getByLabelText('Diagnostic source'), { target: { value: 'legacy-coverage' } }); }
+async function openSecurity() { fireEvent.click(await screen.findByRole('tab', { name: 'Security coverage' })); fireEvent.change(screen.getByLabelText('Diagnostic source'), { target: { value: 'legacy-coverage' } }); }
 async function openCatalog() {
     await navigate('settings'); render(<App/>);
     await screen.findByText('Import a normalized JSON catalog');
@@ -72,7 +72,7 @@ describe('Security coverage in the real device drawer', () => {
         renderDetail(); const tab = await screen.findByRole('tab', { name: 'Security coverage' });
         expect(screen.getByRole('tab', { name: 'Inventory' })).toBeInTheDocument();
         expect(readPaths().some(path => path.endsWith('/security') || path === '/security/catalog')).toBe(false);
-        fireEvent.click(tab); fireEvent.click(screen.getByText('Legacy diagnostics', { selector: 'summary' })); fireEvent.change(screen.getByLabelText('Diagnostic source'), { target: { value: 'legacy-coverage' } });
+        fireEvent.click(tab); fireEvent.change(screen.getByLabelText('Diagnostic source'), { target: { value: 'legacy-coverage' } });
         const panel = screen.getByRole('tabpanel');
         await within(panel).findByRole('heading', { name: 'Legacy inventory evidence' });
         await within(panel).findByText('Client source-package mapping is missing.');
@@ -101,11 +101,10 @@ describe('Security coverage in the real device drawer', () => {
         expect(screen.getByRole('heading', { name: 'Ältere Inventarbelege' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Sicherheitsabdeckung aktualisieren' })).toBeInTheDocument();
     });
-    it('includes patch evidence and coverage in keyboard navigation after inventory', async () => {
+    it('reaches Security coverage directly after Inventory with the keyboard', async () => {
         renderDetail(); const overview = await screen.findByRole('tab', { name: 'Overview' });
         fireEvent.keyDown(overview, { key: 'ArrowRight' }); const inventory = screen.getByRole('tab', { name: 'Inventory' }); expect(inventory).toHaveFocus();
-        fireEvent.keyDown(inventory, { key: 'ArrowRight' }); const patches = screen.getByRole('tab', { name: 'Patch evidence' }); expect(patches).toHaveFocus(); expect(patches).toHaveAttribute('aria-selected', 'true');
-        fireEvent.keyDown(patches, { key: 'ArrowRight' }); const security = screen.getByRole('tab', { name: 'Security coverage' }); expect(security).toHaveFocus(); expect(security).toHaveAttribute('aria-selected', 'true');
+        fireEvent.keyDown(inventory, { key: 'ArrowRight' }); const security = screen.getByRole('tab', { name: 'Security coverage' }); expect(security).toHaveFocus(); expect(security).toHaveAttribute('aria-selected', 'true');
         fireEvent.keyDown(security, { key: 'Home' }); expect(overview).toHaveFocus(); expect(overview).toHaveAttribute('aria-selected', 'true');
     });
     it.each(['tab', 'device', 'close', 'auth'] as const)('aborts a coverage read and suppresses late data after %s transition', async transition => {

@@ -154,6 +154,20 @@ func TestUnknownCandidateAndCompleteZeroRemainDistinct(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+func TestMint223CachedPolicyPreservesNativeRelease(t *testing.T) {
+	f := fixture("linuxmint")
+	f.release.VersionID = stringPtr("22.3")
+	f.release.VersionCodename = stringPtr("zena")
+	s := collectFixture(t, f)
+	if s.Coverage != "complete" || s.CandidateCount == nil || *s.CandidateCount != 2 || s.Release.Target() != linuxpackages.Unsupported {
+		t.Fatal("Mint cached APT coverage or advisory classification is wrong")
+	}
+	f.release.VersionID = stringPtr("22.2")
+	if got := collectFixture(t, f); got.Reason != ReasonNotSupported || got.CandidateCount != nil {
+		t.Fatal("unreviewed Mint release was admitted")
+	}
+}
+
 func TestFailureAndUnsupportedNeverProduceZeroCounts(t *testing.T) {
 	for _, r := range []Reason{ReasonSourceMissing, ReasonCacheMissing, ReasonPermissionDenied, ReasonReadFailed, ReasonSourceChanged, ReasonTimeout} {
 		f := fixture("debian")

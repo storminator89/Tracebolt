@@ -7,7 +7,11 @@ import (
 	"localrmm/internal/model"
 	"localrmm/internal/windowsactionwire"
 	"localrmm/internal/windowseventwire"
+	"localrmm/internal/windowsfullprocesseswire"
+	"localrmm/internal/windowsfullserviceswire"
+	"localrmm/internal/windowsfullsoftwarewire"
 	"localrmm/internal/windowshistorywire"
+	"localrmm/internal/windowsnetworkcontextwire"
 	"net/http"
 	"sort"
 	"strings"
@@ -59,6 +63,11 @@ func windowsAgentPath(path string) bool {
 	switch path {
 	case windowsactionwire.CapabilitiesPath, windowsactionwire.PeekPath, windowsactionwire.ClaimPath, windowsactionwire.ResultPath, "/v1/windows/agent/telemetry", windowseventwire.CapabilityPath, windowseventwire.PeekPath, windowseventwire.ClaimPath, windowseventwire.ResultPath, windowseventwire.StatusPath:
 		return true
+	case windowshistorywire.CapabilityPath, windowshistorywire.PeekPath, windowshistorywire.ClaimPath, windowshistorywire.ResultPath, windowshistorywire.StatusPath:
+		return true
 	}
-	return false
+	return windowsfullserviceswire.ValidPath(path) ||
+		windowsfullsoftwarewire.ValidPath(path) ||
+		windowsfullprocesseswire.ValidPath(path) ||
+		windowsnetworkcontextwire.ValidPath(path)
 }

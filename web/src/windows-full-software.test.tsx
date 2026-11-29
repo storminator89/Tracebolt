@@ -52,10 +52,19 @@ afterEach(() => { cleanup(); abortProtectedRequests(); vi.useRealTimers(); vi.un
 
 describe('complete Windows software browsing through released protected fetch', () => {
     it.each(['en', 'de'] as const)('browses all 617 Go-generated rows in bounded pages with later search and literal labels (%s)', async locale => {
-        setLocale(locale, false); const server = fixtureServer(); open(); await screen.findByRole('table');
+        setLocale(locale, false); const server = fixtureServer(); open(); const table = await screen.findByRole('table');
+        const pager = screen.getByRole('navigation');
+        const heading = table.closest('section[aria-labelledby]')!.querySelector('h3');
+        expect(Boolean(pager.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
         expect(names()).toHaveLength(100); expect(screen.getByRole('button', { name: locale === 'en' ? 'Previous software page' : 'Vorherige Softwareseite' })).toBeDisabled();
         const seen = [...names()];
-        for (let i = 1; i <= 6; i++) { fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Next software page' : 'Nächste Softwareseite' })); await waitFor(() => expect(names()[0]).toBe(`Fixture Software ${String(i * 100).padStart(4, '0')}`)); expect(names().length).toBeLessThanOrEqual(100); seen.push(...names()); }
+        for (let i = 1; i <= 6; i++) {
+            fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Next software page' : 'Nächste Softwareseite' }));
+            expect(heading).toHaveFocus();
+            await waitFor(() => expect(names()[0]).toBe(`Fixture Software ${String(i * 100).padStart(4, '0')}`));
+            expect(names().length).toBeLessThanOrEqual(100);
+            seen.push(...names());
+        }
         expect(seen).toEqual(server.rows.map(row => row.name)); expect(names()).toHaveLength(17); expect(screen.getByRole('button', { name: locale === 'en' ? 'Next software page' : 'Nächste Softwareseite' })).toBeDisabled();
         expect(screen.getByText('<img src=x onerror=alert(1)> [.*] ÄÖÜ & 🛠')).toBeVisible(); expect(document.querySelector('img,script:not([src])')).toBeNull(); expect(screen.queryByRole('link')).toBeNull();
         expect(screen.getAllByText(locale === 'en' ? 'Unavailable' : 'Nicht verfügbar')).toHaveLength(2);
@@ -76,7 +85,32 @@ describe('complete Windows software browsing through released protected fetch', 
         }
         fireEvent.click(screen.getByRole('button', { name: 'Next software page' })); await waitFor(() => expect(names()[0]).toBe('Fixture Software 0100'));
         fireEvent.click(screen.getByRole('button', { name: 'Previous software page' })); await waitFor(() => expect(names()[0]).toBe('Fixture Software 0000'));
-        expect(screen.getByText('Captured').nextElementSibling).toHaveTextContent('617'); expect(screen.getByText('Matching').nextElementSibling).toHaveTextContent('617'); expect(screen.getByText('On page').nextElementSibling).toHaveTextContent('100');
+        expect(screen.getByText('Registrations captured').nextElementSibling).toHaveTextContent('617'); expect(screen.queryByText('Matching')).not.toBeInTheDocument(); expect(screen.queryByText('On page')).not.toBeInTheDocument();
+    });
+    it('keeps unnamed registrations inline and searches the source by the displayed ID prefix', async () => {
+        const server = fixtureServer();
+        server.state.rows = server.rows.slice(0, 3);
+        const missing = server.state.rows[0], empty = server.state.rows[2];
+        Object.assign(missing, { registrationId: 'deadc0de4321'.padEnd(64, '0'), name: null, nameQuality: 'unavailable', version: 'Nameless fixture version', versionQuality: 'observed' });
+        Object.assign(empty, { name: '', nameQuality: 'observed' });
+        replaceFullSoftwareGeneration(server.state.complete, server.state.rows);
+        open();
+        const table = await screen.findByRole('table', { name: 'Machine software' });
+        const prefix = `id:${missing.registrationId.slice(0, 12)}`;
+        expect(within(table).getByText('Fixture Software 0001')).toBeVisible();
+        expect(within(table).getByText('Nameless fixture version')).toBeVisible();
+        expect(within(table).getByText('Display name empty')).toBeVisible();
+        expect(within(table).getByText('Display name unavailable')).toBeVisible();
+        expect(within(table).getByText(prefix)).toHaveAttribute('title', `id:${missing.registrationId}`);
+        expect(within(table).getAllByRole('row')).toHaveLength(4);
+        expect(screen.getByText('Registrations captured').nextElementSibling).toHaveTextContent('3');
+        expect(screen.queryByRole('navigation', { name: 'Software pages' })).not.toBeInTheDocument();
+        expect(server.state.requests).toHaveLength(1);
+        search(prefix); apply();
+        expect(await screen.findByText('Nameless fixture version')).toBeVisible();
+        expect(screen.getByText('Matching').nextElementSibling).toHaveTextContent('1');
+        expect(screen.queryByText('Fixture Software 0001')).not.toBeInTheDocument();
+        expect(server.state.requests.at(-1)?.search).toBe(prefix);
     });
     it('retains controls and exact page across same-generation refresh but hides them while pending', async () => {
         const server = fixtureServer(); open(); await screen.findByRole('table'); search('Fixture'); fireEvent.change(screen.getByRole('combobox'), { target: { value: 'name-desc' } }); apply(); await screen.findByRole('table'); fireEvent.click(screen.getByRole('button', { name: 'Next software page' })); await waitFor(() => expect(names()[0]).toBe('Fixture Software 0516'));
@@ -96,8 +130,8 @@ describe('complete Windows software browsing through released protected fetch', 
     it('keeps failed latest attempts separate and positive complete zero different from no matches', async () => {
         const server = fixtureServer(); server.state.change = page => { page.latestAttempt = { sequence: 2, attemptedAt: '2026-10-11T06:00:09Z', status: 'source_failed', reason: 'resource_limit' }; }; open(); await screen.findByRole('table');
         expect(screen.getByText(/Latest capture failed/)).toHaveTextContent('Capture limit reached'); expect(screen.getByText(/Showing earlier capture/)).toBeVisible();
-        search('no such service'); apply(); await screen.findByText('No matches in this capture.'); expect(screen.getByText('Captured').nextElementSibling).toHaveTextContent('617');
-        cleanup(); server.state.complete = fullSoftwareComplete(true); server.state.rows = []; server.state.change = null; open(); await screen.findByText('No machine registrations in this capture.'); expect(screen.getByText('Captured').nextElementSibling).toHaveTextContent('0');
+        search('no such service'); apply(); await screen.findByText('No matches in this capture.'); expect(screen.getByText('Registrations captured').nextElementSibling).toHaveTextContent('617');
+        cleanup(); server.state.complete = fullSoftwareComplete(true); server.state.rows = []; server.state.change = null; open(); await screen.findByText('No machine registrations in this capture.'); expect(screen.getByText('Registrations captured').nextElementSibling).toHaveTextContent('0');
     });
     it.each(['not_configured', 'disabled', 'awaiting', 'unavailable'] as const)('does not present %s as healthy empty', async status => {
         const server = fixtureServer(); server.state.status = status; open(); await screen.findByText({not_configured:'Local consent required',disabled:'Collection disabled',awaiting:'Waiting for first complete capture',unavailable:'Software unavailable'}[status]); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByRole('searchbox')).toBeNull(); expect(screen.queryByText(/No machine registrations/)).toBeNull();
@@ -154,7 +188,7 @@ describe('full-software private resource lifecycle', () => {
         vi.useFakeTimers(); const server = fixtureServer(), writes = vi.spyOn(Storage.prototype, 'setItem'); open(); await flush(); expect(names()).toHaveLength(100); await act(async () => vi.advanceTimersByTimeAsync(60000)); expect(names()).toHaveLength(100); expect(server.state.requests).toHaveLength(1); expect(writes).not.toHaveBeenCalled();
     });
     it('rejects over-byte-limit draft search without losing the explicit original capture', async () => {
-        const server = fixtureServer(); open(); await screen.findByRole('table'); search('😀'.repeat(65)); apply(); expect(screen.getByRole('alert')).toHaveTextContent('256 UTF-8 bytes'); expect(server.state.requests).toHaveLength(1); expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByText('Captured').nextElementSibling).toHaveTextContent('617');
+        const server = fixtureServer(); open(); await screen.findByRole('table'); search('😀'.repeat(65)); apply(); expect(screen.getByRole('alert')).toHaveTextContent('256 UTF-8 bytes'); expect(server.state.requests).toHaveLength(1); expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByText('Registrations captured').nextElementSibling).toHaveTextContent('617');
     });
     it('clears after an untrusted browser clock jump', async () => {
         vi.useFakeTimers(); fixtureServer(); open(); await flush(); expect(names()).toHaveLength(100); vi.setSystemTime(Date.now() + 5000); await act(async () => vi.advanceTimersByTimeAsync(250)); expect(screen.getByRole('alert')).toHaveTextContent('Time reference'); expect(screen.queryByRole('table')).toBeNull();

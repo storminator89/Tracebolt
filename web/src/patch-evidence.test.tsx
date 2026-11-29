@@ -115,7 +115,12 @@ describe('Windows patch overview keeps independent source meanings', () => {
     it('does not claim QueryHistory for a successful empty history or reboot clearance from incomplete sources', async () => {
         Object.assign(windows.patchContext!.history, { rows: [], totalCount: 0, truncated: false });
         windows.patchContext!.reboot.windowsUpdate = 'clear'; render(<WindowsHarness/>); await flush();
-        expect(screen.getByText('GetTotalHistoryCount; no QueryHistory needed for zero retained events')).toBeVisible(); expect(value('Reboot indicators')).toHaveTextContent('Unknown / incomplete');
+        const history = screen.getByRole('region', { name: 'Windows · retained history and reboot context' });
+        const method = within(history).getByText('GetTotalHistoryCount; no QueryHistory needed for zero retained events');
+        expect(method).not.toBeVisible();
+        expect(value('Reboot indicators')).toHaveTextContent('Unknown / incomplete');
+        fireEvent.click(within(history).getByText('Source & limits', { selector: 'summary' }));
+        expect(method).toBeVisible();
     });
     it('does not claim a successful source read for offline-unverified partial cache or history', async () => {
         Object.assign(windows.updates!, { quality: 'partial', reason: 'windows_updates_offline_not_verified', observedCount: 0, countExact: false, rows: [], truncated: false });

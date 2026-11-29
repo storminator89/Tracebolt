@@ -1,0 +1,11 @@
+# Add after the HTTP-test and guided-test files on a single Docker host.
+# The private pairing socket stays inside the manager state volume.
+services:
+  manager-http-test:
+    image: tracebolt-manager:local-pairing
+    command:
+      - --lan-config
+      - /run/tracebolt/http-test.json
+      - --enrollment-config
+      - /run/tracebolt/enrollment.json
+      - --local-pairing

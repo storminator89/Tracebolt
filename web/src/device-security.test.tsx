@@ -21,7 +21,7 @@ function current() {
 const workspace = (sessionKey = 'first') => <DeviceSecurityWorkspace deviceId={linuxCVEDeviceId} sessionKey={sessionKey} onOpenPackages={packages} onOpenUpdates={updates}/>;
 beforeEach(() => { setLocale('en', false); vi.mocked(useOperator).mockReturnValue(operator); vi.mocked(request).mockReset().mockImplementation(async target => { if (target === path) return current(); throw new APIError('Unavailable fixture source', 404); }); vi.mocked(mutateRaw).mockReset(); packages.mockClear(); updates.mockClear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
-function legacy(source: string) { fireEvent.click(screen.getByText('Legacy diagnostics', { selector: 'summary' })); fireEvent.change(screen.getByLabelText('Diagnostic source'), { target: { value: source } }); }
+function legacy(source: string) { fireEvent.change(screen.getByLabelText('Diagnostic source'), { target: { value: source } }); }
 
 describe('one current Security source', () => {
     it('shows the complete 1,396-row inventory and six current warnings without the contradictory 222-row legacy summary', async () => {
@@ -39,17 +39,17 @@ describe('one current Security source', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Open Updates' })); expect(updates).toHaveBeenCalledOnce();
         expect(request).toHaveBeenCalledOnce();
     });
-    it('opens diagnostics without loading them and mounts only the explicitly selected legacy reader', async () => {
+    it('mounts only the explicitly selected legacy reader', async () => {
         render(workspace()); await screen.findByText('Package warnings');
-        fireEvent.click(screen.getByText('Legacy diagnostics', { selector: 'summary' })); expect(request).toHaveBeenCalledOnce();
+        expect(request).toHaveBeenCalledOnce();
         fireEvent.change(screen.getByLabelText('Diagnostic source'), { target: { value: 'legacy-coverage' } });
         await screen.findByRole('heading', { name: 'Legacy inventory evidence' });
         expect(screen.queryByText('Package warnings')).not.toBeInTheDocument();
         expect(vi.mocked(request).mock.calls.map(([target]) => target)).toEqual([path, `/devices/${linuxCVEDeviceId}/security`]);
         fireEvent.change(screen.getByLabelText('Diagnostic source'), { target: { value: 'legacy-packages' } });
         expect(screen.queryByRole('heading', { name: 'Legacy inventory evidence' })).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Release and source-package observations' })).toHaveAttribute('aria-expanded', 'false');
-        expect(request).toHaveBeenCalledTimes(2); expect(mutateRaw).not.toHaveBeenCalled();
+        expect(await screen.findByRole('heading', { name: 'Observed package sources' })).toBeVisible();
+        expect(vi.mocked(request).mock.calls.map(([target]) => target)).toEqual([path, `/devices/${linuxCVEDeviceId}/security`, `/devices/${linuxCVEDeviceId}/packages`]); expect(mutateRaw).not.toHaveBeenCalled();
     });
     it.each(['inventory', 'feed', 'failed', 'invalid'] as const)('does not convert %s gaps into zero warnings or healthy inventory', async missing => {
         const value = missingLinuxCVEView();

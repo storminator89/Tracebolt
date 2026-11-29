@@ -32,13 +32,17 @@ function row(v: unknown, capture: string): v is WindowsPatchHistoryRow {
 }
 export function validWindowsPatchContext(v: unknown, snapshot: WindowsInventorySnapshot, serverNow: string): v is WindowsPatchContext {
     if (!exact(v, ['schemaVersion', 'scope', 'grantId', 'generationId', 'collectedAt', 'os', 'reboot', 'history']) || v.schemaVersion !== 'tracebolt.windows-patch-context.v1' || v.scope !== 'windows-patch-context-v1' || typeof v.grantId !== 'string' || !/^[a-f0-9]{32}$/.test(v.grantId) || typeof v.generationId !== 'string' || !/^sample_[a-f0-9]{32}$/.test(v.generationId) || v.generationId !== snapshot.generationId || !timestamp(v.collectedAt) || !timestamp(snapshot.collectedAt) || !timestamp(serverNow) || inventoryAge(v.collectedAt, snapshot.collectedAt) !== 0 || inventoryAge(v.collectedAt, serverNow) > 30000 || inventoryAge(serverNow, v.collectedAt) >= 86400000 || !exact(v.os, ['edition', 'release', 'build', 'revision']) || !field(v.os.edition, 64) || !field(v.os.release, 32) || !field(v.os.build, 10, true) || !field(v.os.revision, 10, true) || !exact(v.reboot, ['windowsUpdate', 'servicing', 'fileOperations']) || !Object.values(v.reboot).every(state => ['pending', 'clear', 'denied', 'unavailable'].includes(state as string))) return false;
-    const h = v.history;
-    if (!exact(h, ['quality', 'reason', 'countExact', 'totalCount', 'truncated', 'rows']) || !WINDOWS_PATCH_CONTEXT_REASONS.includes(h.reason as WindowsPatchContext['history']['reason']) || typeof h.countExact !== 'boolean' || !integer(h.totalCount, 2147483647) || typeof h.truncated !== 'boolean' || !Array.isArray(h.rows) || h.rows.length > WINDOWS_PATCH_CONTEXT_ROWS || !h.rows.every(item => row(item, v.collectedAt as string)) || h.totalCount < h.rows.length || h.truncated !== (h.totalCount > h.rows.length)) return false;
+    if (!validWindowsPatchHistory(v.history, v.collectedAt)) return false;
+    const encoded = JSON.stringify(v).replace(/[<>&\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+    return new TextEncoder().encode(encoded).byteLength <= WINDOWS_PATCH_CONTEXT_BYTES;
+}
+
+export function validWindowsPatchHistory(h: unknown, capture: string): h is WindowsPatchContext['history'] {
+    if (!exact(h, ['quality', 'reason', 'countExact', 'totalCount', 'truncated', 'rows']) || !WINDOWS_PATCH_CONTEXT_REASONS.includes(h.reason as WindowsPatchContext['history']['reason']) || typeof h.countExact !== 'boolean' || !integer(h.totalCount, 2147483647) || typeof h.truncated !== 'boolean' || !Array.isArray(h.rows) || h.rows.length > WINDOWS_PATCH_CONTEXT_ROWS || !h.rows.every(item => row(item, capture)) || h.totalCount < h.rows.length || h.truncated !== (h.totalCount > h.rows.length)) return false;
     if (h.quality === 'observed') { if (!h.countExact || h.reason !== '') return false; }
     else if (h.quality === 'partial') { if (h.reason === '') return false; }
     else if (h.quality === 'denied' || h.quality === 'unavailable') { if (h.countExact || h.totalCount !== 0 || h.rows.length !== 0 || h.reason === '' || (h.quality === 'denied') !== (h.reason === 'windows_patch_context_access_denied')) return false; }
     else return false;
     if (h.rows.some((item, i, rows) => item.index >= (h.totalCount as number) || i > 0 && (rows[i - 1].index >= item.index || inventoryAge(rows[i - 1].occurredAt, item.occurredAt) < 0))) return false;
-    const encoded = JSON.stringify(v).replace(/[<>&\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
-    return new TextEncoder().encode(encoded).byteLength <= WINDOWS_PATCH_CONTEXT_BYTES;
+    return true;
 }

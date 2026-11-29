@@ -34,7 +34,28 @@ func TestNativeHRESULTUsesSignedLowWord(t *testing.T) {
 			t.Fatal(hr)
 		}
 	}
-	if hrError(0x80070005) != ErrDenied || hrError(0x80004005) != ErrUnavailable {
+	if hrError(0x80070005) != ErrDenied || hrError(0x80240044) != ErrDenied || hrError(0x80004005) != ErrUnavailable {
 		t.Fatal("HRESULT mapped incorrectly")
+	}
+}
+
+func TestNativeDispatchExceptionPreservesAccessDenial(t *testing.T) {
+	var info dispatchException
+	width := unsafe.Sizeof(uintptr(0))
+	if unsafe.Offsetof(info.text) != width || unsafe.Offsetof(info.status) != 7*width || unsafe.Sizeof(info) != 8*width {
+		t.Fatalf("invalid EXCEPINFO ABI for %s: size=%d status=%d", runtime.GOARCH, unsafe.Sizeof(info), unsafe.Offsetof(info.status))
+	}
+	const wrapped = 0x80020009
+	info.status = -2147024891 // E_ACCESSDENIED
+	if got := hrError(info.result(wrapped)); got != ErrDenied {
+		t.Fatalf("wrapped access denied became %v", got)
+	}
+	info.code = 1001
+	if got := hrError(info.result(wrapped)); got != ErrUnavailable {
+		t.Fatalf("ambiguous exception became %v", got)
+	}
+	info.code = 0
+	if got := hrError(info.result(0)); got != nil {
+		t.Fatalf("exception data on a successful call became %v", got)
 	}
 }
