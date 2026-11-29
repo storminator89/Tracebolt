@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"runtime"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -394,6 +395,23 @@ func (b *nativeStore) list() ([]string, error) {
 	return nil, ErrIntegrity
 }
 func (b *nativeStore) read(name string, max int64) ([]byte, fileID, error) {
+	return b.readFile(name, max, false)
+}
+
+// Runtime configuration may be revalidated concurrently by the telemetry
+// sender, independent log pollers and isolated provider workers. Keep the
+// exclusive handle and retry only an OS-reported share conflict on acquisition.
+func retryRuntimeRead(open func() (windows.Handle, error), wait func(time.Duration)) (windows.Handle, error) {
+	for delay := 15 * time.Millisecond; ; delay *= 2 {
+		handle, err := open()
+		if !errors.Is(err, windows.STATUS_SHARING_VIOLATION) || delay > 120*time.Millisecond {
+			return handle, err
+		}
+		wait(delay)
+	}
+}
+
+func (b *nativeStore) readFile(name string, max int64, retryContention bool) ([]byte, fileID, error) {
 	var h windows.Handle
 	var expected fileID
 	switch name {
@@ -404,8 +422,15 @@ func (b *nativeStore) read(name string, max int64) ([]byte, fileID, error) {
 		h = b.temp
 		expected = b.tempID
 	default:
+		open := func() (windows.Handle, error) {
+			return ntOpen(b.root(), name, readAccess, 0, windows.FILE_OPEN, false, nil)
+		}
 		var e error
-		h, e = ntOpen(b.root(), name, readAccess, 0, windows.FILE_OPEN, false, nil)
+		if retryContention {
+			h, e = retryRuntimeRead(open, time.Sleep)
+		} else {
+			h, e = open()
+		}
 		if e != nil {
 			if missing(e) {
 				return nil, fileID{}, fs.ErrNotExist
@@ -699,7 +724,7 @@ func readProtected(path string, o Options, maxBytes int64) ([]byte, error) {
 	}
 	b := &nativeStore{path: parent, options: o, pins: pins}
 	defer b.close()
-	data, _, e := b.read(name, maxBytes)
+	data, _, e := b.readFile(name, maxBytes, !o.InstallerOnly)
 	if e != nil {
 		return nil, e
 	}

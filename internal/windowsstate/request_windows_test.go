@@ -4,7 +4,9 @@ package windowsstate
 
 import (
 	"errors"
+	"slices"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -56,5 +58,49 @@ func TestStateNativeReparseFailureHasNoFallback(t *testing.T) {
 		if h != 0 || !errors.Is(err, failure) || calls != 1 {
 			t.Fatal("state failure retried or weakened")
 		}
+	}
+}
+
+func TestProtectedRuntimeReadRetriesOnlySharingConflicts(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		conflicts     int
+		result        error
+		wantErr       error
+		wantCalls     int
+		wantIntervals []time.Duration
+	}{
+		{name: "short conflict", conflicts: 2, wantCalls: 3, wantIntervals: []time.Duration{15 * time.Millisecond, 30 * time.Millisecond}},
+		{name: "bounded contention", conflicts: 7, wantErr: windows.STATUS_SHARING_VIOLATION, wantCalls: 5, wantIntervals: []time.Duration{15 * time.Millisecond, 30 * time.Millisecond, 60 * time.Millisecond, 120 * time.Millisecond}},
+		{name: "denied without retry", result: windows.STATUS_ACCESS_DENIED, wantErr: windows.STATUS_ACCESS_DENIED, wantCalls: 1},
+		{name: "missing without retry", result: windows.STATUS_OBJECT_NAME_NOT_FOUND, wantErr: windows.STATUS_OBJECT_NAME_NOT_FOUND, wantCalls: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			calls := 0
+			var intervals []time.Duration
+			handle, err := retryRuntimeRead(func() (windows.Handle, error) {
+				return ntOpenWith(17, "agent.json", readAccess, 0, windows.FILE_OPEN, false, nil, func(h *windows.Handle, access uint32, _ *windows.OBJECT_ATTRIBUTES, _ *windows.IO_STATUS_BLOCK, _ *int64, _, share, disposition, _ uint32, _ uintptr, _ uint32) error {
+					calls++
+					if access != readAccess || share != 0 || disposition != windows.FILE_OPEN {
+						t.Fatalf("protected retry changed the native open")
+					}
+					if calls <= test.conflicts {
+						return windows.STATUS_SHARING_VIOLATION
+					}
+					if test.result != nil {
+						return test.result
+					}
+					*h = 42
+					return nil
+				})
+			}, func(interval time.Duration) { intervals = append(intervals, interval) })
+			wantHandle := windows.Handle(42)
+			if test.wantErr != nil {
+				wantHandle = 0
+			}
+			if !errors.Is(err, test.wantErr) || handle != wantHandle || calls != test.wantCalls || !slices.Equal(intervals, test.wantIntervals) {
+				t.Fatalf("got handle %d, error %v, %d calls, wait %v", handle, err, calls, intervals)
+			}
+		})
 	}
 }
