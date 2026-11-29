@@ -25,6 +25,12 @@ the existing runtime allowlist guard still applies. Actual Go edits still select
 their dependency closure, and reporter/generator/selector or shared-file changes
 still broaden normally.
 
+The focused workflow also verifies the failure reporter's exact source
+vocabulary before selecting affected code. When Go sources change, refresh
+the checked-in manifest in the same change with the canonical
+`derive_allowlist(ROOT)` recipe in the [native runner notes](../tests/windows_native_acceptance/README.md).
+Do not relax the byte comparison to make a stale manifest pass.
+
 Ordinary recognized API/UI changes select their dependent packages and existing
 browser flows. Vite's actual dependency graph selects related UI tests. New
 unknown features broaden until an explicit reviewed flow mapping exists.
