@@ -88,7 +88,15 @@ func TestConcurrentStopPreservesInvalidHandoffAndMarkerFailure(t *testing.T) {
 	}
 }
 func TestCooperativePendingOutcomeRejectsMixedAndDiagnosedFailures(t *testing.T) {
-	for _, err := range []error{errors.Join(errors.New("private failure"), context.Canceled), errors.Join(enrollmentclient.ErrState, enrollmentclient.ErrTransport), windowsservice.Mark(windowsservice.PhaseHandoff, windowsservice.ReasonHandoffInvalid, context.Canceled)} {
+	interrupted := windowsservice.Mark(windowsservice.PhaseLifecycle, windowsservice.ReasonInterrupted, context.Canceled)
+	failed := windowsservice.Mark(windowsservice.PhaseHandoff, windowsservice.ReasonHandoffInvalid, enrollmentclient.ErrTransport)
+	for _, err := range []error{
+		errors.Join(interrupted, failed),
+		errors.Join(failed, interrupted),
+		errors.Join(errors.New("private failure"), context.Canceled),
+		errors.Join(enrollmentclient.ErrState, enrollmentclient.ErrTransport),
+		windowsservice.Mark(windowsservice.PhaseHandoff, windowsservice.ReasonHandoffInvalid, context.Canceled),
+	} {
 		if cooperativePendingOutcome(err) {
 			t.Fatal("mixed/diagnosed error accepted as cooperative cancellation")
 		}

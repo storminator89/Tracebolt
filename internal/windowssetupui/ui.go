@@ -103,6 +103,7 @@ type flow struct {
 	details                                    bool
 	operation                                  operation
 	busy, attempted, cancelRequested, finished bool
+	sessionEndDeferred                         bool
 	choosing                                   bool
 	result                                     error
 }
@@ -232,6 +233,29 @@ func (f *flow) requestClose() bool {
 	}
 	f.cancelRequested = true
 	return false
+}
+
+// A query is not a notification that Windows actually ended the session.
+func (f *flow) allowSessionEnd() bool {
+	if f.requestClose() {
+		return true
+	}
+	f.sessionEndDeferred = true
+	return false
+}
+
+func (f *flow) stoppingNote() string {
+	if f.sessionEndDeferred {
+		return "Windows asked Setup to close. Waiting for the active operation to finish."
+	}
+	return "Cancellation requested. Waiting for the active operation to return and release its console. Files, identity and state will be retained."
+}
+
+func (f *flow) finishedNote() string {
+	if f.sessionEndDeferred {
+		return "If you still want to sign out, restart or shut down, close Setup and ask Windows again."
+	}
+	return "The operation has returned. No retry or automatic recovery will run from this wizard."
 }
 
 func (f *flow) complete(err error) bool {

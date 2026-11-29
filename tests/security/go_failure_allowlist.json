@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "959c8c2a5b166985807913462799a943706ead07d35fb8a0779ef92864cdfd6a",
+  "goSourceSha256": "f8538e315d46d2d0c5e19151b19ef07f76301614af3b66c4b7a4f356c283c870",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -5708,6 +5708,7 @@
       "TestCloseFailureFiniteAndIdempotent",
       "TestCreatedDescriptorsExactInMemory",
       "TestCustodyLeaseNeverReopensAfterClose",
+      "TestElevationQueryRequiresCompleteEvidence",
       "TestManifestRejectsFields",
       "TestManifestRejectsPayloads",
       "TestManifestValidPEArchitectures",
@@ -5973,13 +5974,16 @@
       "TestRestartUnexpectedTransitionsAndInvalidInputsFailClosed",
       "TestRestartUnsupportedWithoutNativeEffects",
       "TestRuntimeArgumentRejectionHasSanitizedSCMCode",
+      "TestRuntimeCanceledBeforeWorkerDoesNotEnterWorker",
       "TestRuntimeInstallationBinding",
       "TestRuntimeParentCancellation",
+      "TestRuntimePreflightAdvancesOnlyForCompletedChecks",
       "TestRuntimeReadPreflightRefusesOwnedInspectionAndStart",
       "TestRuntimeReadPreflightRefusesPlanAndInstallBeforeMutation",
       "TestRuntimeReadyStopWaitsForWorker",
       "TestRuntimeShutdownDuringInitialization",
       "TestRuntimeStopDoesNotHideDiagnosedOrJoinedFailure",
+      "TestRuntimeStopKeepsHardDiagnosisBesideCancellation",
       "TestRuntimeStopStillNormalizesOnlyCanceledChains",
       "TestRuntimeTokenRestrictions",
       "TestRuntimeUnexpectedSuccessIsFailure",
@@ -5993,7 +5997,8 @@
       "TestSetupInstallFailureSites",
       "TestSetupOwnedFailureSites",
       "TestSetupPlanFailureSites",
-      "TestStopAndUninstallRetainStateDespiteMissingBinary"
+      "TestStopAndUninstallRetainStateDespiteMissingBinary",
+      "TestStopDiagnosisDoesNotChangeNormalFirstLabel"
     ],
     "localrmm/internal/windowsservicehealth": [
       "TestAdvancingSourceConfirmationRecoveryAndUnknown",
@@ -6086,6 +6091,8 @@
       "TestReadAdminReviewUsesSummaryWithOptionalExactDetails",
       "TestReviewIncludesFullDisclosureAndTruthfulLimitations",
       "TestSelectedInputAndTrustAreFrozen",
+      "TestSessionEndDuringOperation",
+      "TestSessionEndWhileIdleHasNoSideEffects",
       "TestSuccessAndFailureNeverRetry",
       "TestTrustMustBePublicHTTPSAndFullDigests",
       "TestUnavailableDisplayRetainsBusyOperationUntilCancellationCompletes",

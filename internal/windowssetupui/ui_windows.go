@@ -390,11 +390,11 @@ func windowProcedure(hwnd uintptr, message uint32, wp, lp uintptr) uintptr {
 			}
 			return 0
 		case wmQueryEndSession:
-			if w.flow.busy {
-				w.close()
-				return 0
+			if w.flow.allowSessionEnd() {
+				return 1
 			}
-			return 1
+			w.stopWorker()
+			return 0
 		case wmUpdate:
 			w.receiveUpdates()
 			return 0
@@ -731,7 +731,7 @@ func (w *wizard) receiveUpdates() {
 		}
 		setText(w.controls[idCancel], "&Close")
 		enable(w.controls[idCancel], true)
-		setText(w.note, "The operation has returned. No retry or automatic recovery will run from this wizard.")
+		setText(w.note, w.flow.finishedNote())
 		setFocus.Call(w.controls[idCancel])
 	default:
 	}
@@ -743,8 +743,12 @@ func (w *wizard) close() {
 		destroyWindow.Call(w.window)
 		return
 	}
+	w.stopWorker()
+}
+
+func (w *wizard) stopWorker() {
 	w.cancel()
-	setText(w.note, "Cancellation requested. Waiting for the active operation to return and release its console. Files, identity and state will be retained.")
+	setText(w.note, w.flow.stoppingNote())
 	setText(w.controls[idCancel], "Stopping...")
 	enable(w.controls[idCancel], false)
 }
