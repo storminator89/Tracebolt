@@ -96,6 +96,7 @@
 .devices-workspace .enrollment-platform-picker select { max-width: 100%; min-height: 44px; }
 .devices-workspace .enrollment-heading p { margin-block-start: var(--space-xs); font-size: var(--text-meta); }
 @media (max-width: 760px) {
+    .workbench-shell .devices-workspace .filter-toolbar :is(.search-field input, .select-wrap select) { min-height: 44px; }
     .devices-workspace .device-table .fleet-open-device span { display: none; }
     .devices-workspace .device-table .fleet-report-column { white-space: normal; }
     .devices-workspace-index button { gap: var(--space-2xs); padding-inline: var(--space-xs); }

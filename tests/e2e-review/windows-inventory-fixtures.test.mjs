@@ -242,15 +242,18 @@ test('repeated intended network generations age while trusted server time advanc
 });
 
 test('actual route parser demonstrates queued hash coalescence and the remount barrier',async()=>{
- const {createRequire}=await import('node:module'),{default:vm}=await import('node:vm');
+ const {createRequire}=await import('node:module'),{fileURLToPath}=await import('node:url'),{default:vm}=await import('node:vm');
  const require=createRequire(new URL('../../web/package.json',import.meta.url));
  const app=fs.readFileSync(new URL('../../web/src/App.tsx',import.meta.url),'utf8');
  const source=app.slice(app.indexOf('function useRoute()'),app.indexOf('\nconst navigate ='));
- const {code}=await require('esbuild').transform(source,{loader:'ts'});
+ const {build,transform}=require('esbuild');
+ const {code}=await transform(source,{loader:'ts'});
+ const routes=await build({stdin:{contents:"export {deviceRouteSelection} from './device-route'; export {decodeRouteId} from './utils';",resolveDir:fileURLToPath(new URL('../../web/src/',import.meta.url)),loader:'ts'},bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
+ const {deviceRouteSelection,decodeRouteId}=await import('data:text/javascript;base64,'+Buffer.from(routes.outputFiles[0].text).toString('base64'));
  function harness(){
   const id=`agent_${'7'.repeat(32)}`,states=[],listeners=[],queued=[];
   const window={location:{hash:`#/devices/${id}`},addEventListener(type,fn){if(type==='hashchange')listeners.push(fn);},removeEventListener(){}};
-  const context=vm.createContext({window,document:{getElementById:()=>null},decodeRouteId:value=>value,useState:init=>{let current=init();return [current,value=>{current=typeof value==='function'?value(current):value;states.push(current);}];},useRef:value=>({current:value}),useLayoutEffect:fn=>fn(),useEffect:fn=>fn(),Map});
+  const context=vm.createContext({window,document:{getElementById:()=>null},deviceRouteSelection,decodeRouteId,useState:init=>{let current=init();return [current,value=>{current=typeof value==='function'?value(current):value;states.push(current);}];},useRef:value=>({current:value}),useLayoutEffect:fn=>fn(),useEffect:fn=>fn(),Map});
   vm.runInContext(code+'\nuseRoute();',context);
   const flush=()=>{while(queued.length)queued.shift()();};
   const page={async goto(url){window.location.hash=new URL(url).hash;queued.push(()=>listeners.forEach(fn=>fn()));},locator:selector=>selector};

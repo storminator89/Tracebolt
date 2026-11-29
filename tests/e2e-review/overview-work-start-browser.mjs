@@ -2,6 +2,7 @@
  * synthetic-only gallery projection; no real local/device row is eligible. */
 export const overviewWorkStartWidths = Object.freeze([320, 375, 414, 720, 768]);
 export const overviewWorkStartOrder = Object.freeze(['.overview-context', '.attention-panel', '.summary-strip', '.fleet-panel .device-table', '.activity-panel']);
+export const overviewMobileWorkStartOrder = Object.freeze(['.overview-context', '.summary-strip', '.fleet-panel .device-table', '.attention-panel', '.activity-panel']);
 
 export function overviewNoOpenWork(fixture) {
  if (!fixture.devices.length || fixture.devices.some(row => row.synthetic !== true || !row.id.startsWith('demo-')) || fixture.cases.some(row => row.synthetic !== true || !row.id.startsWith('case-demo-'))) throw new Error('Synthetic populated overview required.');
@@ -9,10 +10,11 @@ export function overviewNoOpenWork(fixture) {
  return { ...fixture, cases: [], activity: [], stats: { ...fixture.stats, openCases: 0, criticalCases: 0 } };
 }
 
-export async function assertOverviewWorkStart({ page, expect, empty = false }) {
- const selectors = empty ? ['.overview-context', '.first-device-panel', '.attention-panel', '.activity-panel'] : overviewWorkStartOrder;
+export async function assertOverviewWorkStart({ page, expect, fixture, empty = false }) {
+ const width = page.viewportSize().width;
+ const selectors = empty ? ['.overview-context', '.first-device-panel', '.attention-panel', '.activity-panel'] : width <= 760 ? overviewMobileWorkStartOrder : overviewWorkStartOrder;
  await expect(page.locator('.overview-workspace')).toBeVisible();
- expect(await page.evaluate(selectors => {
+ await expect.poll(() => page.evaluate(selectors => {
   const elements = selectors.map(selector => document.querySelector(selector));
   return elements.every(Boolean) && elements.every((element, index) => index === 0 || Boolean(elements[index - 1].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
  }, selectors)).toBe(true);
@@ -21,12 +23,24 @@ export async function assertOverviewWorkStart({ page, expect, empty = false }) {
   expect(await page.locator('.first-device-panel .empty-state').evaluate(node => getComputedStyle(node).textAlign)).toBe('left');
  } else {
   await expect(page.locator('.first-device-panel')).toHaveCount(0);
-  // Original report timestamps stay present in the narrow-screen row, even
-  // when the desktop Last seen column is hidden. This is not fresh reachability.
-  expect(await page.locator('.overview-device-report').evaluateAll(nodes => nodes.every(node => node.querySelector('.source') && node.querySelector('time')?.getAttribute('datetime') === node.closest('tr')?.querySelector('td.hide-mobile time')?.getAttribute('datetime')))).toBe(true);
-  const width = page.viewportSize().width;
-  if (width <= 760) await expect(page.locator('.overview-device-report').first()).toBeVisible();
-  else await expect(page.locator('.overview-device-report').first()).toBeHidden();
+  const reports = page.locator('.overview-device-report');
+  const reportColumns = page.locator('.fleet-panel .device-table tbody td.hide-mobile');
+  await expect(reportColumns).toHaveCount(width <= 760 ? 0 : Math.min(6, fixture.devices.length));
+  await expect(reports).toHaveCount(Math.min(6, fixture.devices.length));
+  const observed = await reports.evaluateAll(nodes => nodes.map(node => {
+   const row = node.closest('tr');
+   return { name: row?.querySelector('.device-name-button strong')?.textContent,
+    demo: Boolean(row?.querySelector('.source.demo')), timestamp: node.querySelector('time')?.getAttribute('datetime'),
+    desktopTimestamp: row?.querySelector('td.hide-mobile time')?.getAttribute('datetime') };
+  }));
+  const timestamps = new Map(fixture.devices.map(device => [device.name, device.lastSeen]));
+  for (const row of observed) {
+   expect(row.demo).toBe(true);
+   expect(row.timestamp).toBe(timestamps.get(row.name));
+   expect(row.desktopTimestamp).toBe(width <= 760 ? undefined : row.timestamp);
+  }
+  if (width <= 760) await expect(reports.first()).toBeVisible();
+  else await expect(reports.first()).toBeHidden();
  }
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.body.scrollWidth <= innerWidth + 1)).toBe(true);
 }
@@ -69,14 +83,14 @@ export async function reviewOverviewWorkStart({ page, expect, capture, locale, s
  const initialTheme = await page.locator('html').getAttribute('data-theme');
  const themeButton = dark => page.getByRole('button', { name: locale === 'de' ? dark ? 'Dunkles Design aktivieren' : 'Helles Design aktivieren' : dark ? 'Switch to dark theme' : 'Switch to light theme', exact: true });
  const top = () => page.locator('#main-content').evaluate(node => { node.scrollTop = 0; });
- await assertOverviewWorkStart({ page, expect });
+ await assertOverviewWorkStart({ page, expect, fixture });
  for (const theme of ['light', 'dark']) {
   if (await page.locator('html').getAttribute('data-theme') !== theme) await themeButton(theme === 'dark').click();
   await focusReview({ page, expect }); await capture(`overview-work-focus-${theme}`, '.attention-panel');
   await top(); await capture(`overview-work-start-${theme}`);
   if (size === 'desktop') for (const width of overviewWorkStartWidths) {
    await page.setViewportSize({ width, height: width === 720 ? 500 : 844 });
-   await top(); await assertOverviewWorkStart({ page, expect });
+   await top(); await assertOverviewWorkStart({ page, expect, fixture });
    await capture(`overview-reflow-${width}-${theme}`);
    await capture(`overview-fleet-${width}-${theme}`, '.fleet-panel');
   }
@@ -94,7 +108,7 @@ export async function reviewOverviewWorkStart({ page, expect, capture, locale, s
  await page.route('**/api/overview', handler);
  try {
   await page.reload(); await expect(page.locator('.attention-panel .empty-state')).toBeVisible();
-  await assertOverviewWorkStart({ page, expect });
+  await assertOverviewWorkStart({ page, expect, fixture });
   await expect(page.locator('.fleet-panel tbody tr')).toHaveCount(Math.min(6, fixture.devices.length));
   await capture('overview-populated-no-open-work');
   state = 'held'; await page.locator('.page-footer button').click();

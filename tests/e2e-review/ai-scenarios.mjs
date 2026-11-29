@@ -23,19 +23,20 @@ export async function runAIReview({test,pageAt,loaded,shot,base,data,expect,rest
  const endpoint=`http://127.0.0.1:${provider.address().port}/v1`;
  async function getConfig(){const response=await fetch(`${base}/api/ai/config`);expect(response.status).toBe(200);return response.json();}
  async function mutate(path,body){const session=await (await fetch(`${base}/api/session`)).json();const response=await fetch(`${base}/api${path}`,{method:'POST',headers:{Origin:base,'Content-Type':'application/json','X-CSRF-Token':session.csrfToken},body:JSON.stringify(body)});expect(response.ok,`${path}: HTTP ${response.status}`).toBe(true);return response.json();}
+ async function openProvider(page){const provider=page.locator('.settings-provider');await expect(provider).not.toHaveAttribute('open','');await expect(provider.getByLabel('KI Modell')).toBeHidden();await page.locator('.settings-provider > summary').click();await expect(provider.getByLabel('KI Modell')).toBeVisible();}
  async function openReview(page){await page.getByRole('button',{name:'KI-Analyse prüfen'}).click();await expect(page.getByRole('dialog',{name:'Fallbelege zur KI-Analyse senden'})).toBeVisible();}
  async function submitReview(page){await openReview(page);await page.getByRole('checkbox',{name:/Ich habe Belege und Ziel geprüft/}).check();await page.getByRole('button',{name:'Jetzt analysieren'}).click();}
  try {
   await test('AI unconfigured: deterministic finding remains, no generated suggestions or provider calls',async()=>{
    const config=await getConfig();expect(config.configured).toBe(false);
    const page=await pageAt(`/cases/${item.id}`);await expect(page.getByRole('heading',{name:'Noch kein Anbieter eingerichtet'})).toBeVisible();await expect(page.locator('.finding-summary')).toHaveText(item.summary);expect(requests).toHaveLength(0);
-   await expect(page.getByText('KI-Hypothesen',{exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Einrichten',exact:true}).click();await expect(page.getByRole('textbox',{name:'KI Modell'})).toBeVisible();
+   await expect(page.getByText('KI-Hypothesen',{exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Einrichten',exact:true}).click();await openProvider(page);
   });
   await test('AI local settings save is memory-only, clears synthetic key, and makes zero provider calls',async()=>{
-   const page=await pageAt('/settings');await loaded(page);await expect(page.getByRole('textbox',{name:'KI Modell'})).toBeVisible();await page.getByLabel('KI Basis-URL').fill(endpoint);await page.getByLabel('KI Modell').fill(fixtureLabel);await page.getByLabel('KI API-Schlüssel').fill(fixtureKey);await page.getByRole('button',{name:'Konfiguration speichern'}).click();
+   const page=await pageAt('/settings');await loaded(page);await openProvider(page);await page.getByLabel('KI Basis-URL').fill(endpoint);await page.getByLabel('KI Modell').fill(fixtureLabel);await page.getByLabel('KI API-Schlüssel').fill(fixtureKey);await page.getByRole('button',{name:'Konfiguration speichern'}).click();
    await expect(page.getByRole('status')).toContainText('noch nicht kontaktiert');await expect(page.getByLabel('KI API-Schlüssel')).toHaveValue('');expect(requests).toHaveLength(0);
    const storage=await page.evaluate(()=>JSON.stringify({local:{...localStorage},session:{...sessionStorage}}));expect(storage).not.toContain(fixtureKey);const config=await getConfig();expect(config.keyConfigured).toBe(true);expect(JSON.stringify(config)).not.toContain(fixtureKey);await shot(page,'synthetic-ai-fixture-settings-desktop-light');
-   await page.reload();await expect(page.getByLabel('KI API-Schlüssel')).toHaveValue('');await expect(page.getByText('Schlüssel gesetzt')).toBeVisible();
+   await page.reload();await openProvider(page);await expect(page.getByLabel('KI API-Schlüssel')).toHaveValue('');await expect(page.getByText('Schlüssel gesetzt')).toBeVisible();
   });
   await test('AI consent dialog shows exact destination; cancel and Escape send no evidence',async()=>{
    const page=await pageAt(`/cases/${item.id}`);await expect(page.getByRole('button',{name:'KI-Analyse prüfen'})).toBeVisible();const before=requests.length;await openReview(page);await expect(page.getByRole('dialog')).toContainText(endpoint);await expect(page.getByRole('button',{name:'Jetzt analysieren'})).toBeDisabled();await page.getByRole('button',{name:'Abbrechen',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);expect(requests).toHaveLength(before);

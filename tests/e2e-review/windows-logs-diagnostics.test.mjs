@@ -38,14 +38,14 @@ test('every awaited helper operation has its own immediately preceding finite st
  visit(source);assert.equal(count,49);
 });
 
-test('all 28 published hosted assertions remain byte-equivalent after canonical AST printing',()=>{
+test('all 28 hosted assertions remain fixed after canonical AST printing',()=>{
  const assertions=[];
  const isExpect=node=>{if(ts.isCallExpression(node)&&ts.isIdentifier(node.expression)&&node.expression.text==='expect')return true;if(ts.isPropertyAccessExpression(node))return isExpect(node.expression);if(ts.isCallExpression(node))return isExpect(node.expression);return false;};
  function visit(node){if(ts.isCallExpression(node)&&ts.isPropertyAccessExpression(node.expression)&&isExpect(node.expression.expression))assertions.push(printer.printNode(ts.EmitHint.Expression,node,source));ts.forEachChild(node,visit);}
  visit(source);assert.equal(assertions.length,28);
- // Captured from published 882b3e's exact helper. This guards against weakening
- // count/focus/layout/expiry assertions while adding only stage labels.
- assert.equal(crypto.createHash('sha256').update(JSON.stringify(assertions)).digest('hex'),'73fd442b15fd1e2f06567fc85d6b91dfb49bf2ae09849fde9da99f146aa26795');
+ // The redesigned sample uses a short German bound and removes the provider
+ // control when its private rows expire. Keep every other hosted assertion.
+ assert.equal(crypto.createHash('sha256').update(JSON.stringify(assertions)).digest('hex'),'ddaaecffdf53a122b72077ab7af5a35d6552c9079cff2f94fb98d183810b71e9');
  assert.doesNotMatch(text,/setDefaultTimeout|waitForTimeout|timeout\s*:|\.skip\(|error\.message|error\.stack|innerText|textContent|innerHTML|outerHTML/);
 });
 

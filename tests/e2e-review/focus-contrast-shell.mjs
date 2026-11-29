@@ -7,7 +7,8 @@ export async function focusContrastShellGallery({ test, pageAt, loaded, shot, ex
  const fixture = conciseShellFixture(data);
  for (const locale of ['en', 'de']) for (const [size, viewport] of [['desktop', { width: 1440, height: 1000 }], ['mobile', { width: 390, height: 844 }]]) for (const theme of ['light', 'dark']) {
   await test(`S03/S04 shell solid-color contrast ${size} ${locale} ${theme}`, async () => {
-   const page = await pageAt('/overview', viewport, { reviewLocale: locale });
+   // Measure the settled palette, excluding the theme-change color transition.
+   const page = await pageAt('/overview', viewport, { reviewLocale: locale, reducedMotion: 'reduce' });
    await page.route('**/api/overview', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixture) }));
    await page.reload(); await loaded(page); await expect(page.locator('.fleet-panel .source.real')).toHaveCount(0);
    await setContrastTheme(page, expect, theme);
@@ -15,7 +16,7 @@ export async function focusContrastShellGallery({ test, pageAt, loaded, shot, ex
     await page.locator('.mobile-menu').focus(); await page.keyboard.press('Enter');
     await expect(page.locator('.sidebar')).toHaveClass(/is-open/);
    }
-   const label = await measureContrast(page.locator('.sidebar .nav-label').first(), 'text');
+   const label = await measureContrast(page.locator('.sidebar nav .nav-item:not(.active) > span:not([aria-hidden])').first(), 'text');
    expect(label.ratio).toBeGreaterThanOrEqual(4.5);
    for (const [state, selector] of [['selected', '.sidebar .nav-item.active'], ['unselected', '.sidebar .nav-item:not(.active)']]) {
     const measurement = await assertKeyboardContrast({ page, expect, selector });
@@ -26,7 +27,7 @@ export async function focusContrastShellGallery({ test, pageAt, loaded, shot, ex
    // Fail only this disposable overview read, retaining the already-filtered rows.
    await page.unroute('**/api/overview');
    await page.route('**/api/overview', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'synthetic_unavailable', message: 'Synthetic review read unavailable' } }) }));
-   await page.getByRole('button', { name: locale === 'de' ? 'Aktualisieren' : 'Refresh', exact: true }).click();
+   await page.locator('.page-footer').getByRole('button', { name: locale === 'de' ? 'Aktualisieren' : 'Refresh', exact: true }).click();
    await expect(page.locator('.error-banner')).toBeVisible();
    await expect(page.locator('.fleet-panel .source.real')).toHaveCount(0);
    const heading = await measureContrast(page.locator('.error-banner strong'), 'text');

@@ -58,6 +58,6 @@ export async function resourceHistoryBrowserCase({pageAt,login,expect,base,shot}
  mark('empty-history');phase='awaiting';tick+=61000;await page.clock.runFor(61000);await expect(panel).toContainText('History will appear as reports arrive.');await expect(panel.locator('.resource-chart-line')).toHaveCount(0);
  mark('returning-history');phase='available';tick+=61000;await page.clock.runFor(61000);await expect(panel.locator('.resource-chart-line').first()).toBeVisible();
  // Navigation clears the chart reader; coming back performs a fresh read.
- mark('navigation');const before=reads;await page.getByRole('tab',{name:'Details',exact:true}).click();await expect(panel).toHaveCount(0);tick+=61000;await page.clock.runFor(61000);expect(reads).toBe(before);await page.getByRole('tab',{name:'Overview',exact:true}).click();await settle();expect(reads).toBeGreaterThan(before);
+ mark('navigation');const before=reads;await page.getByRole('tab',{name:'Device profile',exact:true}).click();await expect(panel).toHaveCount(0);tick+=61000;await page.clock.runFor(61000);expect(reads).toBe(before);await page.getByRole('tab',{name:'Overview',exact:true}).click();await settle();expect(reads).toBeGreaterThan(before);
  mark('access-loss');phase='session';tick+=61000;await page.clock.runFor(61000);await expect(page.getByRole('heading',{name:'Sign in',exact:true})).toBeVisible();await expect(panel).toHaveCount(0);const after=reads;await page.clock.runFor(60000);expect(reads).toBe(after);expect(writes).toEqual([]);expect(external).toEqual([]);
 }

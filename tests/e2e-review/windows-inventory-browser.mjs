@@ -357,9 +357,10 @@ export async function windowsInventoryBrowserCase({pageAt,login,expect,base,shot
   await exerciseWindowsResources({page,expect,locale,width,shot,setPhase:value=>{phase=value;percentagePolicyFixtures.setPhase(value,now());},mark});
   await exerciseWindowsServiceHealth({page,expect,locale,width,shot,setPhase:value=>{phase=value;servicePolicyFixtures.setPhase(value,now());},mark});
   mark('events');
-  await expect(page.getByText(locale==='de'?'Zugriff verweigert':'Access denied',{exact:true})).toBeVisible();
-  await page.getByText(locale==='de'?'Ereignisse ansehen':'View events',{exact:true}).click();await expect(page.getByText('Invented Event Provider',{exact:true})).toBeVisible();
-  expect(await page.locator('.windows-inventory').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  const eventSummary=page.getByRole('region',{name:locale==='de'?'Windows-Ereignisse':'Windows events',exact:true});
+  await expect(eventSummary.getByRole('region',{name:'System',exact:true})).toContainText(locale==='de'?'Zugriff verweigert':'Access denied');
+  await expect(eventSummary.getByRole('region',{name:'Application',exact:true})).toContainText(locale==='de'?'Fehler und Warnungen 1 / 1':'Errors and warnings 1 / 1');
+  expect(await eventSummary.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await shot(page,`synthetic-windows-events-${width}-${locale}`,windowsInventoryFixtureDisclosure);
   mark('logs');await windowsLogsBrowserCase({page,expect,base,mark,deviceId:windowsDeviceId,locale,width,shot,disclosure:windowsInventoryFixtureDisclosure,setPhase:value=>{phase=value;logsPhaseAt=value==='logs-expiring'?now():null;},advance:async ms=>{clockNow+=ms;await page.clock.runFor(ms);}});
   await exerciseWindowsEventContent({page,expect,locale,width,shot,fixture:eventContent,mark,setPhase:value=>{phase=value;logsPhaseAt=value==='event-content'?now():null;},advance:async ms=>{clockNow+=ms;await page.clock.runFor(ms);}});

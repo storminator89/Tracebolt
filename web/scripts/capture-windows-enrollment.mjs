@@ -168,8 +168,14 @@ export async function prepareSyntheticCaptureClock(page) {
 export async function assertWindowsInstructions(dialog, expect, de) {
  const instructions = dialog.locator('.enrollment-windows-install');
  await expect(instructions).toBeVisible();
- await expect(instructions.locator('ol > li')).toHaveCount(4);
- await expect(instructions.locator('p')).toHaveCount(1);
+ const steps = instructions.locator('ol > li');
+ await expect(steps).toHaveCount(4);
+ for (const step of await steps.all()) {
+  await expect(step.getByRole('heading')).toBeVisible();
+  await expect(step.locator('.enrollment-windows-step-location')).toBeVisible();
+  await expect(step.locator('p')).toHaveCount(1);
+ }
+ await expect(instructions.locator('.enrollment-windows-interruption p')).toHaveCount(1);
  for (const text of de ? [
   'vollständige Vertrauens-Fingerabdrücke unabhängig vergleichen.',
   'Die 21 lokalen Read-admin-Bereiche', 'Diese Dashboard-Einladung gewährt diese Bereiche nicht.',
@@ -188,7 +194,7 @@ export async function assertWindowsInstructions(dialog, expect, de) {
  await expect(instructions).not.toContainText(de ? 'fünf lokalen Lesebereichen' : 'five local read scopes');
  await expect(dialog.locator('.enrollment-public-command')).toHaveCount(0);
  await expect(dialog.getByRole('link')).toHaveCount(0);
- return instructions.getByRole('heading');
+ return instructions.getByRole('heading', { level: 3 });
 }
 export async function assertWindowsReleasePreparation(dialog, expect, de) {
  const preparation = dialog.locator('.enrollment-windows-prepare');

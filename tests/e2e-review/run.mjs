@@ -118,7 +118,7 @@ try {
  await test('Desktop light overview: real API, provenance, no layout overflow', async()=>{
   const page=await pageAt(); await loaded(page);
   await expect(page.getByRole('heading',{name:'Übersicht',exact:true,level:1})).toBeVisible();
-  await expect(page.locator('.demo-banner')).toContainText('DEMO + LOKAL');
+  await expect(page.locator('.workspace-mode > span').first()).toHaveText('Lokal mit Demo');
   await expect(page.locator('.summary-strip button').first()).toContainText(String(data.devices.length));
   await noOverflow(page); await shot(page,'desktop-overview-light');
  });
@@ -155,13 +155,13 @@ try {
  await test('Source filter and unknown data never become healthy', async()=>{
   const page=await pageAt('/devices'); await loaded(page); await page.locator('.inventory-tabs button').filter({hasText:'Lokale Quellen'}).click(); await expect(await rows(page)).toHaveCount(1); await expect((await rows(page)).first()).toContainText('Lokal');
   const sandbox=data.devices.find(d=>!d.synthetic); expect(sandbox.status).toBe('unknown'); await expect((await rows(page)).first()).toContainText('Unbekannt');
-  await page.locator('.device-name-button').click(); await page.getByRole('tab',{name:'Details',exact:true}).click(); await expect(page.locator('.device-page')).toContainText('Nur vom Linux-Collector erfasste Daten.'); await shot(page,'sandbox-provenance');
+  await page.locator('.device-name-button').click(); await page.getByRole('tab',{name:'Geräteprofil',exact:true}).click(); await expect(page.locator('.device-page')).toContainText('Nur vom Linux-Collector erfasste Daten.'); await shot(page,'sandbox-provenance');
  });
  await test('Device details → evidence → case, history Back/Forward', async()=>{
   const page=await pageAt('/devices'); await loaded(page);
   await page.getByRole('button',{name:`${device.name}: Details öffnen`}).click(); await expect(page.getByRole('region',{name:`Gerät ${device.name}`,exact:true})).toBeVisible();
-  await page.getByRole('tab',{name:'Details',exact:true}).click(); await expect(page.locator('.device-page')).toContainText('Demodaten ohne Geräteverbindung.');
-  await page.getByRole('tab',{name:/Belege/}).click(); await page.locator('.device-page .evidence-card summary').first().click(); await expect(page.locator('.device-page .evidence-content').first()).toBeVisible(); await shot(page,'desktop-device-evidence');
+  await page.getByRole('tab',{name:'Geräteprofil',exact:true}).click(); await expect(page.locator('.device-page')).toContainText('Demodaten ohne Geräteverbindung.');
+  await expect(page.getByRole('region',{name:'Belege',exact:true}).locator('.device-evidence-body code').first()).toBeVisible(); await shot(page,'desktop-device-evidence');
   await page.getByRole('tab',{name:'Übersicht',exact:true}).click(); await page.locator('.linked-case').first().click(); await expect(page.locator('.case-detail-header h1')).toHaveText(caseItem.title);
   await page.locator('.evidence-card summary').first().click(); await expect(page.locator('.evidence-content').first()).toBeVisible(); await shot(page,'desktop-case-evidence');
   await page.goBack(); await expect(page.getByRole('region',{name:`Gerät ${device.name}`,exact:true})).toBeVisible(); await page.goForward(); await expect(page.locator('.case-detail-header h1')).toHaveText(caseItem.title);
@@ -170,7 +170,7 @@ try {
   const page=await pageAt('/devices'); await loaded(page); const opener=page.getByRole('button',{name:`${device.name}: Details öffnen`}); await opener.click();
   const detail=page.getByRole('region',{name:`Gerät ${device.name}`,exact:true}); await expect(detail).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0); await expect(page.locator('.inventory-panel,.enrollment-panel')).toHaveCount(0);
-  await page.getByRole('tab',{name:'Details',exact:true}).click();await expect(page.locator('.device-technical')).not.toHaveAttribute('open','');const technical=page.locator('.device-technical summary');await technical.focus();await page.keyboard.press('Enter');await expect(page.locator('.device-technical')).toHaveAttribute('open','');await expect(page.locator('.device-technical .metadata-grid')).toBeVisible();await page.keyboard.press('Enter');await expect(page.locator('.device-technical')).not.toHaveAttribute('open','');await detail.focus();
+  await page.getByRole('tab',{name:'Geräteprofil',exact:true}).click();await expect(page.locator('.device-technical')).not.toHaveAttribute('open','');const technical=page.locator('.device-technical summary');await technical.focus();await page.keyboard.press('Enter');await expect(page.locator('.device-technical')).toHaveAttribute('open','');await expect(page.locator('.device-technical .device-record-grid').first()).toBeVisible();await page.keyboard.press('Enter');await expect(page.locator('.device-technical')).not.toHaveAttribute('open','');await detail.focus();
   await page.keyboard.press('Shift+Tab'); expect(await page.evaluate(()=>document.activeElement?.closest('.device-page')===null)).toBe(true);
   await detail.focus(); await page.keyboard.press('Tab'); await expect(page.getByRole('button',{name:'Zurück zu Geräten',exact:true})).toBeFocused();
   await page.keyboard.press('Escape'); await expect(detail).toHaveCount(0); await expect(page).toHaveURL(base+'/#/devices'); await expect(page.locator('main')).toBeFocused(); await expect(opener).toBeVisible();
@@ -197,7 +197,7 @@ try {
   // overview or sandbox screenshots, which can contain the real local sample.
   await shot(page,`synthetic-inventory-${label}-${theme}`);
   await page.getByRole('button',{name:`Open details: ${device.name}`}).click(); await expect(page.getByRole('region',{name:`Device ${device.name}`,exact:true})).toBeVisible();
-  await page.getByRole('tab',{name:/Evidence/}).click(); await page.locator('.device-page .evidence-card summary').first().click(); await shot(page,`synthetic-device-${label}-${theme}`);
+  await page.getByRole('tab',{name:'Device profile',exact:true}).click(); await expect(page.getByRole('region',{name:'Evidence',exact:true}).locator('.device-evidence-body code').first()).toBeVisible(); await shot(page,`synthetic-device-${label}-${theme}`,'.device-evidence-record');
   await page.getByRole('tab',{name:'Overview',exact:true}).click(); await page.locator('.linked-case').first().click(); await expect(page.locator('.case-detail-header h1')).toHaveText(caseItem.title);
   await page.locator('.evidence-card summary').first().click(); await shot(page,`synthetic-case-${label}-${theme}`);
  });
@@ -259,7 +259,7 @@ try {
   const small=sizes.filter(s=>s.width<40||s.height<40); expect(small,JSON.stringify(small)).toEqual([]);
  });
  await test('Settings states capability boundary without claiming native OS support', async()=>{
-  const page=await pageAt('/settings'); await loaded(page); await expect(page.getByRole('heading',{name:'Einstellungen',exact:true,level:1})).toBeVisible(); await expect(page.locator('.setting-row').filter({has:page.getByText('Manager',{exact:true})})).toContainText(`127.0.0.1:${port}`); await expect(page.locator('.main-content')).toContainText('Synthetische Beispiele, keine echten Geräte.'); await shot(page,'desktop-settings');
+  const page=await pageAt('/settings'); await loaded(page); await expect(page.getByRole('heading',{name:'Einstellungen',exact:true,level:1})).toBeVisible(); await expect(page.locator('.settings-runtime > div').filter({has:page.locator('dt').getByText('Manager',{exact:true})})).toContainText(`127.0.0.1:${port}`); await expect(page.locator('.settings-provenance .source.demo')).toHaveText('Demo'); await expect(page.locator('.settings-availability .capability-line').filter({hasText:'Shell oder Maßnahmen ausführen'})).toContainText('Nicht verfügbar'); await shot(page,'desktop-settings');
  });
  await conciseShellGallery({test,pageAt,loaded,shot,expect,data});
  await focusContrastShellGallery({test,pageAt,loaded,shot,expect,data,record:contrast=>{screenshots.at(-1).contrast=contrast;}});

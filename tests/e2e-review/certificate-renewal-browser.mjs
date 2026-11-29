@@ -26,7 +26,7 @@ export async function certificateRenewalBrowserCase({pageAt,expect,base,login,sh
   return route.fulfill({status:ended?401:200,contentType:'application/json',body:JSON.stringify(ended?{error:{code:'authentication_required',message:'Synthetic session ended'}}:{...device,agentCertificate:certificateRenewalFixture(status,now)})});
  });
  await page.getByRole('button',{name:'Open details: Fixture workstation',exact:true}).click();
- await page.getByRole('tab',{name:'Details',exact:true}).click();const panel=page.locator('.agent-certificate');
+ await page.getByRole('tab',{name:'Device profile',exact:true}).click();const panel=page.locator('.agent-certificate');
  for(const locale of ['en','de'])for(const width of [1440,390]){
   await page.getByLabel(/Language|Sprache/).selectOption(locale);await page.setViewportSize({width,height:width===390?844:1000});
   for(status of ['healthy','blocked','expired']){

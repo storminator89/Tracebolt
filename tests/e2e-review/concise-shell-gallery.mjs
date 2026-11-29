@@ -210,13 +210,21 @@ export async function conciseShellGallery({ test, pageAt, loaded, shot, expect, 
     // Drawer Escape must not leak to DeviceDetail's existing Back shortcut.
     await expect(page).toHaveURL(deviceRoute); await capture('device-drawer-escape');
    }
-   for (const [key, name] of [['overview', locale === 'de' ? 'Übersicht' : 'Overview'], ['details', 'Details'], ['evidence', locale === 'de' ? 'Belege' : 'Evidence']]) {
-    shellGalleryCheckpoint('original-scene', `device-${key}`);
-    await page.getByRole('tab', { name, exact: true }).click();
-    if (key === 'overview' || key === 'details') await numericTypographyReview({ page, expect, capture, locale, name: `device-${key}`, selector: '.device-metrics .metric-value:not(:has(.unavailable)):visible', section: '.device-metrics', decimal: key === 'overview' });
-    await expect(page.locator('.device-page h1')).toHaveText(device.name);
-    await capture(`device-${key}`);
-   }
+   await numericTypographyReview({ page, expect, capture, locale, name: 'device-overview', selector: '.windows-overview-metrics .metric-value:not(:has(.unavailable)):visible', section: '.windows-overview-metrics', decimal: true });
+   await capture('device-overview');
+
+   shellGalleryCheckpoint('original-scene', 'device-details');
+   await page.getByRole('tab', { name: locale === 'de' ? 'Geräteprofil' : 'Device profile', exact: true }).click();
+   const technical = page.locator('.device-technical > summary');
+   await technical.click();
+   await numericTypographyReview({ page, expect, capture, locale, name: 'device-details', selector: '.device-metrics .metric-value:not(:has(.unavailable)):visible', section: '.device-metrics' });
+   await technical.click();
+   await expect(page.locator('.device-page h1')).toHaveText(device.name);
+   await capture('device-details');
+
+   shellGalleryCheckpoint('original-scene', 'device-evidence');
+   await expect(page.locator('.device-evidence-body code').first()).toBeVisible();
+   await capture('device-evidence', '.device-evidence-record');
    if (locale === 'de') {
     shellGalleryCheckpoint('original-scene', 'linux-overview');
     // Windows has its own overview. Exercise the original three-card contract
@@ -248,7 +256,7 @@ export async function conciseShellGallery({ test, pageAt, loaded, shot, expect, 
    shellGalleryCheckpoint('original-scene', 'cases');
    await page.goto(new URL(`#/cases/${selectedCase.id}`, page.url()).href);
    await expect(page.locator('.case-detail-header h1')).toHaveText(selectedCase.title);
-   await capture('case'); await capture('case-steps', '.next-steps-panel');
+   await capture('case'); await capture('case-steps', '.case-next-step');
    shellGalleryCheckpoint('original-scene', 'shortcuts');
    await page.keyboard.press('?');
    await expect(page.getByRole('dialog', { name: locale === 'de' ? 'Tastenkürzel' : 'Keyboard shortcuts', exact: true })).toBeVisible();

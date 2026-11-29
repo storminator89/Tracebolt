@@ -86,7 +86,7 @@ export async function windowsLogsBrowserCase({page,expect,base,deviceId,locale,w
  const panel=page.locator('.windows-logs'),refresh=panel.getByRole('button',{name:de?'Stichprobe aktualisieren':'Refresh sample',exact:true}),provider=panel.getByLabel('Provider',{exact:true}),next=panel.getByRole('button',{name:de?'Weiter':'Next',exact:true}),table=panel.getByRole('table');
  setPhase('logs');mark('logs-refresh-click');await refresh.click();
  mark('logs-first-page');await expect(panel).toContainText(de?'Seite 1 von 3 · 24 passende Köpfe':'Page 1 of 3 · 24 matching headers');
- mark('logs-sample-boundary');await expect(panel.locator('.windows-logs-boundary')).toContainText(de?'keine älteren Ereignisse':'do not retrieve older events');
+ mark('logs-sample-boundary');await expect(panel.locator('.windows-logs-boundary')).toContainText(de?'Bis zu 16 gemeldete Ereignisse je Kanal.':'do not retrieve older events');
  mark('logs-first-rows');await expect(table.locator('tbody tr')).toHaveCount(10);
  mark('logs-record-id');await expect(table.locator('tbody tr').first()).toContainText('18446744073709551615');
  mark('logs-next-click');await next.click();
@@ -94,7 +94,7 @@ export async function windowsLogsBrowserCase({page,expect,base,deviceId,locale,w
  mark('logs-next-focus');await next.focus();
  // A real resource poll under the existing frozen fixture clock must not drop
  // page-control focus, change the local page or trigger a source continuation.
- const capture=panel.locator('.windows-inventory-count time');
+ const capture=panel.locator('.windows-log-status time');
  mark('logs-capture-before');const beforeCapture=await capture.getAttribute('datetime');
  mark('logs-poll-arm');const poll=page.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname===`/api/devices/${deviceId}/windows-inventory`&&response.ok());
  mark('logs-poll-clock');await advance(15000);
@@ -129,7 +129,7 @@ export async function windowsLogsBrowserCase({page,expect,base,deviceId,locale,w
  mark('logs-expiry-filter');await provider.fill('Fixture Provider A');
  mark('logs-expiry-clock');await advance(6000);
  mark('logs-expiry-no-rows');await expect(table).toHaveCount(0);
- mark('logs-expiry-no-filter');await expect(provider).toHaveValue('');
+ mark('logs-expiry-no-filter');await expect(provider).toHaveCount(0);
  mark('logs-expiry-state');await expect(panel).toContainText(de?'Ereignisstichprobe abgelaufen':'Event sample expired');
  mark('logs-expiry-screenshot');await shot(page,`synthetic-windows-logs-expired-${width}-${locale}`,disclosure);
  setPhase('fresh');

@@ -345,7 +345,8 @@ describe('Windows tokenless Rust registration', () => {
  it('labels pending automatic registration and retains unchecked fingerprint approval', async () => {
   const item = {...record('claimed_pending',2), registrationMode:'rust-basic-self-registration' as const};
   const dialog=await review(item);
-  expect(within(dialog).getByText(/automatic registration without an invitation token/)).toBeVisible();
+  expect(within(dialog).getByText(/automatic registration without an invitation token/i)).toBeVisible();
+  expect(within(dialog).queryByText(/Rust basic agent/i)).not.toBeInTheDocument();
   expect(within(dialog).getByRole('button',{name:'Approve device'})).toBeDisabled();
   expect(within(dialog).getByRole('checkbox')).not.toBeChecked();
   expect(screen.getByText('Automatic registration · Manual approval')).toBeVisible();

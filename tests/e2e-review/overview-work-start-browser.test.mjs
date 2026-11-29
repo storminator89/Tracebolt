@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contrastRatio, overviewNoOpenWork, overviewWorkStartOrder, overviewWorkStartWidths } from './overview-work-start-browser.mjs';
+import { contrastRatio, overviewMobileWorkStartOrder, overviewNoOpenWork, overviewWorkStartOrder, overviewWorkStartWidths } from './overview-work-start-browser.mjs';
 const fixture = () => ({ generatedAt: '2026-10-04T12:00:00Z', devices: [{ id: 'demo-linux-01', synthetic: true, status: 'unknown', lastSeen: '2026-10-04T11:00:00Z' }], cases: [{ id: 'case-demo-one', synthetic: true, status: 'open' }], activity: [{ caseId: 'case-demo-one' }], stats: { totalDevices: 1, healthyDevices: 0, attentionDevices: 0, unknownDevices: 1, openCases: 1, criticalCases: 1 } });
 test('no-open-work projection preserves exact device evidence and unknown counts', () => {
  const original = fixture(), output = overviewNoOpenWork(original);
@@ -18,6 +18,7 @@ test('public capture refuses empty, private or incorrectly identified rows', () 
 test('capture matrix names CSS viewport reflow without mislabelling zoom', () => {
  assert.deepEqual(overviewWorkStartWidths, [320, 375, 414, 720, 768]);
  assert.deepEqual(overviewWorkStartOrder, ['.overview-context', '.attention-panel', '.summary-strip', '.fleet-panel .device-table', '.activity-panel']);
+ assert.deepEqual(overviewMobileWorkStartOrder, ['.overview-context', '.summary-strip', '.fleet-panel .device-table', '.attention-panel', '.activity-panel']);
  const source = readFileSync(new URL('./overview-work-start-browser.mjs', import.meta.url), 'utf8');
  assert.doesNotMatch(source, /deviceScaleFactor|pageScaleFactor|Emulation\.set|\.launch\(/);
  assert.match(source, /page\.setViewportSize/); assert.match(source, /overview-initial-loading/); assert.match(source, /overview-initial-fetch-error/); assert.match(source, /overview-retained-fetch-error/);
@@ -40,11 +41,9 @@ test('new focus ring clears 3:1 against each authored adjacent surface in both t
 });
 
 test('new narrow-screen report and Windows destination reset inherited nowrap', () => {
- const css = readFileSync(new URL('../../web/src/overview-workspace.css', import.meta.url), 'utf8');
- for (const selector of ['.overview-work-scope .text-button', '.overview-workspace .overview-device-report']) {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const rule = new RegExp(escaped + '\\s*\\{([^}]*)\\}').exec(css);
-  assert.ok(rule, 'Expected new overview rule: ' + selector);
-  assert.match(rule[1], /white-space:\s*normal/);
+ for (const [file, selector] of [['overview-workspace.css', '.overview-work-scope .text-button'], ['workbench.css', '.device-row-report']]) {
+  const css = readFileSync(new URL(`../../web/src/${file}`, import.meta.url), 'utf8');
+  const rules = css.split(`${selector} {`).slice(1).map(rule => rule.split('}')[0]);
+  assert.ok(rules.some(rule => /white-space:\s*normal/.test(rule)), 'Expected wrapping for ' + selector);
  }
 });

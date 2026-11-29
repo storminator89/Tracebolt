@@ -81,7 +81,7 @@ test('four new scenes exercise real compiled App selectors with blank operation 
 test('named service scenes intercept the production App enrollment read without enabling enrollment',async()=>{
  const {createRequire}=await import('node:module'),require=createRequire(new URL('../../web/package.json',import.meta.url));
  const {JSDOM}=require('jsdom'),{build}=require('esbuild');
- const compiled=await build({entryPoints:[new URL('../../web/src/main.tsx',import.meta.url).pathname],outdir:'memory-only',bundle:true,platform:'browser',format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},loader:{'.woff':'dataurl','.woff2':'dataurl'},write:false,logLevel:'silent'});
+ const compiled=await build({entryPoints:[new URL('../../web/src/main.tsx',import.meta.url).pathname],outdir:'memory-only',bundle:true,platform:'browser',format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},loader:{'.woff':'dataurl','.woff2':'dataurl','.png':'dataurl'},write:false,logLevel:'silent'});
  const script=compiled.outputFiles.find(file=>file.path.endsWith('.js')).text;
  for(const locale of ['en','de']){
   const base='http://127.0.0.1:19911',fixture=windowsServiceIncidentReviewFixture(sharedSession()),external=[],unexpected=[],reads=[],errors=[];
@@ -139,7 +139,7 @@ test('shared device shell admits only its exact organizational GET reads',()=>{
 test('shared production App shell reads stay inside the incident inbox GET allowlist',async()=>{
  const {createRequire}=await import('node:module'),require=createRequire(new URL('../../web/package.json',import.meta.url));
  const {JSDOM}=require('jsdom'),{build}=require('esbuild');
- const compiled=await build({entryPoints:[new URL('../../web/src/main.tsx',import.meta.url).pathname],outdir:'memory-only',bundle:true,platform:'browser',format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},loader:{'.woff':'dataurl','.woff2':'dataurl'},write:false,logLevel:'silent'});
+ const compiled=await build({entryPoints:[new URL('../../web/src/main.tsx',import.meta.url).pathname],outdir:'memory-only',bundle:true,platform:'browser',format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},loader:{'.woff':'dataurl','.woff2':'dataurl','.png':'dataurl'},write:false,logLevel:'silent'});
  const script=compiled.outputFiles.find(file=>file.path.endsWith('.js')).text;
  for(const locale of ['en','de']){
   const base='http://127.0.0.1:19911',serverNow=new Date().toISOString(),expiresAt=new Date(Date.now()+3600000).toISOString();

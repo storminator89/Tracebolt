@@ -17,7 +17,7 @@ test('invented Logs headers stay inside the existing bounded validated Windows e
 test('hosted Logs coverage is additive, bilingual/mobile and never launches or grants a source',()=>{
  const source=fs.readFileSync(new URL('./windows-logs-browser.mjs',import.meta.url),'utf8'),runner=fs.readFileSync(new URL('./windows-inventory-browser.mjs',import.meta.url),'utf8');
  assert.match(runner,/mark\('logs'\);await windowsLogsBrowserCase/);assert.match(runner,/windowsLogsFixture\(view,now,phase,logsPhaseAt\)/);
- assert.match(source,/synthetic-windows-logs-\$\{width\}-\$\{locale\}/);assert.match(source,/synthetic-windows-logs-expired-\$\{width\}-\$\{locale\}/);assert.match(source,/await advance\(15000\)/);assert.match(source,/await advance\(6000\)/);assert.match(source,/await expect\(next\)\.toBeFocused\(\)/);assert.match(source,/await expect\(provider\)\.toHaveValue\(''\)/);assert.match(source,/getComputedStyle\(el,'::before'\)/);
+ assert.match(source,/synthetic-windows-logs-\$\{width\}-\$\{locale\}/);assert.match(source,/synthetic-windows-logs-expired-\$\{width\}-\$\{locale\}/);assert.match(source,/await advance\(15000\)/);assert.match(source,/await advance\(6000\)/);assert.match(source,/await expect\(next\)\.toBeFocused\(\)/);assert.match(source,/await expect\(provider\)\.toHaveCount\(0\)/);assert.match(source,/getComputedStyle\(el,'::before'\)/);
  assert.doesNotMatch(source,/chromium\.launch|newContext\(|execFile|spawn\(|writeFile|ignoreHTTPSErrors|waitForTimeout|setDefaultTimeout|postData|fetch\(/);
 });
 
