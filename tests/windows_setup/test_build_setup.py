@@ -186,7 +186,7 @@ class BuilderTests(unittest.TestCase):
         original_iterdir = Path.iterdir
         def windows_iterdir(path):
             return (WindowsOrderedPath(p) for p in original_iterdir(path))
-        with patch.object(builder, "run", self.fake_run), patch.object(builder, "git_source", return_value="clean-git-commit"), patch.object(Path, "iterdir", windows_iterdir):
+        with patch.object(builder, "run", self.fake_run), patch.object(builder, "git_source", return_value="clean-git-commit"), patch.object(builder, "exact_input_blobs", return_value={p: builder.git_blob_id(raw) for p, raw in builder.source_inputs(self.root)[1].items()}), patch.object(Path, "iterdir", windows_iterdir):
             builder.build(self.root, self.base / "output", gate.VERSION, SOURCE,
                           ["amd64"], "fixture-go")
         files = gate.read_public_package(self.base / "output")
@@ -300,6 +300,79 @@ class BuilderTests(unittest.TestCase):
         (self.root / "cmd/windows-service/stale.syso").write_bytes(b"object")
         with self.assertRaises(r.Rejected):
             builder.source_inputs(self.root)
+
+    def test_exact_build_rejects_ignored_source_input_before_read_or_build(self):
+        # git status deliberately excludes ignored files, even with --untracked-files=all.
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+        (self.root / ".gitignore").write_text("*.log\n")
+        git("init", "-q")
+        git("add", ".")
+        git("-c", "user.name=Setup fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+        source = git("rev-parse", "HEAD").stdout.decode().strip()
+        ignored = self.root / "internal/fake/local.log"
+        ignored.write_text("inert local note")
+        self.assertFalse(git("status", "--porcelain", "--untracked-files=all").stdout)
+        read = Path.read_bytes
+        run = builder.run
+        def observed_read(path):
+            self.assertNotEqual(path, ignored, "ignored input was read into the source snapshot")
+            return read(path)
+        def guarded_run(argv, root, **kwargs):
+            self.assertEqual(argv[0], "git", "compilation must not start")
+            return run(argv, root, **kwargs)
+        with patch.object(Path, "read_bytes", observed_read), patch.object(builder, "run", guarded_run):
+            with self.assertRaisesRegex(r.Rejected, "source paths"):
+                builder.build(self.root, self.base / "output", VERSION, source, ["amd64"], "fixture-go")
+        self.assertFalse((self.base / "output").exists())
+        # A reviewed, explicitly tracked file with that suffix is not excluded.
+        git("add", "-f", "internal/fake/local.log")
+        git("-c", "user.name=Setup fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "-qm", "review fixture")
+        tracked = builder.exact_input_blobs(self.root, git("rev-parse", "HEAD").stdout.decode().strip())
+        _, contents = builder.source_inputs(self.root, tracked)
+        self.assertEqual(contents["internal/fake/local.log"], b"inert local note")
+
+    def test_exact_source_uses_only_pinned_blob_bytes_even_if_git_status_is_clean(self):
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+        target = self.root / "internal/fake/fake.go"
+        target.write_bytes(b"original source\n")
+        git("init", "-q")
+        # Pin LF in the repository, independent of this fixture host's Git config.
+        (self.root / ".gitattributes").write_bytes(b"*.go text eol=lf\n")
+        git("add", ".")
+        git("-c", "user.name=Setup fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "-qm", "source fixture")
+        source = git("rev-parse", "HEAD").stdout.decode().strip()
+        tracked = builder.exact_input_blobs(self.root, source)
+        git("update-index", "--assume-unchanged", "internal/fake/fake.go")
+        target.write_bytes(b"changed source\n")
+        self.assertFalse(git("status", "--porcelain", "--untracked-files=all").stdout)
+        with self.assertRaisesRegex(r.Rejected, "committed bytes"):
+            builder.source_inputs(self.root, tracked)
+        # Git for Windows can check out the same source as CRLF. The build and
+        # public manifest must use the committed bytes, not expanded bytes.
+        target.write_bytes(b"original source\r\n")
+        entries, contents = builder.source_inputs(self.root, tracked)
+        path = "internal/fake/fake.go"
+        self.assertEqual(contents[path], b"original source\n")
+        self.assertIn({"path": path, "size": len(contents[path]), "sha256": builder.sha256(contents[path])}, entries)
+
+    def test_source_manifest_sorts_exact_spelled_slash_paths_on_every_host(self):
+        # A dotted sibling sorts before '/', not after the directory component.
+        (self.root / "internal/fake.go").write_text("inert source")
+        (self.root / "internal/fake/README.md").write_text("inert readme")
+        entries, _ = builder.source_inputs(self.root)
+        paths = [entry["path"] for entry in entries]
+        self.assertEqual(paths, sorted(paths))
+        class WindowsOrderedPath(type(Path())):
+            def __lt__(self, other):
+                return PureWindowsPath(str(self)) < PureWindowsPath(str(other))
+        with patch.object(builder, "Path", WindowsOrderedPath):
+            windows_entries, _ = builder.source_inputs(WindowsOrderedPath(self.root))
+        self.assertEqual(builder.canonical_json(entries), builder.canonical_json(windows_entries))
 
     def test_exact_git_source_requires_matching_clean_root(self):
         def git(argv, root, **kwargs):

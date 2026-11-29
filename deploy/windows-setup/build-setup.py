@@ -55,7 +55,29 @@ def git_source(root: Path, source: str, snapshot: bool) -> str:
     return "clean-git-commit"
 
 
-def source_inputs(root: Path) -> tuple[list[dict], dict[str, bytes]]:
+def exact_input_blobs(root: Path, source: str) -> dict[str, bytes]:
+    listing = run(["git", "ls-tree", "-r", "-z", source, "--", *COPY_FILES, *COPY_ROOTS,
+                   "deploy/windows-setup"], root, capture_output=True).stdout
+    tracked = {}
+    for item in listing.split(b"\0"):
+        if item:
+            head, sep, path = item.partition(b"\t")
+            fields = head.split()
+            require(sep and path and len(fields) == 3 and fields[0] in (b"100644", b"100755")
+                    and fields[1] == b"blob" and len(fields[2]) == 40,
+                    "Exact build requires regular files in the reviewed Git tree.")
+            tracked[os.fsdecode(path)] = fields[2]
+    return tracked
+
+
+def git_blob_id(raw: bytes) -> bytes:
+    # This repository uses SHA-1 Git object IDs. Public artifact digests remain SHA-256.
+    h = hashlib.sha1(f"blob {len(raw)}\0".encode("ascii"), usedforsecurity=False)
+    h.update(raw)
+    return h.hexdigest().encode("ascii")
+
+
+def source_inputs(root: Path, tracked: dict[str, bytes] | None = None) -> tuple[list[dict], dict[str, bytes]]:
     """Freeze only compilation and packaging source, rejecting links and blobs."""
     candidates = []
     for name in COPY_FILES:
@@ -75,16 +97,29 @@ def source_inputs(root: Path) -> tuple[list[dict], dict[str, bytes]]:
                 if entry.endswith((".pyc", ".pyo")):
                     continue
                 candidates.append(path)
+    # Match the exact revision before reading ANY candidate contents. A clean
+    # git status does not report ignored local files. Never copy those into an
+    # exact build or include their names/hashes in a public source inventory.
+    ordered = sorted((p.relative_to(root).as_posix(), p) for p in candidates)
+    if tracked is not None:
+        require({rel for rel, _ in ordered} == tracked.keys(),
+                "Exact build source paths differ from the reviewed Git tree.")
     entries, contents = [], {}
     total = 0
-    for path in sorted(candidates):
-        rel = path.relative_to(root).as_posix()
+    for rel, path in ordered:
         require(not path.is_symlink() and stat.S_ISREG(path.lstat().st_mode), "Source inputs must be regular nonlinked files.")
         require(path.suffix != ".syso", "Source checkout contains a generated resource object.")
         size = path.stat().st_size
         require(0 <= size <= MAX_INPUT and total + size <= MAX_INPUT, "Source inputs exceed the bounded build contract.")
         raw = path.read_bytes()
         require(len(raw) == size, "Source changed while being copied.")
+        if tracked is not None and git_blob_id(raw) != tracked[rel]:
+            # Git for Windows may expand LF to CRLF in checked-out text. Use
+            # only the exact committed Git blob, never publish transformed bytes.
+            require(b"\r\n" in raw and b"\0" not in raw,
+                    "Build source differs from the committed bytes.")
+            raw = raw.replace(b"\r\n", b"\n")
+            require(git_blob_id(raw) == tracked[rel], "Build source differs from the committed bytes.")
         if rel == PAYLOAD_DIR + "/public-bootstrap.txt":
             require(raw == b"none",
                     "Setup source bootstrap must be the no-bootstrap placeholder; personalize with --public-bootstrap.")
@@ -125,7 +160,8 @@ def build(root: Path, output: Path, version: str, source: str, arches: list[str]
     require(public_bootstrap is None or 0 < len(public_bootstrap) <= 64 << 10,
             "Public bootstrap is empty or exceeds 64 KiB.")
     source_kind = git_source(root, source, snapshot)
-    inputs, contents = source_inputs(root)
+    tracked = None if snapshot else exact_input_blobs(root, source)
+    inputs, contents = source_inputs(root, tracked)
     input_document = {"schemaVersion": "tracebolt.windows-setup-source-inputs.v1", "files": inputs}
     inputs_raw = canonical_json(input_document)
     expected_go = next(line.split()[1] for line in contents["go.mod"].decode("utf-8").splitlines() if line.startswith("go "))
@@ -205,7 +241,7 @@ def build(root: Path, output: Path, version: str, source: str, arches: list[str]
                 checks[names[role]]["repeatBuildIdentical"] = rebuild
             syso.unlink()
         # A changing checkout must never be described as the captured revision.
-        after, _ = source_inputs(root)
+        after, _ = source_inputs(root, tracked)
         require(after == inputs, "Source changed during the build; candidate rejected.")
         git_source(root, source, snapshot)
         (deliver / "source-inputs.json").write_bytes(inputs_raw)

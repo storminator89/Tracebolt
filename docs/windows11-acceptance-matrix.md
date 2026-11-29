@@ -14,6 +14,14 @@ For the published binaries the filenames are `Tracebolt-v0.0.0-setup-candidate-w
 
 ## Installation gates
 
+### Keep the two prompts separate
+
+Windows can ask for **consent** from an administrator or **credentials** from a standard user, depending on policy. Setup uses `requireAdministrator` with `uiAccess="false"`; it does not implement its own credential prompt. The installer starts only if Windows allows it. The later invitation input and scope acknowledgements belong to Tracebolt, not Windows UAC. See [Microsoft's UAC behavior](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/how-it-works) and [policy options](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration).
+
+- Start from Explorer in the intended account, not from an already elevated terminal. For a refused or canceled elevation, record whether the wizard ever opened; check for installation side effects separately using the read-only observer. Don't enter Windows credentials in Tracebolt or record them in screenshots.
+- After elevation with credentials from a different account, check the selected file by its contents and the displayed trust summary, not by the label **Downloads**. If the intended file is not readable, use the shared **public-file-only** test in case B rather than weakening access controls.
+- Record publisher or application-control blocking separately from UAC cancellation. If Windows prevents the wizard from opening, later pages and service startup are **not tested**.
+
 | Case (all pending) | What to do and what counts |
 | --- | --- |
 | A · Clean, signed in as test administrator | Launch the verified Setup normally, not from an elevated shell. Record the prompt actually shown; on a consent-configured system the same administrator approves. In a separate clean run, decline UAC and verify that no service or installation state was created. Select the public bootstrap, review unchecked scopes and verify trust. Cancel before Install on a separate clean run: no service or installation state should be created. |

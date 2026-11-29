@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -410,8 +411,8 @@ func TestPublicBootstrapFileBoundsAndKinds(t *testing.T) {
 	if _, err := readPublicBootstrap(dir); err == nil {
 		t.Fatal("directory admitted")
 	}
-	if _, err := readPublicBootstrap(filepath.Join(dir, "missing")); err == nil {
-		t.Fatal("missing file admitted")
+	if _, err := readPublicBootstrap(filepath.Join(dir, "missing")); err != fs.ErrNotExist {
+		t.Fatal("missing file did not yield the finite missing-file diagnosis")
 	}
 	path := filepath.Join(dir, "target.json")
 	if err := os.WriteFile(path, []byte("public fixture"), 0600); err != nil {
@@ -422,6 +423,32 @@ func TestPublicBootstrapFileBoundsAndKinds(t *testing.T) {
 		if _, err := readPublicBootstrap(link); err == nil {
 			t.Fatal("symlink admitted")
 		}
+	}
+}
+
+func TestPublicBootstrapReadHintsAreSpecificAndPathFree(t *testing.T) {
+	const privatePath = "PRIVATE-PROFILE-AND-FILENAME"
+	for _, tc := range []struct {
+		name          string
+		cause, finite error
+		want          string
+	}{
+		{"access denied", fs.ErrPermission, fs.ErrPermission, "can already read"},
+		{"no longer available", fs.ErrNotExist, fs.ErrNotExist, "full local path"},
+		{"in use", errPublicFileBusy, errPublicFileBusy, "in use"},
+		{"other IO failure", errors.New(privatePath), ErrConfiguration, "regular public JSON"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := &fs.PathError{Op: "open", Path: privatePath, Err: tc.cause}
+			finite := publicFileError(raw)
+			if finite != tc.finite || strings.Contains(finite.Error(), privatePath) {
+				t.Fatal("raw file error escaped or lost its classification")
+			}
+			hint := publicFileHint(finite)
+			if !strings.Contains(hint, tc.want) || strings.Contains(hint, privatePath) {
+				t.Fatal("hint leaks a path or does not give the right recovery step")
+			}
+		})
 	}
 }
 

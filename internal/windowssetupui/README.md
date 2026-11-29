@@ -28,7 +28,13 @@ The three pages choose a public bootstrap, review trust and scope, and display
 operation status. The selected public file is bounded to 64 KiB; Windows permits
 only regular files on fixed or removable local drives and rejects CD/DVD,
 network paths and reparse traversal. Copy a public bootstrap from CD/DVD or a
-network share to an ordinary local folder such as Downloads before choosing it.
+network share to an ordinary local folder before choosing it. If Windows elevation
+uses a different administrator account, Downloads may refer to a different
+profile. Enter the full local path in the chooser, or place **only the public
+JSON** at an already readable local location. Do not weaken permissions. Access
+denial, a missing file and a Windows sharing/lock conflict receive distinct, path-free hints.
+See Microsoft's [UAC prompt behavior](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/how-it-works)
+and [profile-separated administrator protection](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/administrator-protection/).
 Its validated bytes are frozen in memory. Preview must reject private/unknown
 bootstrap fields. There
 is no invitation control, file, command-line or environment entry route here.

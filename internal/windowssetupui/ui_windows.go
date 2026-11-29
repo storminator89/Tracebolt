@@ -5,6 +5,7 @@ package windowssetupui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -453,9 +454,9 @@ func (w *wizard) render() bool {
 	case pageInput:
 		setText(w.heading, "Step 1 of 3: Choose the public bootstrap")
 		setText(w.controls[idNext], "&Next >")
-		intro := "Choose the public bootstrap JSON supplied by your manager operator. If exactly one matching tracebolt-bootstrap-invite_*.json filename is next to Setup and its contents are valid, it is selected automatically. The file must be a regular file on a fixed or removable local drive, no larger than 64 KiB. Copy it from CD/DVD or a network share to a local folder such as Downloads first. Links and reparse points are not accepted.\r\n\r\nThis is public manager identity and trust material only. Do not choose a file containing an invitation, password, private key or other secret. The invitation is entered later in a separate console with input hidden.\r\n\r\nThis setup is for a fresh endpoint only. Existing service, enrollment, grants or setup state are never adopted or reset. HTTPS is the default. Explicit isolated HTTP-test bootstraps require a separate plaintext-risk approval.\r\n\r\nAfter choosing a valid bootstrap, review the full data scope and compare all public trust values independently. Installation only begins after you explicitly approve the read scopes, service, persistent identity and trust comparison.\r\n\r\nNo browser is opened and nothing is downloaded by this wizard."
+		intro := "Choose the public bootstrap JSON supplied by your manager operator. If exactly one matching tracebolt-bootstrap-invite_*.json filename is next to Setup and its contents are valid, it is selected automatically. " + publicFileLocation + "\r\n\r\nThis is public manager identity and trust material only. Do not choose a file containing an invitation, password, private key or other secret. The invitation is entered later in a separate console with input hidden.\r\n\r\nThis setup is for a fresh endpoint only. Existing service, enrollment, grants or setup state are never adopted or reset. HTTPS is the default. Explicit isolated HTTP-test bootstraps require a separate plaintext-risk approval.\r\n\r\nAfter choosing a valid bootstrap, review the full data scope and compare all public trust values independently. Installation only begins after you explicitly approve the read scopes, service, persistent identity and trust comparison.\r\n\r\nNo browser is opened and nothing is downloaded by this wizard."
 		if w.flow.readAdmin {
-			intro = "Read admin includes manufacturer/model, identifying physical chassis and BIOS serials, firmware vendor/version/date, power/battery, device and activity, services and software, network, updates and security, personal users/session metadata, local drive letters and volume GUIDs, and storage-provider device identifiers/friendly labels and health/status. Bounded Application/System event history and selected historical messages are included; messages may contain credentials, personal data and secrets. Service control is separate.\r\n\r\nIf exactly one matching tracebolt-bootstrap-invite_*.json filename is next to Setup and its contents are valid, it is selected automatically; otherwise choose the manager's public bootstrap JSON. It must be a regular file up to 64 KiB on a fixed or removable local drive. Copy it from CD/DVD or a network share to a local folder such as Downloads first; links and reparse points are not accepted. Never put an invitation, password or private key in this file. Enter the invitation later in the hidden-input console.\r\n\r\nNext, review the grouped data scope and public trust values. All consent boxes start unchecked. Nothing is installed until you explicitly approve and choose Install."
+			intro = "Read admin includes manufacturer/model, identifying physical chassis and BIOS serials, firmware vendor/version/date, power/battery, device and activity, services and software, network, updates and security, personal users/session metadata, local drive letters and volume GUIDs, and storage-provider device identifiers/friendly labels and health/status. Bounded Application/System event history and selected historical messages are included; messages may contain credentials, personal data and secrets. Service control is separate.\r\n\r\nIf exactly one matching tracebolt-bootstrap-invite_*.json filename is next to Setup and its contents are valid, it is selected automatically; otherwise choose the manager's public bootstrap JSON. " + publicFileLocation + " Never put an invitation, password or private key in this file. Enter the invitation later in the hidden-input console.\r\n\r\nNext, review the grouped data scope and public trust values. All consent boxes start unchecked. Nothing is installed until you explicitly approve and choose Install."
 		}
 		if w.control("EDIT", intro, esMultiline|esReadOnly|esAutoVScroll|wsVScroll|wsTabStop|wsBorder, idInputText, true) == 0 {
 			return false
@@ -566,7 +567,7 @@ func (w *wizard) command(id int) {
 		enable(w.controls[idNext], false)
 		data, err := readPublicBootstrap(path)
 		if err != nil {
-			w.alert("Choose a regular public bootstrap file between 1 byte and 64 KiB on a fixed or removable local drive. Copy it from CD/DVD or a network share to a local folder such as Downloads first. Links, reparse points, devices and directories are not accepted.")
+			w.alert(publicFileHint(err))
 			return
 		}
 		preview, err := w.hooks.Preview(append([]byte(nil), data...))
@@ -793,6 +794,10 @@ func chooseFile(owner uintptr) (path string, canceled bool, err error) {
 	return windows.UTF16ToString(buf), false, nil
 }
 
+func isPublicFileBusy(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION)
+}
+
 func validPublicPath(path string) bool {
 	// Drive-qualified local paths only: no UNC, device names, relative paths,
 	// alternate streams, or namespace prefixes. Do this before os.Lstat.
@@ -842,11 +847,15 @@ func openPublicPath(path string, directory bool) (*os.File, error) {
 		}
 		h, e := windows.CreateFile(utf16(current), access, share, nil, windows.OPEN_EXISTING, flags, 0)
 		if e != nil {
-			return nil, ErrConfiguration
+			return nil, publicFileError(e)
 		}
 		var info windows.ByHandleFileInformation
 		e = windows.GetFileInformationByHandle(h, &info)
-		if e != nil || info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+		if e != nil {
+			windows.CloseHandle(h)
+			return nil, publicFileError(e)
+		}
+		if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
 			windows.CloseHandle(h)
 			return nil, ErrConfiguration
 		}

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/url"
 	"strings"
 	"unicode"
@@ -306,6 +307,38 @@ func validTrust(t TrustPreview) bool {
 	return true
 }
 
+const publicFileLocation = "Use a regular file up to 64 KiB on a fixed or removable local drive. Copy from CD/DVD or a network share first; links and reparse points are not accepted. Wrong Downloads folder after UAC? Enter the full local path to the public JSON."
+
+var errPublicFileBusy = errors.New("public bootstrap file in use")
+
+// Strip raw file errors (including user names and paths) at the read boundary.
+// The selected file is public, but its path and the elevated account are not.
+func publicFileError(err error) error {
+	switch {
+	case errors.Is(err, errPublicFileBusy) || isPublicFileBusy(err):
+		return errPublicFileBusy
+	case errors.Is(err, fs.ErrPermission):
+		return fs.ErrPermission
+	case errors.Is(err, fs.ErrNotExist):
+		return fs.ErrNotExist
+	default:
+		return ErrConfiguration
+	}
+}
+
+func publicFileHint(err error) string {
+	switch err {
+	case errPublicFileBusy:
+		return "The public JSON or its folder is in use. Choose it again when it is available."
+	case fs.ErrPermission:
+		return "Windows denied access to the public JSON. Choose it from a local folder the setup account can already read. Do not change permissions or copy the secret invitation."
+	case fs.ErrNotExist:
+		return "The selected file or folder is no longer available. Choose the public JSON again by its full local path."
+	default:
+		return "Choose a regular public JSON file (1 byte to 64 KiB) on a fixed or removable local drive. Links, network shares and CD/DVD are not supported."
+	}
+}
+
 // readPublicBootstrap never follows a final symlink/reparse point and never
 // accepts a directory, pipe, device or more than 64 KiB. Windows adds local-disk
 // and handle/reparse checks in openPublicFile. Nothing is written or logged.
@@ -315,15 +348,21 @@ func readPublicBootstrap(path string) ([]byte, error) {
 	}
 	f, err := openPublicFile(path)
 	if err != nil {
-		return nil, ErrConfiguration
+		return nil, publicFileError(err)
 	}
 	defer f.Close()
 	after, err := f.Stat()
-	if err != nil || !after.Mode().IsRegular() || after.Size() <= 0 || after.Size() > maxBootstrapBytes {
+	if err != nil {
+		return nil, publicFileError(err)
+	}
+	if !after.Mode().IsRegular() || after.Size() <= 0 || after.Size() > maxBootstrapBytes {
 		return nil, ErrConfiguration
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxBootstrapBytes+1))
-	if err != nil || len(data) == 0 || len(data) > maxBootstrapBytes || int64(len(data)) != after.Size() {
+	if err != nil {
+		return nil, publicFileError(err)
+	}
+	if len(data) == 0 || len(data) > maxBootstrapBytes || int64(len(data)) != after.Size() {
 		return nil, ErrConfiguration
 	}
 	return data, nil

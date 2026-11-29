@@ -63,6 +63,9 @@ func TestManifestRejectsFields(t *testing.T) {
 		{"version_missing", func(m *Manifest) { m.Version = "" }},
 		{"version_unprefixed", func(m *Manifest) { m.Version = "1.0.0" }},
 		{"version_leading_zero", func(m *Manifest) { m.Version = "v01.0.0" }},
+		{"version_major_overflow", func(m *Manifest) { m.Version = "v65536.1.2" }},
+		{"version_minor_overflow", func(m *Manifest) { m.Version = "v1.65536.2" }},
+		{"version_patch_overflow", func(m *Manifest) { m.Version = "v1.2.65536-rc.1+build" }},
 		{"prerelease_zero", func(m *Manifest) { m.Version = "v1.0.0-01" }},
 		{"version_newline", func(m *Manifest) { m.Version = "v1.0.0\n" }},
 		{"version_oversize", func(m *Manifest) { m.Version = "v1.0.0+" + strings.Repeat("x", 80) }},
@@ -81,7 +84,7 @@ func TestManifestRejectsFields(t *testing.T) {
 			}
 		})
 	}
-	for _, version := range []string{"v0.0.0", "v1.2.3", "v1.2.3-alpha.1+build.001", "v1.2.3-0", "v1.2.3-x-y"} {
+	for _, version := range []string{"v0.0.0", "v1.2.3", "v1.2.3-alpha.1+build.001", "v1.2.3-0", "v1.2.3-x-y", "v65535.65535.65535+build-1"} {
 		m := fixtureManifest(payload, "amd64")
 		m.Version = version
 		if err := m.Validate(payload); err != nil {
@@ -103,6 +106,8 @@ func TestManifestRejectsPayloads(t *testing.T) {
 		{"not_executable", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint16(p[0x84+18:], 0) }},
 		{"no_sections", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint16(p[0x84+2:], 0) }},
 		{"bad_optional", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint16(p[0x84+20:], 0x10b) }},
+		{"setup_gui_subsystem", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint16(p[0x84+20+68:], pe.IMAGE_SUBSYSTEM_WINDOWS_GUI) }},
+		{"unknown_subsystem", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint16(p[0x84+20+68:], 0) }},
 		{"zero_entry", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint32(p[0x84+20+16:], 0) }},
 		{"section_out_of_file", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint32(p[0x84+20+240+20:], 0xfffffff0) }},
 	} {

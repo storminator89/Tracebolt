@@ -4,13 +4,31 @@ package windowssetupui
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
+
+// Pure classification of Win32 constants; no calls into Win32 or an account.
+func TestNativePublicBootstrapFileErrorClassification(t *testing.T) {
+	for _, tc := range []struct{ cause, want error }{
+		{windows.ERROR_ACCESS_DENIED, fs.ErrPermission},
+		{windows.ERROR_FILE_NOT_FOUND, fs.ErrNotExist},
+		{windows.ERROR_PATH_NOT_FOUND, fs.ErrNotExist},
+		{windows.ERROR_SHARING_VIOLATION, errPublicFileBusy},
+		{windows.ERROR_LOCK_VIOLATION, errPublicFileBusy},
+	} {
+		if got := publicFileError(tc.cause); got != tc.want {
+			t.Errorf("%v classified as %v, want %v", tc.cause, got, tc.want)
+		}
+	}
+}
 
 // These are inert ABI layout assertions, not Win32 window/native acceptance.
 func TestWin32Supported64BitLayouts(t *testing.T) {

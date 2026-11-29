@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -25,8 +26,19 @@ type Manifest struct {
 var versionPattern = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
 
 func validVersion(v string) bool {
-	if len(v) > 80 || !versionPattern.MatchString(v) {
+	if len(v) > 80 {
 		return false
+	}
+	parts := versionPattern.FindStringSubmatch(v)
+	if parts == nil {
+		return false
+	}
+	// The resource builder uses these three components and a zero revision.
+	// Each Windows assembly/file-version component is an unsigned 16-bit value.
+	for _, n := range parts[1:4] {
+		if _, err := strconv.ParseUint(n, 10, 16); err != nil {
+			return false
+		}
 	}
 	core := strings.SplitN(v, "+", 2)[0]
 	if split := strings.SplitN(core, "-", 2); len(split) == 2 {
@@ -140,6 +152,12 @@ func (m Manifest) Validate(payload []byte) error {
 	}
 	header, ok := image.OptionalHeader.(*pe.OptionalHeader64)
 	if !ok || header.Magic != 0x20b || image.Characteristics&pe.IMAGE_FILE_EXECUTABLE_IMAGE == 0 || image.Characteristics&pe.IMAGE_FILE_DLL != 0 || image.NumberOfSections == 0 || image.NumberOfSections > 96 || header.SizeOfImage == 0 || header.AddressOfEntryPoint == 0 || header.AddressOfEntryPoint >= header.SizeOfImage || header.SizeOfHeaders == 0 || uint64(header.SizeOfHeaders) > uint64(len(payload)) {
+		return failure("payload-pe")
+	}
+	// Match this project's artifact roles: the Setup host is a GUI image, but
+	// only the console service payload may be staged. This is a format check,
+	// not proof of publisher identity or of native service behavior.
+	if header.Subsystem != pe.IMAGE_SUBSYSTEM_WINDOWS_CUI {
 		return failure("payload-pe")
 	}
 	for _, section := range image.Sections {
