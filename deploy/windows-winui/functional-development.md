@@ -8,8 +8,9 @@ not replace the existing Windows Setup distribution.
 ## Download and verify a development build
 
 The [WinUI integration workflow](../../.github/workflows/windows-winui-installer-dev.yml)
-builds the self-contained Windows UI and its Go review core from the same
-pull-request revision. The final development artifacts are
+builds the self-contained Windows UI and its Go review core from the same commit.
+It runs on relevant pull requests, WinUI changes on `main`, and manual dispatch.
+The final development artifacts are
 `tracebolt-winui-dev-win-x64-unsigned-attempt-N` and
 `tracebolt-winui-dev-win-arm64-unsigned-attempt-N`. The separate
 intermediate Go core artifact is a CI input, not a download for end users.

@@ -250,9 +250,10 @@ export async function capture({ browser, expect, output }) {
      await expect(page.getByRole('tab', { name: de ? 'Übersicht' : 'Overview', exact: true })).toHaveAttribute('aria-selected', 'true');
      const report = page.locator('.device-status-line .detail-time');
      await expect(report).toContainText(de ? 'Letzte Meldung' : 'Last report');
-     captureTarget = report.locator('time');
-     await expect(captureTarget).toBeVisible();
-     await expect(captureTarget).toHaveAttribute('datetime', compiled.data.macInventoryDevice().lastSeen);
+     const reportTime = report.locator('time');
+     await expect(reportTime).toBeVisible();
+     await expect(reportTime).toHaveAttribute('datetime', compiled.data.macInventoryDevice().lastSeen);
+     captureTarget = report;
     } else {
      await page.getByRole('tab', { name: de ? 'Inventar' : 'Inventory', exact: true }).click();
      if (scene === 'basic') await expect(page.getByText(de ? /Dieser Mac hat nur den Basis-Leseumfang/ : /This Mac has basic read-only scope/)).toBeVisible();

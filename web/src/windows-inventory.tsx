@@ -115,7 +115,7 @@ export function WindowsInventoryWorkspace({ resource, initialTab, onSelectSectio
         if (!initialTab || !landing.current) return;
         const destination = landing.current.querySelector<HTMLElement>('h3') ?? landing.current;
         destination.tabIndex = -1;
-        destination.focus();
+        destination.focus({ preventScroll: true });
     }, [initialTab]);
     const { listRef, overflow, browse, focus } = useTabOverflow(selected, locale);
     const [processControls, setProcessControls] = useWindowsProcessControls(resource, selected === 'processes');

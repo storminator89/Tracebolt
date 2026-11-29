@@ -1,6 +1,12 @@
 name: Build non-elevated WinUI setup development packages
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'deploy/windows-winui/**'
+      - '.github/workflows/windows-winui-installer-dev.yml'
+  workflow_dispatch:
   pull_request:
     paths:
       - 'cmd/windows-service/**'
@@ -16,7 +22,7 @@ permissions:
   contents: read
 
 env:
-  PINNED_SOURCE: ${{ github.event.pull_request.head.sha }}
+  PINNED_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
 
 concurrency:
   group: winui-setup-dev-${{ github.ref }}
@@ -34,7 +40,7 @@ jobs:
       GOTOOLCHAIN: local
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      # Both stages build the immutable PR head, not the synthetic merge commit.
+      # Both stages build the same immutable source commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.PINNED_SOURCE }}

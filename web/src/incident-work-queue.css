@@ -139,6 +139,7 @@
 }
 .incident-timeline{margin:0 var(--space-lg) var(--space-lg);padding:var(--space-sm) var(--space-md);border:1px solid var(--line);border-radius:var(--radius-section);font-size:var(--text-meta);line-height:1.6;min-width:0;overflow-wrap:anywhere}
 .incident-timeline>summary{font-weight:600}
+.incident-timeline:not([open]) > :not(summary) { display: none; }
 .incident-timeline h4{font-size:var(--text-meta);margin:var(--space-md) 0 var(--space-xs)}
 .incident-timeline p{color:var(--secondary);margin:var(--space-xs) 0}
 .incident-timeline dl{display:grid;gap:var(--space-xs);margin:var(--space-xs) 0}

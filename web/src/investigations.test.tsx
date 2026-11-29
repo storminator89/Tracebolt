@@ -48,6 +48,13 @@ describe('read-only health investigations',()=>{
   const value=fixture();value.items=[];value.devices=[];value.counts={open:0,recovered:0,closed:0,all:0};value.total=0;
   const fetch=vi.fn().mockResolvedValueOnce(response(value)).mockResolvedValueOnce(response({},503));vi.stubGlobal('fetch',fetch);render(<Harness/>);await screen.findByText('No devices with Health data yet');expect(screen.getByText(/This does not confirm device health/)).toBeVisible();refresh();await screen.findByRole('alert');expect(screen.queryByText('No devices with Health data yet')).not.toBeInTheDocument();expect(screen.getByRole('button',{name:'Open —'})).toBeVisible();
  });
+ it('shows a configuration status when Linux health is disabled on the manager',async()=>{
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(response({error:{code:'health_unavailable',message:'Investigations require activated Linux v3 health checks.'}},409)));
+  render(<Harness/>);
+  expect(await screen.findByText('Linux health checks are not configured on this manager.')).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('button',{name:'Open —'})).toBeVisible();
+ });
  it('ages current evidence without resolving a stored incident or inventing historical values',async()=>{
   vi.useFakeTimers();const value=fixture();value.devices[0].checks[1].observedAt='2026-10-06T11:58:01Z';vi.stubGlobal('fetch',vi.fn().mockResolvedValue(response(value)));render(<Harness/>);await act(async()=>{await vi.advanceTimersByTimeAsync(0);});fireEvent.click(screen.getByText('Evidence & next check'));expect(screen.getByText('95.0 %')).toBeVisible();await act(async()=>{await vi.advanceTimersByTimeAsync(2100);});expect(screen.queryByText('95.0 %')).not.toBeInTheDocument();expect(screen.getByText('Unknown: current evidence is missing or stale')).toBeVisible();expect(screen.getByRole('button',{name:'Open 1'})).toBeVisible();
   expect(ageInvestigations(value,121000).items[0].incident.resolvedAt).toBeNull();

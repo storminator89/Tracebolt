@@ -487,6 +487,17 @@ body {
   margin: 0;
 }
 
+.workbench-shell .device-status-line :is(.source, .status),
+.workbench-shell .device-metadata-refresh .device-refresh-label,
+.workbench-shell :is(.button, button.text-button, .metric-quality, .device-metric-time, .fleet-identity-age, .fleet-identity-id),
+.workbench-shell .device-table :is(dt, .status, .source, .device-subline) {
+  font-size: var(--text-meta);
+}
+
+.workbench-shell :is(.device-page, .devices-workspace) button.text-button {
+  min-height: 32px;
+}
+
 .workbench-shell .device-status-line .detail-time {
   display: inline-flex;
   gap: var(--space-2xs);
@@ -592,7 +603,8 @@ body {
   .workbench-shell .device-refresh-label { display: none; }
   .workbench-shell .device-metadata-refresh:has(.device-check-meta:not(.sr-only), .device-auto-refresh:not(.sr-only):not(:empty)) { grid-column: 1 / -1; justify-content: start; }
   .workbench-shell .device-page .drawer-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .workbench-shell .device-page .drawer-tabs > button { gap: var(--space-2xs); justify-content: start; padding-inline: var(--space-2xs); white-space: normal; }
+  .workbench-shell .device-page .drawer-tabs > button { gap: var(--space-2xs); justify-content: start; padding-inline: var(--space-2xs); white-space: nowrap; }
+  .workbench-shell .device-page .drawer-tabs > button:last-child:nth-child(5) { grid-column: span 2; }
 }
 
 @media (forced-colors: active) {

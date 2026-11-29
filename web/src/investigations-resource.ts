@@ -3,7 +3,7 @@ import { APIError, AUTH_REQUIRED_EVENT, getProtectedRequestEpoch, request } from
 import { hasLogoutIntent } from './auth';
 import { ageInvestigations, INVESTIGATIONS_BYTES, validInvestigationsView } from './investigations-types';
 import type { InvestigationScope, InvestigationsView } from './investigations-types';
-type Failure = 'load' | 'invalid' | 'session' | 'timeout' | 'interrupted' | 'clock';
+type Failure = 'load' | 'unconfigured' | 'invalid' | 'session' | 'timeout' | 'interrupted' | 'clock';
 type Anchor = { mono: number; wall: number };
 const capture = (): Anchor => ({ mono: performance.now(), wall: Date.now() });
 function elapsed(anchor: Anchor): number {
@@ -73,7 +73,9 @@ export function useInvestigations(enabled: boolean, sessionKey: string | null, r
                 setSnapshot(next);
             } catch (caught) {
                 if (!active()) return;
-                if (caught instanceof APIError && caught.status === 401) lock(); else clear('load');
+                if (caught instanceof APIError && caught.status === 401) lock();
+                else if (caught instanceof APIError && caught.status === 409 && caught.code === 'health_unavailable') clear('unconfigured');
+                else clear('load');
             } finally {
                 if (alive && operation?.controller === controller) { window.clearTimeout(operation.timer); operation = null; setPending(false); }
             }
