@@ -35,6 +35,7 @@ DEVICE = re.compile(r"(?i)(?:con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt
 MAX_FILE = 128 << 20
 MAX_PACKAGE = 1 << 30
 MAX_FILES = 8192
+APP_XBF = frozenset({"App.xbf", "MainWindow.xbf"})
 # Self-contained Windows App SDK 2.7 emits about 107 KiB of WinRT
 # registrations before merging the app manifest. Bound the complete XML
 # independently of the PE resource directory's larger structural limit.
@@ -383,13 +384,12 @@ def assemble(publish: Path, core: Path, output: Path, rev: str, rid: str, builde
                 contents[name] = {"bytes": len(data), "sha256": digest}
                 if data and Path(name).suffix.lower() in (".pri", ".xbf"):
                     resources.append(name)
-                if data and Path(name).name.casefold() in ("app.xbf", "mainwindow.xbf"):
+                if data and name in APP_XBF:
                     app_xbf.append(name)
                 zip_entry(archive, name, data)
             previous = publish_files(publish)
             need(previous == (files, empty), "Publish tree changed during assembly.")
-            need(managed is not None or any(Path(name).name.casefold() == "mainwindow.xbf" for name in app_xbf),
-                 "App XAML resources missing: publish MainWindow.xbf or a managed assembly with embedded resources.")
+            need(set(app_xbf) == APP_XBF, "App XAML resources missing: publish App.xbf and MainWindow.xbf at the package root.")
             for name, data in ((CORE, bridge), (WARNING, notice)):
                 contents[name] = {"bytes": len(data), "sha256": sha(data)}
                 zip_entry(archive, name, data)

@@ -89,8 +89,8 @@ class DevAssembly(unittest.TestCase):
             (asm.HOST + ".runtimeconfig.json", b'{"runtimeOptions":{"includedFrameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.9"}]}}'),
         ):
             (self.publish / name).write_bytes(data)
-        (self.publish / "Views").mkdir(exist_ok=True)
-        (self.publish / "Views/MainWindow.xbf").write_bytes(b"fixture-XBF")
+        for name in sorted(asm.APP_XBF):
+            (self.publish / name).write_bytes(b"fixture-XBF")
         (self.publish / "Custom-Resources.pri").write_bytes(b"fixture-PRI")
         (self.publish / "EmptyRuntimeFolder").mkdir(exist_ok=True)
         (self.publish / "EmptyNotice.txt").touch()
@@ -136,7 +136,7 @@ class DevAssembly(unittest.TestCase):
             self.assertEqual(payload["requestedExecutionLevel"], "asInvoker")
             self.assertFalse(payload["nativeExecution"])
             self.assertFalse(payload["xamlLoadVerified"])
-            self.assertEqual(payload["resourceEvidence"]["appXbf"], ["Views/MainWindow.xbf"])
+            self.assertEqual(payload["resourceEvidence"]["appXbf"], ["App.xbf", "MainWindow.xbf"])
             self.assertIn("Custom-Resources.pri", payload["resourceEvidence"]["publishedPriOrXbf"])
             self.assertNotIn("Tracebolt.Setup.Core.h", archive.namelist())
             self.assertIn("EmptyRuntimeFolder/", archive.namelist())
@@ -150,7 +150,6 @@ class DevAssembly(unittest.TestCase):
     def test_arm64_supported_and_embedded_resource_evidence_is_separate(self):
         self.rid, self.machine = "win-arm64", 0xAA64
         self.create_fixtures()
-        (self.publish / "Views/MainWindow.xbf").unlink()
         (self.publish / "Custom-Resources.pri").unlink()
         data = b"bounded fixture resource region"
         (self.publish / (asm.HOST + ".dll")).write_bytes(fake_pe(self.machine, "managed", resources=data))
@@ -159,7 +158,7 @@ class DevAssembly(unittest.TestCase):
             result = json.loads(archive.read(asm.EVIDENCE))
             self.assertEqual(result["machine"], "ARM64")
             self.assertEqual(result["resourceEvidence"], {
-                "appXbf": [], "publishedPriOrXbf": [],
+                "appXbf": ["App.xbf", "MainWindow.xbf"], "publishedPriOrXbf": ["App.xbf", "MainWindow.xbf"],
                 "managedResourceDirectory": {"bytes": len(data), "sha256": asm.sha(data)},
             })
 
@@ -237,9 +236,21 @@ class DevAssembly(unittest.TestCase):
         self.refuse("empty manifest leaf")
 
     def test_neither_framework_pri_nor_empty_xbf_proves_app_resources(self):
-        (self.publish / "Views/MainWindow.xbf").write_bytes(b"")
+        (self.publish / "MainWindow.xbf").write_bytes(b"")
         (self.publish / "Microsoft.UI.Xaml.pri").write_bytes(b"fixture runtime resources")
         self.refuse("App XAML resources missing")
+
+    def test_missing_root_app_view_cannot_be_replaced_by_managed_blob(self):
+        (self.publish / (asm.HOST + ".dll")).write_bytes(
+            fake_pe(self.machine, "managed", resources=b"unrelated CLR resource"))
+        (self.publish / "Views").mkdir()
+        for name in sorted(asm.APP_XBF):
+            with self.subTest(name=name):
+                original = self.publish / name
+                nested = self.publish / "Views" / name
+                original.rename(nested)
+                self.refuse("App XAML resources missing")
+                nested.rename(original)
 
     def test_refuses_wrong_deps_and_framework_dependent_publish(self):
         deps = self.publish / (asm.HOST + ".deps.json")
@@ -251,6 +262,7 @@ class DevAssembly(unittest.TestCase):
         self.refuse("not self-contained")
 
     def test_shadow_names_and_path_escape_are_refused(self):
+        (self.publish / "Views").mkdir()
         candidates = [self.publish / "Views/tracebolt.setup.core.DLL", self.publish / (asm.HOST + ".exe.manifest")]
         for path in candidates:
             with self.subTest(path=path.name):
