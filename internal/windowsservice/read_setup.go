@@ -25,16 +25,21 @@ func InspectFreshReadSetup(ctx context.Context, r Receipt) (Snapshot, error) {
 	return inspectFreshReadSetup(ctx, nativeBackend(), r)
 }
 func inspectFreshReadSetup(ctx context.Context, b backend, r Receipt) (Snapshot, error) {
-	s, snapshot, err := openOwnedMode(ctx, b, r, readAccess, true, true)
-	if s != nil {
-		if closeErr := s.Close(); err == nil && closeErr != nil {
-			return Snapshot{}, closeErr
-		}
-	}
+	return readFreshStartup(ctx, b, r, stagedBinding)
+}
+
+func readFreshStartup(ctx context.Context, b backend, r Receipt, binding startupBinding) (Snapshot, error) {
+	s, snapshot, err := openOwnedMode(ctx, b, r, readAccess, true, binding)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	return snapshot, err
+	if err = s.Close(); err != nil {
+		return Snapshot{}, err
+	}
+	if err = ctx.Err(); err != nil {
+		return Snapshot{}, err
+	}
+	return snapshot, nil
 }
 
 // ActivateFreshReadSetup only changes the exact owned disabled service to the
@@ -51,7 +56,7 @@ func automaticReceipt(r Receipt) Receipt {
 	return r
 }
 func activateFreshReadSetup(ctx context.Context, b backend, r Receipt) (result Receipt, err error) {
-	s, snapshot, err := openOwnedMode(ctx, b, r, configureAccess, true, true)
+	s, snapshot, err := openOwnedMode(ctx, b, r, configureAccess, true, stagedBinding)
 	if err != nil {
 		return Receipt{}, err
 	}
@@ -93,24 +98,14 @@ func ReconcileFreshReadSetup(ctx context.Context, r Receipt) (Receipt, error) {
 	return reconcileFreshReadSetup(ctx, nativeBackend(), r)
 }
 func reconcileFreshReadSetup(ctx context.Context, b backend, r Receipt) (Receipt, error) {
-	s, _, err := openOwnedMode(ctx, b, r, readAccess, true, true)
-	if err == nil {
-		_ = s.Close()
-		return r, nil
-	}
-	// Validate the staged receipt before deriving the only allowable successor.
-	c := configuration(r.Layout, r.InstallationID, r.ExecutableSHA256)
-	c.StartType = 4
-	if r.Version != 2 || !r.Complete || r.ConfigurationSHA256 != digestConfig(c) {
-		return Receipt{}, ErrMismatch
-	}
-	next := automaticReceipt(r)
-	s, _, err = openOwned(ctx, b, next, readAccess, true)
-	if s != nil {
-		_ = s.Close()
-	}
+	// Do not reinterpret an unknown result as a reason to open SCM a second
+	// time. One authenticated snapshot classifies both possible bindings.
+	snapshot, err := readFreshStartup(ctx, b, r, reconcileStagedBinding)
 	if err != nil {
 		return Receipt{}, err
 	}
-	return next, nil
+	if snapshot.Configuration.StartType == 2 {
+		return automaticReceipt(r), nil
+	}
+	return r, nil
 }

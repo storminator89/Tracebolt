@@ -239,7 +239,11 @@ func TestSetupOwnedFailureSites(t *testing.T) {
 				defer cancel()
 				tc.change(b, &r, cancel)
 				closes := b.s.closes
-				s, _, err := openOwnedMode(ctx, b, r, readAccess, true, staged)
+				binding := activeBinding
+				if staged {
+					binding = stagedBinding
+				}
+				s, _, err := openOwnedMode(ctx, b, r, readAccess, true, binding)
 				requireSetupDiagnostic(t, err, tc.stage, tc.category)
 				if s != nil || (b.s.closes != closes) != tc.opened {
 					t.Fatal("failed owned-check leaked or unexpectedly closed a handle")

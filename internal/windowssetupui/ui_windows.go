@@ -384,7 +384,9 @@ func windowProcedure(hwnd uintptr, message uint32, wp, lp uintptr) uintptr {
 			}
 			return 0
 		case wmClose:
-			w.close()
+			if !w.flow.choosing {
+				w.close()
+			}
 			return 0
 		case wmQueryEndSession:
 			if w.flow.busy {
@@ -532,7 +534,7 @@ func (w *wizard) render() bool {
 func (w *wizard) command(id int) {
 	// Also reject synthetic/queued WM_COMMAND messages for disabled controls.
 	// A geometry failure must not permit a hook or consent change through them.
-	if !w.layoutOK && id != idCancel {
+	if w.flow.choosing || (!w.layoutOK && id != idCancel) {
 		return
 	}
 	switch id {
@@ -544,13 +546,11 @@ func (w *wizard) command(id int) {
 			setFocus.Call(w.controls[idChoose])
 		}
 	case idChoose:
-		if !w.flow.clearSelection() {
+		if !w.flow.beginChoosing() {
 			return
 		}
-		w.fileName = ""
-		setText(w.selected, "")
-		enable(w.controls[idNext], false)
 		path, canceled, err := chooseFile(w.window)
+		replacing := w.flow.finishChoosing(!canceled && err == nil && w.layoutOK)
 		if canceled {
 			return
 		}
@@ -558,6 +558,12 @@ func (w *wizard) command(id int) {
 			w.alert("The file chooser could not open. No installation was started.")
 			return
 		}
+		if !replacing {
+			return
+		}
+		w.fileName = ""
+		setText(w.selected, "")
+		enable(w.controls[idNext], false)
 		data, err := readPublicBootstrap(path)
 		if err != nil {
 			w.alert("Choose a regular public bootstrap file between 1 byte and 64 KiB on a fixed or removable local drive. Copy it from CD/DVD or a network share to a local folder such as Downloads first. Links, reparse points, devices and directories are not accepted.")

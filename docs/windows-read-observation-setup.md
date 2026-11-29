@@ -100,7 +100,9 @@ service. Unknown state remains for inspection.
   service-start completion is inferred from the error.
 - `ReconcileFreshReadSetup` is read-only. Given the original exact staged receipt,
   it identifies only the exact disabled binding or its exact ordinary automatic
-  successor. Foreign image/configuration/SID/object bindings fail. This low-level inspector never writes
+  successor from a single SCM observation. An inspection or handle-close error returns
+  no confirmed receipt; a cancelled observation is not reinterpreted as a different
+  startup state. Foreign image/configuration/SID/object bindings fail. This low-level inspector never writes
   a receipt, changes startup, retries grants, starts a service or authorizes recovery.
   The separate coordinator below uses its result with stronger retained evidence.
 - If the automatic transition succeeded but the final receipt was not recorded,

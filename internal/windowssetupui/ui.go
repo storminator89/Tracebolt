@@ -102,6 +102,7 @@ type flow struct {
 	details                                    bool
 	operation                                  operation
 	busy, attempted, cancelRequested, finished bool
+	choosing                                   bool
 	result                                     error
 }
 
@@ -110,6 +111,24 @@ func (f *flow) clearConsent() {
 	f.httpAcknowledged = false
 	f.renewalAcknowledged = false
 	f.details = false
+}
+
+// beginChoosing leaves the verified selection intact while the native dialog
+// runs its own message loop. Only an actual file choice replaces it.
+func (f *flow) beginChoosing() bool {
+	if f.choosing || f.busy || f.attempted || f.page != pageInput {
+		return false
+	}
+	f.choosing = true
+	return true
+}
+
+func (f *flow) finishChoosing(chosen bool) bool {
+	if !f.choosing {
+		return false
+	}
+	f.choosing = false
+	return chosen && f.clearSelection()
 }
 
 func (f *flow) clearSelection() bool {
@@ -135,7 +154,7 @@ func (f *flow) selectBootstrap(data []byte, trust TrustPreview) error {
 }
 
 func (f *flow) next() bool {
-	if f.page != pageInput || f.busy || f.attempted || len(f.bootstrap) == 0 {
+	if f.choosing || f.page != pageInput || f.busy || f.attempted || len(f.bootstrap) == 0 {
 		return false
 	}
 	f.clearConsent()
@@ -183,7 +202,7 @@ func selectInitialBootstrap(f *flow, c Config, h Hooks) error {
 }
 
 func (f *flow) begin(kind operation, uninstallConfirmed bool) bool {
-	if f.busy || f.attempted {
+	if f.choosing || f.busy || f.attempted {
 		return false
 	}
 	switch kind {

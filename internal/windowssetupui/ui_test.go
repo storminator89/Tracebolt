@@ -424,3 +424,33 @@ func TestPublicBootstrapFileBoundsAndKinds(t *testing.T) {
 		}
 	}
 }
+
+func TestBootstrapChooserCancellationKeepsValidatedSelection(t *testing.T) {
+	var f flow
+	trust := fixtureTrust()
+	if err := f.selectBootstrap([]byte("existing"), trust); err != nil {
+		t.Fatal(err)
+	}
+	if !f.beginChoosing() || f.beginChoosing() || f.next() || f.begin(opUninstall, true) {
+		t.Fatal("modal chooser allowed wizard commands")
+	}
+	if f.finishChoosing(false) || string(f.bootstrap) != "existing" || f.trust.ManagerID != trust.ManagerID || !f.next() {
+		t.Fatal("cancelled or failed dialog discarded the previously validated selection")
+	}
+	if f.canInstall() {
+		t.Fatal("preserving the selection must not grant consent")
+	}
+}
+
+func TestBootstrapChooserReplacementRequiresNewValidation(t *testing.T) {
+	var f flow
+	if err := f.selectBootstrap([]byte("existing"), fixtureTrust()); err != nil {
+		t.Fatal(err)
+	}
+	if !f.beginChoosing() || !f.finishChoosing(true) || len(f.bootstrap) != 0 || f.next() {
+		t.Fatal("an actual replacement choice retained the previous bootstrap")
+	}
+	if err := f.selectBootstrap([]byte("unusable"), TrustPreview{}); err == nil || f.next() {
+		t.Fatal("an invalid replacement allowed the wizard to continue")
+	}
+}

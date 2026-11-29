@@ -157,7 +157,7 @@ func setupWizardInstall(ctx context.Context, raw []byte, s setupWizardInstallSte
 	if err = s.install(ctx, path); err != nil {
 		return err
 	}
-	progress("Service start requested. Check the manager for the first accepted report; reporting and reboot persistence are not verified by Setup.")
+	// The UI announces Start only from the final result, after deferred cleanup.
 	return nil
 }
 

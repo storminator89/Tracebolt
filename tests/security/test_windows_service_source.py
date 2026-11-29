@@ -110,8 +110,13 @@ class GateTests(unittest.TestCase):
     def test_exact_required_cases(self):
         records=[dict(Package=p,Test=t,Action="pass") for p,t in gate.REQUIRED]
         raw=lambda rows:b"\n".join(json.dumps(x).encode() for x in rows)
-        gate.check_events(raw(records))
-        for rows in (records[:-1],records+[dict(records[0],Action="skip")]):
+        packages = [dict(Package="localrmm/" + p[2:], Action="pass") for p in gate.PACKAGES]
+        complete = records + packages
+        gate.check_events(raw(complete))
+        for rows in (records[:-1] + packages, complete + [dict(records[0], Action="skip")],
+                     complete[:-1], records, complete + [dict(packages[0], Action="fail")],
+                     complete + [dict(records[0], Action="fail")],
+                     complete + [dict(Action="build-fail", ImportPath="localrmm/cmd/windows-service")]):
             with self.assertRaises(ValueError):gate.check_events(raw(rows))
     def test_volume_mocks_are_mandatory_without_native_scope(self):
         self.assertIn("./internal/windowsvolumes",gate.PACKAGES)
@@ -242,7 +247,7 @@ class GateTests(unittest.TestCase):
         workflow = (root / ".github/workflows/validate.yml").read_text()
         self.assertIn("Unsigned Windows action source", workflow)
         self.assertIn("windows-action-source-${{ matrix.arch }}-${{ github.sha }}", workflow)
-        self.assertIn("No native installation, ACL grant, service start, target action, release or acceptance", workflow)
+        self.assertIn("No native installation, ACL grant, service start, target action, WUA/MSI execution, release or acceptance", workflow)
 
     def test_malformed_stream(self):
         for raw in (b"[]",b"not json",b"",b" "*(32*1024*1024+1)):

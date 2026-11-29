@@ -26,6 +26,8 @@ MAX_INPUT = 128 << 20
 MAX_IMAGE = 128 << 20
 COPY_ROOTS = ("cmd", "internal")
 COPY_FILES = ("go.mod", "go.sum")
+PAYLOAD_DIR = "cmd/windows-service/setup_payload"
+PAYLOAD_FILES = {"service.exe", "manifest.json", "public-bootstrap.txt"}
 
 
 def canonical_json(value) -> bytes:
@@ -62,6 +64,9 @@ def source_inputs(root: Path) -> tuple[list[dict], dict[str, bytes]]:
         start = root / name
         require(start.is_dir() and not start.is_symlink(), "Required source directory missing or linked.")
         for current, directories, files in os.walk(start, followlinks=False):
+            if Path(current) == root / PAYLOAD_DIR:
+                require(not directories and set(files) == PAYLOAD_FILES,
+                        "Setup payload directory must contain only the three source placeholders.")
             for entry in directories:
                 require(not (Path(current) / entry).is_symlink(), "Source directory links are not accepted.")
             directories[:] = sorted(item for item in directories if item not in ("__pycache__", ".pytest_cache"))
@@ -80,9 +85,14 @@ def source_inputs(root: Path) -> tuple[list[dict], dict[str, bytes]]:
         require(0 <= size <= MAX_INPUT and total + size <= MAX_INPUT, "Source inputs exceed the bounded build contract.")
         raw = path.read_bytes()
         require(len(raw) == size, "Source changed while being copied.")
+        if rel == PAYLOAD_DIR + "/public-bootstrap.txt":
+            require(raw == b"none",
+                    "Setup source bootstrap must be the no-bootstrap placeholder; personalize with --public-bootstrap.")
         total += len(raw)
         entries.append({"path": rel, "size": len(raw), "sha256": sha256(raw)})
         contents[rel] = raw
+    require(all(PAYLOAD_DIR + "/" + name in contents for name in PAYLOAD_FILES),
+            "Setup payload placeholders are missing.")
     return entries, contents
 
 
