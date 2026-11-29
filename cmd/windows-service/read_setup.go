@@ -134,8 +134,8 @@ func setupReadObservation(ctx context.Context, bootstrap string, consent lanclie
 		}}, nil
 	}
 	save := func(phase string) error {
-		if ctx.Err() != nil {
-			return ctx.Err()
+		if err := lifecycleContextError(ctx); err != nil {
+			return err
 		}
 		progress.Phase = phase
 		raw, err := json.Marshal(retained)
@@ -146,7 +146,9 @@ func setupReadObservation(ctx context.Context, bootstrap string, consent lanclie
 			return err
 		}
 		previous = raw
-		return nil
+		// A durable intent is evidence, not permission for the next effect if
+		// cancellation arrived while the journal write was in progress.
+		return lifecycleContextError(ctx)
 	}
 	s.prepare = func(layout windowsservice.Layout, receipt windowsservice.Receipt, raw []byte) (err error) {
 		stage := "runtime_receipt"
@@ -163,6 +165,9 @@ func setupReadObservation(ctx context.Context, bootstrap string, consent lanclie
 			return err
 		}
 		stage = "runtime_prepare"
+		if err = lifecycleContextError(ctx); err != nil {
+			return err
+		}
 		return hooks.setup.prepare(layout, receipt, raw)
 	}
 	s.enroll = func(ctx context.Context, layout windowsservice.Layout) (err error) {

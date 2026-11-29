@@ -91,7 +91,7 @@ func (windowsBackend) Open(a access) (result service, err error) {
 	}
 	return &nativeService{h}, nil
 }
-func (windowsBackend) Create(c Configuration) (service, error) {
+func (windowsBackend) Create(c Configuration) (result service, err error) {
 	if c.StartType != windows.SERVICE_AUTO_START && c.StartType != windows.SERVICE_DISABLED {
 		return nil, setupStageError("service_create_start_type", "invalid", ErrMismatch)
 	}
@@ -99,7 +99,13 @@ func (windowsBackend) Create(c Configuration) (service, error) {
 	if err != nil {
 		return nil, setupStageError("service_create_scm", "failed", err)
 	}
-	defer windows.CloseServiceHandle(scm)
+	defer func() {
+		// The installation caller owns any returned service handle, even
+		// when this separate manager-handle close fails after creation.
+		if closeErr := windows.CloseServiceHandle(scm); closeErr != nil {
+			err = errors.Join(err, setupStageError("service_create_scm", "failed", closeErr))
+		}
+	}()
 	// Create disabled. No startup is possible until all limiting configuration has
 	// succeeded. Failures retain the created object and never invoke DeleteService.
 	h, err := windows.CreateService(scm, windows.StringToUTF16Ptr(Name), windows.StringToUTF16Ptr(c.DisplayName), windows.SERVICE_QUERY_CONFIG|windows.SERVICE_QUERY_STATUS|windows.SERVICE_CHANGE_CONFIG, c.ServiceType, windows.SERVICE_DISABLED, c.ErrorControl, windows.StringToUTF16Ptr(c.BinaryPath), nil, nil, nil, windows.StringToUTF16Ptr(Account), nil)

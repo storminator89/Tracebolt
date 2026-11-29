@@ -34,6 +34,12 @@ The source snapshot contains no prebuilt payload: generated embed inputs and
 `.syso` resource objects live only in a temporary source copy.
 The builder rejects missing or unexpected payload files and a prefilled source
 bootstrap, even in snapshot mode. Leave the checked-in placeholders unchanged.
+For an exact build, the input paths must match the pinned Git tree before they
+are read; even a Git-ignored local file in the captured inputs stops packaging.
+Build inputs must also match their committed blob IDs even if Git reports a clean
+working tree. For a CRLF checkout, only bytes matching the committed blob after
+line-ending normalization may be substituted. The inventory uses the bytes
+actually compiled and case-sensitive, slash-separated paths on every build host.
 To personalize Setup, pass the public manager configuration explicitly with
 `--public-bootstrap PATH`; it is validated before embedding and its SHA-256 is
 recorded. Never supply an invitation secret.

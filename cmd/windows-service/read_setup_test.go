@@ -29,10 +29,14 @@ type readSetupFixture struct {
 	started      int
 	transitioned int
 	partial      bool
+	after        func(string)
 }
 
 func (f *readSetupFixture) call(step string) error {
 	f.steps = append(f.steps, step)
+	if f.after != nil {
+		f.after(step)
+	}
 	if f.fail == step {
 		return errors.New("synthetic failure")
 	}

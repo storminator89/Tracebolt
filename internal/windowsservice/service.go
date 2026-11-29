@@ -269,7 +269,7 @@ func validServiceSID(s string) bool {
 func install(ctx context.Context, b backend, p InstallPlan) (Receipt, error) {
 	return installMode(ctx, b, p, false)
 }
-func installMode(ctx context.Context, b backend, p InstallPlan, staged bool) (Receipt, error) {
+func installMode(ctx context.Context, b backend, p InstallPlan, staged bool) (result Receipt, err error) {
 	if err := ctx.Err(); err != nil {
 		return Receipt{}, setupStageError("service_install_context", "interrupted", err)
 	}
@@ -310,7 +310,14 @@ func installMode(ctx context.Context, b backend, p InstallPlan, staged bool) (Re
 	}
 	s, err := b.Create(p.Configuration)
 	if s != nil {
-		defer s.Close()
+		defer func() {
+			if closeErr := s.Close(); closeErr != nil {
+				// Closing a handle does not undo creation. Keep the installation
+				// evidence, but never advance on an unclean SCM handoff.
+				result.Complete = false
+				err = errors.Join(err, setupStageError("service_install_create", "failed", closeErr))
+			}
+		}()
 	}
 	if err != nil {
 		return r, setupStageError("service_install_create", "failed", fmt.Errorf("service creation/configuration incomplete; retain installation intent and inspect: %w", err))

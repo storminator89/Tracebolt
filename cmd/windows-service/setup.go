@@ -68,6 +68,9 @@ func setup(ctx context.Context, bootstrapPath string, s setupSteps) (result any,
 		return nil, marked(windowsservice.PhaseBootstrap, windowsservice.ReasonInvalidConfiguration, err)
 	}
 	stage = "journal_create"
+	if err = lifecycleContextError(ctx); err != nil {
+		return nil, err
+	}
 	admin, err := s.createJournal(plan.Layout)
 	if err != nil || admin == nil {
 		return nil, marked(windowsservice.PhaseReceipt, windowsservice.ReasonStateRejected, err)
@@ -95,7 +98,12 @@ func setup(ctx context.Context, bootstrapPath string, s setupSteps) (result any,
 	if err = admin.Write("intent.json", intent); err != nil {
 		return nil, marked(windowsservice.PhaseReceipt, windowsservice.ReasonStateRejected, err)
 	}
+	// Once the journal exists, retain its intent even when canceled. Do not
+	// start the distinct SCM creation step with a canceled request.
 	stage = "service_install"
+	if err = lifecycleContextError(ctx); err != nil {
+		return nil, err
+	}
 	receipt, installErr := s.apply(ctx, plan)
 	retained := installReceipt{Version: 1, Service: receipt}
 	stage = "receipt_encode"
@@ -111,7 +119,12 @@ func setup(ctx context.Context, bootstrapPath string, s setupSteps) (result any,
 	if installErr != nil || !receipt.Complete {
 		return nil, marked(windowsservice.PhaseSetup, windowsservice.ReasonOperationFailed, installErr)
 	}
+	// Always journal the actual creation outcome above, including partial
+	// creation. Cancellation must not advance from it to runtime provisioning.
 	stage = "runtime_prepare"
+	if err = lifecycleContextError(ctx); err != nil {
+		return nil, err
+	}
 	if err = s.prepare(plan.Layout, receipt, raw); err != nil {
 		return nil, marked(windowsservice.PhaseRetainedState, windowsservice.ReasonStateRejected, err)
 	}
@@ -134,6 +147,9 @@ func setup(ctx context.Context, bootstrapPath string, s setupSteps) (result any,
 		return nil, marked(windowsservice.PhaseRuntimeInstallation, windowsservice.ReasonInvalidConfiguration, err)
 	}
 	stage = "enrollment"
+	if err = lifecycleContextError(ctx); err != nil {
+		return nil, err
+	}
 	if err = s.enroll(ctx, plan.Layout); err != nil {
 		return nil, marked(windowsservice.PhaseEnrollment, windowsservice.ReasonEnrollmentFailed, err)
 	}
@@ -141,7 +157,7 @@ func setup(ctx context.Context, bootstrapPath string, s setupSteps) (result any,
 	if err = admin.Verify(); err != nil {
 		return nil, marked(windowsservice.PhaseReceipt, windowsservice.ReasonStateRejected, err)
 	}
-	if err = ctx.Err(); err != nil {
+	if err = lifecycleContextError(ctx); err != nil {
 		return nil, err
 	}
 	stage = "service_start"
