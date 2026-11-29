@@ -23,9 +23,9 @@ RESOURCE = 0x1000
 RAW = 0x200
 
 
-def fake_pe(machine=0x8664, kind="runtime", *, elevated=False, resources=b"", export=b"TBSetupExchange"):
+def fake_pe(machine=0x8664, kind="runtime", *, elevated=False, manifest_elements=b"", resources=b"", export=b"TBSetupExchange"):
     """Enough DOS/COFF/section bytes to exercise a verifier, not a runnable PE."""
-    data = bytearray(0x900)
+    data = bytearray(max(0x900, RAW + 0x300 + len(manifest_elements)))
     data[:2] = b"MZ"
     struct.pack_into("<I", data, 0x3C, 0x80)
     data[0x80:0x84] = b"PE\0\0"
@@ -44,8 +44,8 @@ def fake_pe(machine=0x8664, kind="runtime", *, elevated=False, resources=b"", ex
         manifest = (b'<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">'
                     b'<trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>'
                     b'<requestedExecutionLevel level="' + level + b'" uiAccess="false"/>'
-                    b'</requestedPrivileges></security></trustInfo></assembly>')
-        directory(2, RESOURCE, 0x300)
+                    b'</requestedPrivileges></security></trustInfo>' + manifest_elements + b'</assembly>')
+        directory(2, RESOURCE, max(0x300, 88 + len(manifest)))
         for off, identity, value in ((0, 24, 0x80000018), (24, 1, 0x80000030), (48, 0x0409, 72)):
             struct.pack_into("<IIHHHHII", data, RAW + off, 0, 0, 0, 0, 0, 1, identity, value)
         struct.pack_into("<IIII", data, RAW + 72, RESOURCE + 88, len(manifest), 65001, 0)
@@ -208,6 +208,33 @@ class DevAssembly(unittest.TestCase):
         app.write_bytes(fake_pe(self.machine, "app"))
         (self.publish / "coreclr.dll").write_bytes(fake_pe(0xAA64))
         self.refuse("coreclr.dll does not match")
+
+    def test_self_contained_sdk_sized_manifest_keeps_uac_checks(self):
+        elements = (b'<file name="Microsoft.UI.Xaml.dll" xmlns="urn:schemas-microsoft-com:asm.v3">'
+                    + b''.join(
+                        f'<activatableClass xmlns="urn:schemas-microsoft-com:winrt.v1" '
+                        f'name="Fixture.Windows.Framework.Component{index:04}" threadingModel="both"/>'.encode("ascii")
+                        for index in range(900)
+                    ) + b'</file>')
+        for machine in (0x8664, 0xAA64):
+            with self.subTest(machine=machine):
+                image = asm.PE(fake_pe(machine, "app", manifest_elements=elements), "SDK-sized fixture")
+                image.native(machine, dll=False)
+                self.assertGreater(len(image.manifests()[0]), 65536)
+                image.as_invoker()
+                elevated = asm.PE(fake_pe(machine, "app", elevated=True, manifest_elements=elements), "Elevated fixture")
+                with self.assertRaisesRegex(asm.Refused, "does not declare asInvoker"):
+                    elevated.as_invoker()
+
+    def test_manifest_is_still_nonempty_and_bounded(self):
+        app = self.publish / (asm.HOST + ".exe")
+        oversized = b" " * asm.MAX_MANIFEST_BYTES
+        app.write_bytes(fake_pe(self.machine, "app", manifest_elements=oversized))
+        self.refuse(f"limit {asm.MAX_MANIFEST_BYTES}")
+        empty = bytearray(fake_pe(self.machine, "app"))
+        struct.pack_into("<I", empty, RAW + 76, 0)
+        app.write_bytes(empty)
+        self.refuse("empty manifest leaf")
 
     def test_neither_framework_pri_nor_empty_xbf_proves_app_resources(self):
         (self.publish / "Views/MainWindow.xbf").write_bytes(b"")

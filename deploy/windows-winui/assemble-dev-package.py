@@ -35,6 +35,10 @@ DEVICE = re.compile(r"(?i)(?:con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt
 MAX_FILE = 128 << 20
 MAX_PACKAGE = 1 << 30
 MAX_FILES = 8192
+# Self-contained Windows App SDK 2.7 emits about 107 KiB of WinRT
+# registrations before merging the app manifest. Bound the complete XML
+# independently of the PE resource directory's larger structural limit.
+MAX_MANIFEST_BYTES = 256 << 10
 
 
 class Refused(ValueError):
@@ -217,7 +221,9 @@ class PE:
         for leaf in langs.values():
             self.check(leaf <= size - 16, "contains an invalid manifest leaf")
             addr, length, _, _ = struct.unpack_from("<IIII", self.data, base + leaf)
-            self.check(0 < length <= 65536, "contains an oversized manifest leaf")
+            self.check(length > 0, "contains an empty manifest leaf")
+            self.check(length <= MAX_MANIFEST_BYTES,
+                       f"contains a manifest leaf of {length} bytes (limit {MAX_MANIFEST_BYTES})")
             start = self.map(addr, length)
             self.check(base <= start and start + length <= base + size, "has manifest data outside its resource directory")
             results.append(self.data[start:start + length])
