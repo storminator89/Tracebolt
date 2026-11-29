@@ -1,0 +1,195 @@
+name: Build non-elevated WinUI setup development packages
+
+on:
+  pull_request:
+    paths:
+      - 'cmd/windows-service/**'
+      - 'deploy/windows-setup/**'
+      - 'deploy/windows-winui/**'
+      - 'internal/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'tests/windows_setup/test_winui_dev_assembly.py'
+      - '.github/workflows/windows-winui-installer-dev.yml'
+
+permissions:
+  contents: read
+
+env:
+  PINNED_SOURCE: ${{ github.event.pull_request.head.sha }}
+
+concurrency:
+  group: winui-setup-dev-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-core:
+    name: Cross-build x64 and ARM64 native review core (no target execution)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      core-id: ${{ steps.upload-core.outputs.artifact-id }}
+      proof-sha256: ${{ steps.proof.outputs.sha256 }}
+    env:
+      GOTOOLCHAIN: local
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      # Both stages build the immutable PR head, not the synthetic merge commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.PINNED_SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check package assembler with inert portable fixtures
+        run: python3 -I -B -m unittest discover -s tests/windows_setup -p test_winui_dev_assembly.py -v
+      - name: Fetch and verify the pinned LLVM-MinGW cross compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=20261117
+          asset=llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64.tar.xz
+          digest=e7a15a49a2ea95e9f3d8a9d0cfabe5052a4b10fb4777cc54de5a8c27b64bb701
+          archive="$RUNNER_TEMP/$asset"
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location --retry 3 --max-time 180 \
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/$asset" \
+            --output "$archive"
+          printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/llvm-mingw"
+          tar --extract --xz --file "$archive" --directory "$RUNNER_TEMP/llvm-mingw" --strip-components=1
+      - name: Compile and inspect the two native DLLs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I -B deploy/windows-winui/build-dev-core.py \
+            --llvm-bin "$RUNNER_TEMP/llvm-mingw/bin" \
+            --source-commit "$PINNED_SOURCE" \
+            --output "$RUNNER_TEMP/tracebolt-winui-dev-core"
+      - name: Pin the producer’s build manifest digest
+        id: proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/tracebolt-winui-dev-core/BUILD.json"
+          digest=$(sha256sum "$manifest")
+          printf 'sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
+      - name: Preserve the core and matching source evidence for the Windows jobs
+        id: upload-core
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.0
+        with:
+          name: tracebolt-winui-dev-core-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tracebolt-winui-dev-core/
+          if-no-files-found: error
+          retention-days: 7
+
+  assemble:
+    name: Compile and assemble non-elevated development build (${{ matrix.platform }})
+    needs: native-core
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x64
+            rid: win-x64
+          - platform: ARM64
+            rid: win-arm64
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: '1'
+      PROJECT: deploy/windows-winui/Tracebolt.Installer
+      PLATFORM: ${{ matrix.platform }}
+      RID: ${{ matrix.rid }}
+      CORE_ID: ${{ needs.native-core.outputs.core-id }}
+      CORE_PROOF_SHA256: ${{ needs.native-core.outputs.proof-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.PINNED_SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: deploy/windows-winui/Tracebolt.Installer/global.json
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Require the native build’s artifact ID and proof digest
+        shell: pwsh
+        run: |
+          if ($env:CORE_ID -cnotmatch '^[1-9][0-9]*$' -or $env:CORE_PROOF_SHA256 -cnotmatch '^[a-f0-9]{64}$') {
+            throw 'Native build evidence was not received'
+          }
+      - name: Download the exact core from this workflow run
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          artifact-ids: ${{ env.CORE_ID }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/tracebolt-winui-dev-core/
+      - name: Restore locked packages and compile real XAML (no target launch)
+        shell: pwsh
+        working-directory: ${{ env.PROJECT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:PINNED_SOURCE) { throw 'Unexpected application source commit' }
+          dotnet restore Tracebolt.Installer.csproj "-p:Platform=$env:PLATFORM" --locked-mode --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = Join-Path $env:RUNNER_TEMP 'tracebolt-winui-dev-publish'
+          dotnet publish Tracebolt.Installer.csproj --configuration Release --runtime $env:RID "-p:Platform=$env:PLATFORM" -p:ContinuousIntegrationBuild=true --no-restore --output $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Keep the two loose app views at their compiler output paths, even
+          # if the SDK copies them to TargetDir but omits them from Publish.
+          $targetDir = dotnet msbuild Tracebolt.Installer.csproj -nologo -getProperty:TargetDir "-p:Configuration=Release" "-p:RuntimeIdentifier=$env:RID" "-p:Platform=$env:PLATFORM" -p:ContinuousIntegrationBuild=true
+          if ($LASTEXITCODE -ne 0 -or @($targetDir).Count -ne 1 -or -not [IO.Path]::IsPathFullyQualified([string]$targetDir) -or
+              -not (Test-Path -LiteralPath $targetDir -PathType Container)) {
+            throw 'Could not locate the exact build output directory'
+          }
+
+          # The app PRI keeps its SDK-generated name if present. Never guess
+          # from, rename, or copy a framework PRI as an application resource.
+          foreach ($name in @('App.xbf', 'MainWindow.xbf', 'Tracebolt.Installer.Dev.pri')) {
+            $built = Join-Path $targetDir $name
+            $published = Join-Path $out $name
+            if (-not (Test-Path -LiteralPath $built -PathType Leaf)) {
+              if ($name -eq 'Tracebolt.Installer.Dev.pri') {
+                Write-Host "No app-named PRI in TargetDir; preserving the SDK publish layout."
+                continue
+              }
+              throw "Missing compiled app view $name in the exact build output"
+            }
+            $entry = Get-Item -LiteralPath $built
+            if ($entry.Length -eq 0 -or $entry.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+              throw "Invalid app resource in the build output: $name"
+            }
+            $expected = (Get-FileHash -LiteralPath $built -Algorithm SHA256).Hash
+            if (-not (Test-Path -LiteralPath $published)) {
+              Copy-Item -LiteralPath $built -Destination $published
+            }
+            $actual = (Get-FileHash -LiteralPath $published -Algorithm SHA256).Hash
+            if ($expected -cne $actual) { throw "Published app resource differs from exact build output: $name" }
+            Write-Host "Verified published app resource: $name ($($entry.Length) bytes; SHA256 $actual)"
+          }
+      - name: Verify the app and core, then assemble the non-elevated test ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $publish = Join-Path $env:RUNNER_TEMP 'tracebolt-winui-dev-publish'
+          $core = Join-Path $env:RUNNER_TEMP 'tracebolt-winui-dev-core'
+          $output = Join-Path $env:RUNNER_TEMP 'tracebolt-winui-dev-package'
+          $digest = (Get-FileHash (Join-Path $core 'BUILD.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($digest -cne $env:CORE_PROOF_SHA256) { throw 'Native build manifest did not match producer proof' }
+          python -I -B deploy/windows-winui/assemble-dev-package.py --output $output --publish $publish --core $core --source-commit $env:PINNED_SOURCE --rid $env:RID
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload the unsigned development ZIP and SHA-256 (not a production installer)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.0
+        with:
+          name: tracebolt-winui-dev-${{ matrix.rid }}-unsigned-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tracebolt-winui-dev-package/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

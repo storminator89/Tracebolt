@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "f0772483af5a61d5f36e7aa722bfd67e3fa3223a2e27647c5789cf45490cb79d",
+  "goSourceSha256": "0446ebd5669e8be13150e01daa11d4cb17dead4ecf9ce6ed74b298586e345e60",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -606,6 +606,11 @@
       "TestUserSoftwareCLISeparateAcknowledgementAndDisclosure",
       "TestUserSoftwareConsentRequiresStoppedOwnedServiceBeforeState",
       "TestVolumeConsentFlagsExplicitAndBounded",
+      "TestWinUIExchangeCloseWaitsForCleanup",
+      "TestWinUIExchangeConcurrentInitIsNotReset",
+      "TestWinUIExchangeDefaultGateNeverDispatchesPrivilegedCommands",
+      "TestWinUIExchangeDispatchAndRedaction",
+      "TestWinUIExchangeRejectsAmbiguousCommands",
       "TestWindowsActionSetupRequiresExactLocalApproval",
       "TestWindowsBootstrapMustMatchExplicitLocalProfile",
       "TestWindowsEventContentCanceledInspectionCannotWriteConsent",
@@ -6098,6 +6103,9 @@
       "TestSelectedInputAndTrustAreFrozen",
       "TestSessionEndDuringOperation",
       "TestSessionEndWhileIdleHasNoSideEffects",
+      "TestSetupSessionApprovalModes",
+      "TestSetupSessionRemovalWaitsForWorkerAndRetainsFailure",
+      "TestSetupSessionReviewedBytesAndConsent",
       "TestSuccessAndFailureNeverRetry",
       "TestTrustMustBePublicHTTPSAndFullDigests",
       "TestUnavailableDisplayRetainsBusyOperationUntilCancellationCompletes",

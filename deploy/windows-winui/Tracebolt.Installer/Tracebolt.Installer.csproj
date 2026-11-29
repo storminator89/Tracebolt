@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RootNamespace>Tracebolt.Installer</RootNamespace>
+    <AssemblyName>Tracebolt.Installer.Dev</AssemblyName>
+    <Product>Tracebolt Installer Development</Product>
+    <Description>Development build. Preparing and reviewing does not install Tracebolt.</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <!-- The development ZIP carries the two compiled app views at their
+         original output paths rather than depending on embedded PRI data. -->
+    <DisableEmbeddedXbf>true</DisableEmbeddedXbf>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <!-- All runtime libraries travel together. No runtime installation prompt,
+         package registration, single-file self-extraction, or network repair. -->
+    <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+    <WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Reference the WinUI component, not the AI/ML/widgets metapackage.
+         Self-contained deployment gets native binaries from its component graph. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="[2.7.0]" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="[10.0.28000.2957]" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,341 @@
+<Window
+    x:Class="Tracebolt.Installer.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Tracebolt Setup">
+    <Window.SystemBackdrop>
+        <MicaBackdrop/>
+    </Window.SystemBackdrop>
+    <Grid x:Name="RootLayout" Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <Grid.Resources>
+            <ResourceDictionary>
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Light">
+                        <SolidColorBrush x:Key="BrandInk" Color="#006654"/>
+                        <SolidColorBrush x:Key="BrandWash" Color="#E0F3EC"/>
+                        <SolidColorBrush x:Key="BrandLine" Color="#AED8C9"/>
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Default">
+                        <SolidColorBrush x:Key="BrandInk" Color="#83E1C8"/>
+                        <SolidColorBrush x:Key="BrandWash" Color="#203B36"/>
+                        <SolidColorBrush x:Key="BrandLine" Color="#44675C"/>
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="HighContrast">
+                        <SolidColorBrush x:Key="BrandInk" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                        <SolidColorBrush x:Key="BrandWash" Color="{ThemeResource SystemColorWindowColor}"/>
+                        <SolidColorBrush x:Key="BrandLine" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+                <Style x:Key="SetupCard" TargetType="Border">
+                    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+                    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="CornerRadius" Value="12"/>
+                    <Setter Property="Padding" Value="16"/>
+                </Style>
+                <Style x:Key="SecondaryCopy" TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                </Style>
+                <Style x:Key="StepLabel" TargetType="TextBlock" BasedOn="{StaticResource SecondaryCopy}">
+                    <Setter Property="FontSize" Value="12"/>
+                </Style>
+            </ResourceDictionary>
+        </Grid.Resources>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="WindowWidthStates">
+                <VisualState x:Name="Compact"/>
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="640"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageFrame.Padding" Value="36,20,36,24"/>
+                        <Setter Target="ConnectionArt.Visibility" Value="Visible"/>
+                        <Setter Target="TopLine.Padding" Value="32,18"/>
+                        <Setter Target="BottomLine.Padding" Value="32,14"/>
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <!-- The four tiles are the same mark used in the Tracebolt dashboard. -->
+        <Border x:Name="TopLine" Padding="16,14" BorderThickness="0,0,0,1"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid Width="25" Height="25" RowSpacing="3" ColumnSpacing="3"
+                      VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <Border Background="{ThemeResource BrandInk}" CornerRadius="2"/>
+                    <Border Grid.Column="1" Background="{ThemeResource BrandInk}" CornerRadius="2"/>
+                    <Border Grid.Row="1" Background="{ThemeResource BrandInk}" CornerRadius="2"/>
+                    <Border Grid.Row="1" Grid.Column="1" Background="{ThemeResource BrandLine}" CornerRadius="2"/>
+                </Grid>
+                <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="18" FontWeight="SemiBold"
+                           Text="Tracebolt" TextTrimming="CharacterEllipsis"/>
+                <Border Grid.Column="2" Padding="10,4" CornerRadius="14"
+                        Background="{ThemeResource BrandWash}" BorderBrush="{ThemeResource BrandLine}" BorderThickness="1">
+                    <TextBlock FontSize="12" Foreground="{ThemeResource BrandInk}" Text="Windows Setup"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <ScrollViewer x:Name="StepScroll" Grid.Row="1" HorizontalScrollMode="Disabled"
+                      HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                      HorizontalContentAlignment="Stretch">
+            <Grid x:Name="PageFrame" MaxWidth="820" Padding="20,24,20,24" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                <StackPanel Spacing="16" VerticalAlignment="Center">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="WINDOWS AGENT" Foreground="{ThemeResource BrandInk}"
+                                   FontSize="11" FontWeight="SemiBold" CharacterSpacing="90"/>
+                        <TextBlock x:Name="HeaderText" FontSize="32" FontWeight="SemiBold" TextWrapping="Wrap"
+                                   AutomationProperties.HeadingLevel="Level1" Text="Connect this PC"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="ChooseStep" Spacing="16">
+                        <InfoBar x:Name="StartupStatus" IsOpen="False" IsClosable="False"/>
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource SetupCard}">
+                                <StackPanel Spacing="14">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="44" Height="44" CornerRadius="10"
+                                                Background="{ThemeResource BrandWash}" BorderBrush="{ThemeResource BrandLine}"
+                                                BorderThickness="1" AutomationProperties.AccessibilityView="Raw">
+                                            <FontIcon FontSize="22" Glyph="&#xE8A5;" Foreground="{ThemeResource BrandInk}"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                            <TextBlock FontWeight="SemiBold" Text="Setup profile" TextWrapping="Wrap"/>
+                                            <TextBlock x:Name="SelectionText" Style="{StaticResource SecondaryCopy}"
+                                                       AutomationProperties.LiveSetting="Polite"
+                                                       Text="Choose the public JSON from your Tracebolt manager."/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Button x:Name="BrowseButton" HorizontalAlignment="Left" Click="Browse_Click">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon FontSize="16" Glyph="&#xE8E5;" AutomationProperties.AccessibilityView="Raw"/>
+                                            <TextBlock Text="Browse"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                                    <TextBlock x:Name="ReadAdminText" Style="{StaticResource StepLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="ConnectionArt" Grid.Column="1" Width="158" Padding="10" CornerRadius="12"
+                                    Background="{ThemeResource BrandWash}" BorderBrush="{ThemeResource BrandLine}"
+                                    BorderThickness="1" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw">
+                                <Viewbox Width="112" Stretch="Uniform" IsHitTestVisible="False" HorizontalAlignment="Center">
+                                    <Canvas Width="136" Height="118" AutomationProperties.AccessibilityView="Raw">
+                                        <Path Stroke="{ThemeResource BrandLine}" StrokeThickness="1"
+                                              Data="M 7,21 L 129,21 M 7,59 L 129,59 M 7,97 L 129,97 M 25,8 L 25,110 M 68,8 L 68,110 M 111,8 L 111,110"/>
+                                        <Path Stroke="{ThemeResource BrandInk}" StrokeThickness="2" StrokeDashArray="2,3"
+                                              Data="M 43,68 L 43,90 Q 43,97 50,97 L 94,97 Q 101,97 101,90 L 101,80"/>
+                                        <Rectangle Canvas.Left="14" Canvas.Top="25" Width="60" Height="43" RadiusX="5" RadiusY="5"
+                                                   Fill="{ThemeResource BrandWash}" Stroke="{ThemeResource BrandInk}" StrokeThickness="2"/>
+                                        <Path Stroke="{ThemeResource BrandInk}" StrokeThickness="2"
+                                              Data="M 14,59 L 74,59 M 39,68 L 39,75 M 48,68 L 48,75 M 32,76 L 55,76"/>
+                                        <Rectangle Canvas.Left="81" Canvas.Top="43" Width="40" Height="39" RadiusX="7" RadiusY="7"
+                                                   Fill="{ThemeResource BrandInk}"/>
+                                        <Path Fill="{ThemeResource BrandWash}"
+                                              Data="M 91,52 h 8 v 8 h -8 z M 103,52 h 8 v 8 h -8 z M 91,64 h 8 v 8 h -8 z M 103,64 h 8 v 8 h -8 z"/>
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                        </Grid>
+                        <InfoBar x:Name="SelectionStatus" IsOpen="False" IsClosable="False"/>
+                        <Expander Header="Enter a local file path" HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="8">
+                                <TextBox x:Name="FullPathBox" Header="Full path to the JSON profile"
+                                         AutomationProperties.Name="Full path to the JSON profile" MaxLength="32767"/>
+                                <Button x:Name="UsePathButton" HorizontalAlignment="Left" Content="Use this file"
+                                        Click="UsePath_Click"/>
+                            </StackPanel>
+                        </Expander>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="CloseButton" Content="Close" Click="Close_Click"/>
+                            <Button x:Name="ReviewButton" Content="Review" Click="Review_Click" IsEnabled="False"
+                                    Style="{StaticResource AccentButtonStyle}"/>
+                        </StackPanel>
+                        <HyperlinkButton x:Name="RemoveButton" Padding="0,8" Content="Remove the existing service"
+                                         Click="Remove_Click"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="ReviewStep" Visibility="Collapsed" Spacing="14">
+                        <InfoBar x:Name="ReviewStatus" IsOpen="False" IsClosable="False"/>
+                        <Border Style="{StaticResource SetupCard}">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon FontSize="23" Glyph="&#xE72E;" Foreground="{ThemeResource BrandInk}"
+                                              VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw"/>
+                                    <StackPanel Grid.Column="1" Spacing="3">
+                                        <TextBlock x:Name="ProfileText" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock Style="{StaticResource StepLabel}" Text="Manager ID"/>
+                                        <TextBlock x:Name="ManagerText" Style="{StaticResource SecondaryCopy}"
+                                                   IsTextSelectionEnabled="True"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Style="{StaticResource StepLabel}" Text="Enrollment address"/>
+                                    <TextBlock x:Name="EnrollmentOriginText" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Style="{StaticResource StepLabel}" Text="Agent address"/>
+                                    <TextBlock x:Name="AgentOriginText" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Style="{StaticResource StepLabel}" Text="Trust fingerprints (SHA-256)"/>
+                                    <TextBlock x:Name="FingerprintsText" FontFamily="Consolas" FontSize="12"
+                                               IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Expander Header="Read scopes and package details" HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="10">
+                                <TextBlock x:Name="ScopeText" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="ProvenanceText" Style="{StaticResource StepLabel}"
+                                           IsTextSelectionEnabled="True"/>
+                            </StackPanel>
+                        </Expander>
+                        <Border Style="{StaticResource SetupCard}">
+                            <StackPanel Spacing="4">
+                                <TextBlock FontWeight="SemiBold" Text="Before you install" Margin="0,0,0,5"/>
+                                <TextBlock x:Name="ReadAdminNotice" Visibility="Collapsed" Style="{StaticResource SecondaryCopy}"
+                                           Text="Read Admin can include personal data and event messages containing secrets."/>
+                                <CheckBox x:Name="ScopeConsent" Checked="ConsentChanged" Unchecked="ConsentChanged"
+                                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                    <TextBlock Text="I approve the listed read-only scopes." TextWrapping="Wrap"/>
+                                </CheckBox>
+                                <CheckBox x:Name="ServiceConsent" Checked="ConsentChanged" Unchecked="ConsentChanged"
+                                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                    <TextBlock Text="I approve a LocalService agent with automatic startup after activation and scope checks." TextWrapping="Wrap"/>
+                                </CheckBox>
+                                <CheckBox x:Name="IdentityConsent" Checked="ConsentChanged" Unchecked="ConsentChanged"
+                                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                    <TextBlock Text="I approve storing a persistent, protected device identity on this PC." TextWrapping="Wrap"/>
+                                </CheckBox>
+                                <CheckBox x:Name="ComparedConsent" Checked="ConsentChanged" Unchecked="ConsentChanged"
+                                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                    <TextBlock Text="I verified the manager ID, both addresses and every fingerprint with my manager administrator." TextWrapping="Wrap"/>
+                                </CheckBox>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel x:Name="HttpSection" Spacing="4" Visibility="Collapsed">
+                            <TextBlock FontWeight="SemiBold" Text="Plaintext test connection"/>
+                            <TextBlock x:Name="HttpDisclosureText" Style="{StaticResource SecondaryCopy}"/>
+                            <CheckBox x:Name="HttpConsent" Checked="ConsentChanged" Unchecked="ConsentChanged"
+                                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <TextBlock Text="I accept plaintext invitations and telemetry, and unauthenticated manager replies, for this test." TextWrapping="Wrap"/>
+                            </CheckBox>
+                        </StackPanel>
+                        <StackPanel x:Name="RenewalSection" Spacing="4" Visibility="Collapsed">
+                            <TextBlock FontWeight="SemiBold" Text="Certificate renewal"/>
+                            <TextBlock x:Name="RenewalDisclosureText" Style="{StaticResource SecondaryCopy}"/>
+                            <CheckBox x:Name="RenewalConsent" Checked="ConsentChanged" Unchecked="ConsentChanged"
+                                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <TextBlock Text="I approve seven-day renewals with the same key until revocation or issuer or scope expiry." TextWrapping="Wrap"/>
+                            </CheckBox>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource StepLabel}"
+                                   Text="Approve the device in your manager. If prompted, enter the invitation only in the private console."/>
+                        <TextBlock Style="{StaticResource StepLabel}"
+                                   Text="Cancellation does not roll back changes. Keep protected files for administrator review."/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="BackButton" Content="Back" Click="Back_Click"/>
+                            <Button x:Name="InstallButton" Content="Install" Click="Install_Click" IsEnabled="False"
+                                    Style="{StaticResource AccentButtonStyle}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="RemovalStep" Visibility="Collapsed" Spacing="14">
+                        <InfoBar x:Name="RemovalStatus" IsOpen="False" IsClosable="False"/>
+                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning" Title="Remove only the agent service"
+                                 Message="Setup can remove only the service recorded in its installation receipt."/>
+                        <Border Style="{StaticResource SetupCard}">
+                            <StackPanel Spacing="8">
+                                <TextBlock FontWeight="SemiBold" Text="What stays" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource SecondaryCopy}"
+                                           Text="Files, device identity and protected state stay on this PC. Manager trust is not revoked. Reinstallation stays blocked."/>
+                                <CheckBox x:Name="RemovalConsent" Checked="ConsentChanged" Unchecked="ConsentChanged"
+                                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                    <TextBlock Text="I want to remove the service and keep its state." TextWrapping="Wrap"/>
+                                </CheckBox>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="RemovalBackButton" Content="Back" Click="Back_Click"/>
+                            <Button x:Name="ConfirmRemovalButton" Content="Remove service" Click="ConfirmRemoval_Click"
+                                    IsEnabled="False" Style="{StaticResource AccentButtonStyle}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="ProgressStep" Visibility="Collapsed" Spacing="12">
+                        <Border Style="{StaticResource SetupCard}">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <ProgressRing x:Name="ActivityRing" Width="28" Height="28" IsActive="False"
+                                              AutomationProperties.Name="Operation in progress"/>
+                                <TextBlock x:Name="ProgressCaption" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"
+                                           AutomationProperties.LiveSetting="Polite"/>
+                            </Grid>
+                        </Border>
+                        <TextBlock x:Name="OperationNote" Style="{StaticResource SecondaryCopy}"/>
+                        <Button x:Name="CancelButton" Content="Request cancellation" Click="Cancel_Click"
+                                HorizontalAlignment="Left"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="ResultStep" Visibility="Collapsed" Spacing="14">
+                        <InfoBar x:Name="ResultStatus" IsClosable="False"/>
+                        <TextBlock x:Name="ResultCaption" Style="{StaticResource SecondaryCopy}"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                        <Expander x:Name="ResultDetailsSection" Visibility="Collapsed" Header="Technical details" HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Stretch">
+                            <TextBlock x:Name="ResultDetails" FontFamily="Consolas" FontSize="12"
+                                       IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                        </Expander>
+                        <Button x:Name="FinishButton" Content="Close setup" Click="Close_Click"
+                                Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <Border x:Name="BottomLine" Grid.Row="2" Padding="16,12" BorderThickness="0,1,0,0"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="StepText" Style="{StaticResource StepLabel}" Text="1 of 4 · Profile"
+                           VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                <ProgressBar x:Name="StageProgress" Grid.Column="1" Width="84" Minimum="0" Maximum="4" Value="1"
+                             VerticalAlignment="Center" AutomationProperties.Name="Tracebolt setup steps"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
