@@ -11,11 +11,23 @@ func PreflightAdvice(code string) string {
 		return "Ask an administrator to check this process's elevation."
 	case "existing-resource", "existing-service":
 		return "Existing Tracebolt state detected. This Setup is for fresh hosts only. Leave existing files and services in place for review."
-	case "absence-unverified", "service-inspection":
+	case "service-inspection":
+		return "Setup could not verify service status. Ask an administrator to inspect it with sc.exe query TraceboltWindowsAgent. Do not remove the service."
+	case "absence-unverified":
 		return "Setup could not verify that this host is fresh. Ask an administrator to inspect existing Tracebolt files and service status; do not delete anything."
 	case "filesystem-unsupported":
 		return "Check that Program Files and ProgramData are on NTFS volumes with persistent access controls."
-	case "layout-invalid", "ancestor-ace", "ancestor-dacl", "ancestor-descriptor", "ancestor-open", "ancestor-owner", "ancestor-writer", "descriptor-query", "object-reparse", "path-binding":
+	case "directory-case":
+		return "Setup could not confirm case-insensitive installation folders. Ask an administrator to inspect their case-sensitivity settings without changing them."
+	case "object-reparse":
+		return "An installation folder is a reparse point. Ask an administrator to review the folder layout; do not redirect or remove it."
+	case "object-kind":
+		return "Setup requires ordinary, online local disk folders. Ask an administrator to check the installation folder type and attributes."
+	case "object-metadata":
+		return "Windows could not confirm the installation folder identity. Ask an administrator to inspect its volume and metadata."
+	case "close-failed":
+		return "A Windows handle could not be closed cleanly. Stop and ask an administrator to review the failed preflight."
+	case "layout-invalid", "ancestor-ace", "ancestor-dacl", "ancestor-descriptor", "ancestor-open", "ancestor-owner", "ancestor-writer", "descriptor-query", "path-binding":
 		return "Ask an administrator to check the installation folders and their access controls. Do not weaken permissions."
 	case "architecture-invalid", "architecture-mismatch", "payload-machine", "unsupported-platform":
 		return "Check that the reviewed Setup package matches this Windows architecture."

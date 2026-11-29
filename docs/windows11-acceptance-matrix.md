@@ -32,6 +32,12 @@ Windows can ask for **consent** from an administrator or **credentials** from a 
 
 A policy may request credentials even for an administrator, deny elevation to a standard user, or suppress a prompt. Record what happened; do not count an unobserved prompt as passed or change policy to manufacture it. Preview.3 requires manual bootstrap selection; selecting a matching file next to Setup is a [later source convenience](windows-read-admin-setup.md#requirements-are-not-access-results).
 
+### Session-end request during Setup (candidate only; pending)
+
+On a separate disposable fixture approved for session interruption, request a normal sign-out or restart from Windows while Setup has an active operation. Do not force shutdown. If the desktop remains, check that Setup distinguishes the Windows request from a click on **Cancel**, waits for the worker, and shows its actual result. Once **Close** is enabled, the note should say how to request sign-out or restart again. Record what Windows and Setup each did, the last confirmed phase and observed service state. An interrupted or unobserved result does not prove rollback, success or a clean machine. Do not rerun Install. This case does not satisfy the reboot gate below.
+
+A [session-end query](https://learn.microsoft.com/en-us/windows/win32/shutdown/wm-queryendsession) asks whether an application can close; it does not say [whether the session actually ends](https://learn.microsoft.com/en-us/windows/win32/shutdown/wm-endsession).
+
 ## Reboot gate: reports **before** sign-in
 
 1. From a successful clean run, retain the two pre-reboot sequences and source/receipt times on the same public test identity. Read-only `sc.exe qc TraceboltWindowsAgent` and `sc.exe query TraceboltWindowsAgent` should show automatic start, LocalService and running. The installed service SHA-256 must match the **service** payload, not the Setup EXE.

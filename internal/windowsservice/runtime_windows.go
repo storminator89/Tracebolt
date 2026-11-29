@@ -137,17 +137,6 @@ func (h *runtimeHandler) Execute(args []string, requests <-chan svc.ChangeReques
 		h.result <- err
 		return true, ServiceExitCode(err)
 	}
-	// Pending is sent immediately, before native identity checks. No worker starts
-	// unless every token restriction is verified.
-	changes <- svc.Status{State: svc.StartPending, CheckPoint: 1, WaitHint: 30000}
-	if err := ValidateRuntimeIdentity(); err != nil {
-		h.result <- err
-		return true, ServiceExitCode(err)
-	}
-	if err := validateNativeRuntimeInstallation(); err != nil {
-		h.result <- err
-		return true, ServiceExitCode(err)
-	}
 	controls := make(chan control)
 	finished := make(chan struct{})
 	defer close(finished)
@@ -194,7 +183,7 @@ func (h *runtimeHandler) Execute(args []string, requests <-chan svc.ChangeReques
 			accepts |= svc.AcceptShutdown
 		}
 		changes <- svc.Status{State: svc.State(s.State), Accepts: accepts, CheckPoint: s.CheckPoint, WaitHint: s.WaitHint}
-	})
+	}, ValidateRuntimeIdentity, validateNativeRuntimeInstallation)
 	if err != nil {
 		if d := Describe(err); d.Phase == PhaseUnknown {
 			err = Mark(PhaseLifecycle, ReasonOperationFailed, err)

@@ -225,7 +225,13 @@ func formatDiagnostic(s fmt.State, verb rune, text string) {
 // or a third-party As method. Wrapped and joined errors are searched with a
 // fixed budget so a cyclic or oversized error chain cannot block diagnostics.
 // Raw, unknown errors fail closed; they never become an operator-facing string.
-func Describe(err error) (result DiagnosticStatus) {
+func Describe(err error) DiagnosticStatus { return describe(err, false) }
+
+// DescribeStopOutcome preserves a diagnosed failure alongside interruption during
+// cooperative shutdown. Normal CLI/setup diagnosis retains its first-label contract.
+func DescribeStopOutcome(err error) DiagnosticStatus { return describe(err, true) }
+
+func describe(err error, preferFailure bool) (result DiagnosticStatus) {
 	if err == nil {
 		return DiagnosticStatus{}
 	}
@@ -237,6 +243,7 @@ func Describe(err error) (result DiagnosticStatus) {
 	}()
 	const maxErrors = 64
 	pending := []error{err}
+	var interrupted DiagnosticStatus
 	for budget := maxErrors; len(pending) > 0 && budget > 0; budget-- {
 		current := pending[0]
 		pending = pending[1:]
@@ -244,9 +251,17 @@ func Describe(err error) (result DiagnosticStatus) {
 			continue
 		}
 		if marked, ok := current.(*diagnosticError); ok {
-			return marked.safeStatus()
+			d := marked.safeStatus()
+			if !preferFailure || d.Reason != ReasonInterrupted {
+				return d
+			}
+			// Stop and an independently diagnosed failure can arrive together.
+			// Keep the first interrupted label only if no harder label is found.
+			if interrupted == (DiagnosticStatus{}) {
+				interrupted = d
+			}
 		}
-		if result.Phase == PhaseUnknown && result.Reason == ReasonUnknown {
+		if (result.Phase == PhaseUnknown && result.Reason == ReasonUnknown) || (preferFailure && result.Reason == ReasonInterrupted) {
 			switch current {
 			case ErrUnsupported:
 				result = diagnosticStatus(PhaseLifecycle, ReasonUnsupportedPlatform)
@@ -279,6 +294,9 @@ func Describe(err error) (result DiagnosticStatus) {
 				pending = append(pending, children[:capacity]...)
 			}
 		}
+	}
+	if interrupted != (DiagnosticStatus{}) && (result.Phase == PhaseUnknown || result.Reason == ReasonInterrupted) {
+		return interrupted
 	}
 	return result
 }

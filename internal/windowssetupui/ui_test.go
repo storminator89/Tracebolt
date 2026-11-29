@@ -187,6 +187,50 @@ func TestLateCancelDoesNotOverrideAuthoritativeCompletion(t *testing.T) {
 	if f.result != nil {
 		t.Fatal("late cancellation falsely reports failure after hook success")
 	}
+	if !f.allowSessionEnd() || strings.Contains(f.finishedNote(), "Windows") {
+		t.Fatal("idle query after ordinary cancellation changed the completion note")
+	}
+}
+
+func TestSessionEndWhileIdleHasNoSideEffects(t *testing.T) {
+	for _, f := range []*flow{new(flow), consentedFlow(t)} {
+		if !f.allowSessionEnd() || f.sessionEndDeferred || f.cancelRequested || f.attempted {
+			t.Fatal("idle query modified the flow or prevented session end")
+		}
+	}
+}
+
+func TestSessionEndDuringOperation(t *testing.T) {
+	for _, kind := range []operation{opInstall, opUninstall} {
+		for _, err := range []error{nil, context.Canceled} {
+			f := selectedFlow(t)
+			if kind == opInstall {
+				f = consentedFlow(t)
+			}
+			if !f.begin(kind, kind == opUninstall) {
+				t.Fatal("begin")
+			}
+			// Exercise both query-first and query-during-manual-cancellation paths.
+			if kind == opUninstall && (f.requestClose() || strings.Contains(f.stoppingNote(), "Windows")) {
+				t.Fatal("ordinary cancellation looks like a Windows request")
+			}
+			for i := 0; i < 2; i++ {
+				if f.allowSessionEnd() || !f.busy || !f.cancelRequested {
+					t.Fatal("query did not request cancellation and keep the operation active")
+				}
+				if f.requestClose() || !strings.Contains(f.stoppingNote(), "Windows asked Setup to close") {
+					t.Fatal("ordinary cancellation masked the Windows request")
+				}
+			}
+			if !f.complete(err) || !f.allowSessionEnd() || !f.requestClose() ||
+				(err == nil) != (f.result == nil) || !strings.Contains(f.finishedNote(), "ask Windows again") {
+				t.Fatal("worker outcome or the next session-end action was lost")
+			}
+			if f.begin(kind, true) {
+				t.Fatal("session-end flow permitted a second operation")
+			}
+		}
+	}
 }
 
 func TestUninstallHasSeparateConfirmation(t *testing.T) {

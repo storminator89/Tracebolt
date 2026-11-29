@@ -195,3 +195,70 @@ func TestRuntimeInstallationBinding(t *testing.T) {
 		})
 	}
 }
+
+func TestRuntimeCanceledBeforeWorkerDoesNotEnterWorker(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var states []State
+	entered := false
+	err := runLifecycle(ctx, func(workerCtx context.Context, ready func()) error {
+		entered = true
+		return workerCtx.Err()
+	}, nil, func(s status) {
+		states = append(states, s.State)
+		if s.State == StartPending {
+			cancel()
+		}
+	})
+	if entered || err != nil || !reflect.DeepEqual(states, []State{StartPending, StopPending, Stopped}) {
+		t.Fatalf("entered worker=%t states=%v outcome=%v", entered, states, err)
+	}
+}
+
+func TestRuntimePreflightAdvancesOnlyForCompletedChecks(t *testing.T) {
+	failure := errors.New("fixture installation check failed")
+	for _, tc := range []struct {
+		name             string
+		cancelAfterFirst bool
+		lastError        error
+		wantSteps        []string
+		wantPending      []uint32
+	}{
+		{"successful checks precede worker", false, nil, []string{"token", "installation", "worker"}, []uint32{1, 2, 3}},
+		{"failed check stops before worker", false, failure, []string{"token", "installation"}, []uint32{1, 2}},
+		{"cancel between checks", true, nil, []string{"token"}, []uint32{1, 2}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var steps []string
+			var checkpoints []uint32
+			var terminal bool
+			err := runLifecycle(ctx, func(ctx context.Context, _ func()) error {
+				steps = append(steps, "worker")
+				cancel()
+				return ctx.Err()
+			}, nil, func(s status) {
+				if s.State == StartPending {
+					if s.WaitHint == 0 || s.AcceptStop || s.AcceptShutdown {
+						t.Fatalf("invalid pending status: %+v", s)
+					}
+					checkpoints = append(checkpoints, s.CheckPoint)
+				}
+				terminal = s.State == Stopped
+			}, func() error {
+				steps = append(steps, "token")
+				if tc.cancelAfterFirst {
+					cancel()
+				}
+				return nil
+			}, func() error {
+				steps = append(steps, "installation")
+				return tc.lastError
+			})
+			if !errors.Is(err, tc.lastError) || !terminal || !reflect.DeepEqual(steps, tc.wantSteps) || !reflect.DeepEqual(checkpoints, tc.wantPending) {
+				t.Fatalf("steps=%v checkpoints=%v terminal=%t outcome=%v", steps, checkpoints, terminal, err)
+			}
+		})
+	}
+}

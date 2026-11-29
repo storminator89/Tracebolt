@@ -31,12 +31,34 @@ type status struct {
 // runLifecycle is shared with platform-neutral, completely injected fixtures.
 // It reports stopped only after the worker exits. Checkpoints are not fabricated
 // by a timer: a blocked shutdown stays pending rather than pretending progress.
-func runLifecycle(parent context.Context, worker Worker, controls <-chan control, report func(status)) error {
+func runLifecycle(parent context.Context, worker Worker, controls <-chan control, report func(status), preflight ...func() error) error {
 	current := status{State: StartPending, CheckPoint: 1, WaitHint: 30000}
 	report(current)
 	if worker == nil {
 		report(status{State: Stopped})
 		return errors.New("missing Windows service worker")
+	}
+	// SERVICE_STATUS checkpoints represent real completed initialization steps.
+	// Keep controls disabled until the worker declares itself ready.
+	// https://learn.microsoft.com/windows/win32/api/winsvc/ns-winsvc-service_status
+	for _, check := range preflight {
+		if parent.Err() != nil {
+			break
+		}
+		if err := check(); err != nil {
+			report(status{State: Stopped})
+			return err
+		}
+		current.CheckPoint++
+		report(current)
+	}
+	if err := parent.Err(); err != nil {
+		report(status{State: StopPending, CheckPoint: 1, WaitHint: 30000})
+		report(status{State: Stopped})
+		if err == context.Canceled {
+			return nil
+		}
+		return err
 	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
@@ -95,8 +117,15 @@ func runLifecycle(parent context.Context, worker Worker, controls <-chan control
 				report(current)
 			}
 			report(status{State: Stopped})
-			if stopping && onlyOrderlyCancellation(err) {
-				return nil
+			if stopping && err != nil {
+				d := DescribeStopOutcome(err)
+				if d.Reason == ReasonInterrupted && onlyCancellationLeaves(err) {
+					return nil
+				}
+				if d != Describe(err) {
+					// The SCM and the CLI must see the same failure; retain all causes.
+					return Mark(d.Phase, d.Reason, err)
+				}
 			}
 			return err
 		}
@@ -158,14 +187,7 @@ func validateRuntimeInstallation(l Layout, snapshot Snapshot, executable, digest
 
 // Stop must not turn a diagnosed failure, or a failure joined with cancellation,
 // into success. Only an exclusively canceled error chain is an orderly exit.
-func onlyOrderlyCancellation(err error) (ok bool) {
-	if err == nil {
-		return false
-	}
-	d := Describe(err)
-	if d.Phase != PhaseUnknown && d.Reason != ReasonInterrupted {
-		return false
-	}
+func onlyCancellationLeaves(err error) (ok bool) {
 	defer func() {
 		if recover() != nil {
 			ok = false

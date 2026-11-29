@@ -82,12 +82,10 @@ func nativeSession(ctx context.Context) (result session, err error) {
 	if err != nil {
 		return nil, failure("elevation-unverified")
 	}
-	elevated := token.IsElevated()
-	if token.Close() != nil {
-		return nil, failure("close-failed")
-	}
-	if !elevated {
-		return nil, failure("elevation-required")
+	var elevated, returned uint32
+	queryErr := windows.GetTokenInformation(token, windows.TokenElevation, (*byte)(unsafe.Pointer(&elevated)), tokenElevationBytes, &returned)
+	if err := checkedElevation(elevated, returned, queryErr, token.Close()); err != nil {
+		return nil, err
 	}
 	s := &nativeState{layout: layout, directories: map[string]*binding{}, objects: map[objectRole]*binding{}}
 	defer func() {

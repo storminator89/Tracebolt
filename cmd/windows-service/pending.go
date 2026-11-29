@@ -25,7 +25,7 @@ func cooperativePendingOutcome(err error) (ok bool) {
 	if err == nil {
 		return true
 	}
-	diagnostic := windowsservice.Diagnostic(err)
+	diagnostic := windowsservice.DescribeStopOutcome(err)
 	if diagnostic.Phase != windowsservice.PhaseUnknown && diagnostic.Reason != windowsservice.ReasonInterrupted {
 		return false
 	}
