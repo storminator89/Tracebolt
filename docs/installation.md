@@ -711,6 +711,9 @@ interoperability, complete provider coverage, Windows 11 and native restart/rebo
    dashboard page. Check which sources actually report usable data; a running
    service alone does not establish that the connection works.
 
+Testing Windows 11? Use the [native acceptance checklist](windows11-acceptance-matrix.md)
+for both UAC account types and reporting after reboot, before sign-in.
+
 ### If setup stops
 
 | What you see | What to check next |

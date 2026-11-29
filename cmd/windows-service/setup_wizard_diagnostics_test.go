@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"localrmm/internal/windowsservice"
 	"localrmm/internal/windowssetup"
 )
 
@@ -120,5 +121,20 @@ func TestSetupWizardCompatibilityDiagnosticFollowsActualMutationBoundary(t *test
 				t.Fatal("displayed diagnosis contradicts actual completed operations")
 			}
 		})
+	}
+}
+
+func TestSetupWizardCancellationAdviceRequiresPreMutationEvidence(t *testing.T) {
+	cause := fmt.Errorf("%s: %w", setupDiagnosticPrivateMarker, context.Canceled)
+	for _, before := range []bool{true, false} {
+		var messages []string
+		setupWizardFailure(&setupWizardOutcomeError{before, cause}, func(s string) { messages = append(messages, s) })
+		assertPublicSetupProgress(t, messages)
+		if len(messages) != 1 || strings.Contains(messages[0], "Package diagnostic: cancelled") != before {
+			t.Fatal("cancellation advice did not match the proven mutation boundary")
+		}
+		if !before && (!strings.Contains(messages[0], "Do not rerun installation or delete state.") || !strings.Contains(messages[0], "sc.exe query "+windowsservice.Name+";")) {
+			t.Fatal("post-mutation guidance did not preserve state or offer a read-only status check")
+		}
 	}
 }
