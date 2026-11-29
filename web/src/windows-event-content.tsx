@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { FileText, LoaderCircle } from 'lucide-react';
 import { useLocale } from './i18n';
 import { fullDate } from './utils';
 import type { WindowsEventContentResource } from './windows-event-content-resource';
@@ -48,18 +49,25 @@ const requestProgress = {
     status: ['Checking content status…', 'Inhaltsstatus wird geprüft …'],
 } as const;
 
-export function WindowsEventContentPanel({ resource, selected, headers, activeRequest, admin, insecure, bulk, directTarget, directReview, clearSelection, onOpenHistory }: {
+export function WindowsEventContentPanel({ id, resource, selected, headers, activeRequest, admin, insecure, bulk, directTarget, directReview, clearSelection, returnToEvent, onOpenHistory }: {
+    id: string;
     resource: WindowsEventContentResource; selected: SelectedEvent[]; headers: WindowsEvents | null; activeRequest: boolean; admin: boolean; insecure: boolean;
-    bulk: boolean; directTarget?: SelectedEvent | null; directReview: boolean; clearSelection: () => void; onOpenHistory: () => void;
+    bulk: boolean; directTarget?: SelectedEvent | null; directReview: boolean; clearSelection: () => void; returnToEvent: () => void; onOpenHistory: () => void;
 }) {
-    const [locale] = useLocale(), de = locale === 'de', id = useId();
+    const [locale] = useLocale(), de = locale === 'de';
     const [bulkReview, setBulkReview] = useState(false), [acknowledgedSelection, setAcknowledgedSelection] = useState(''), [plaintextSelection, setPlaintextSelection] = useState(''), [search, setSearch] = useState('');
     const selectionKey = JSON.stringify(selected);
     const review = directReview || bulk && bulkReview && selected.length > 0;
     const acknowledge = directReview || acknowledgedSelection === selectionKey, plaintext = plaintextSelection === selectionKey;
     const heading = useRef<HTMLHeadingElement>(null);
     const plaintextInput = useRef<HTMLInputElement>(null);
-    useEffect(() => { if (directTarget || !bulk && resource.report) heading.current?.focus(); }, [bulk, directTarget, resource.report]);
+    useEffect(() => {
+        if (!directTarget || !heading.current) return;
+        const title = heading.current;
+        const viewer = title.closest('.windows-event-viewer');
+        title.focus({ preventScroll: true });
+        if (viewer && getComputedStyle(viewer).position !== 'sticky') viewer.scrollIntoView?.({ block: 'start' });
+    }, [directTarget]);
     useEffect(() => { if (directReview) plaintextInput.current?.focus(); }, [directReview, selectionKey]);
     const v = resource.view, r = v?.request;
     const open = activeRequest;
@@ -77,18 +85,20 @@ export function WindowsEventContentPanel({ resource, selected, headers, activeRe
     const historyAlternative = v?.localStatus === 'unavailable' || v?.localStatus === 'disabled';
     const rowState = (quality: string) => ({ observed: de ? 'Vollständig für diese Auswahl' : 'Complete for this selection', bounded: de ? 'Gekürzt / begrenzt' : 'Truncated / bounded', partial: de ? 'Teilweise verfügbar' : 'Partially available', unavailable: de ? 'Nicht verfügbar' : 'Unavailable' }[quality]);
     const dismiss = () => { if (directReview) clearSelection(); setBulkReview(false); setAcknowledgedSelection(''); setPlaintextSelection(''); };
-    const close = () => { dismiss(); clearSelection(); resource.cancel(); };
+    const close = () => { if (direct) returnToEvent(); dismiss(); clearSelection(); resource.cancel(); };
     const progress = resource.busy && resource.busy !== 'status' ? requestProgress[resource.busy][de ? 1 : 0] : null;
     const directPhase = resource.failure || resource.uncertain || resource.report ? null : progress
         ?? (lost ? endpointMessages.result_lost[de ? 1 : 0] : endpointStatus ? endpointMessages[endpointStatus][de ? 1 : 0] : requestStatus);
     const rows = resource.report?.events.filter(row => `${row.event.channel}\n${row.event.recordId}\n${row.event.provider}\n${row.message}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())) ?? [];
-    return <section className="windows-event-content" aria-labelledby={`${id}-title`}>
+    return <section id={id} className={`windows-event-content${direct ? ' windows-event-viewer' : ''}`} aria-labelledby={`${id}-title`} onKeyDown={event => {
+        if (direct && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+    }}>
         <div className="windows-inventory-section-header">
-            <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>{direct ? de ? 'Ereignismeldung' : 'Event message' : de ? 'Ausgewählte Ereignisnachrichten' : 'Selected event messages'}</h2>
-            {direct && canClose ? <button type="button" className="button small" onClick={close}>{finished ? de ? 'Schließen' : 'Close' : de ? 'Abruf abbrechen' : 'Cancel read'}</button>
+            <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>{direct && <FileText size={17} aria-hidden="true"/>}{direct ? de ? 'Ereignismeldung' : 'Event message' : de ? 'Ausgewählte Ereignisnachrichten' : 'Selected event messages'}</h2>
+            {direct ? <button type="button" className="button small" onClick={close}>{!finished && canClose ? de ? 'Abruf abbrechen' : 'Cancel read' : de ? 'Schließen' : 'Close'}</button>
                 : admin && <button type="button" className="button small" disabled={Boolean(resource.busy) || resource.failure === 'session'} onClick={resource.refresh}>{de ? 'Inhaltsstatus prüfen' : 'Check content status'}</button>}
         </div>
-        {direct && <p className="windows-event-direct-target"><strong>{direct.provider}</strong><span>{direct.channel} · {de ? 'Ereignis' : 'Event'} {direct.eventId}</span><time dateTime={direct.timestamp}>{fullDate(direct.timestamp)}</time></p>}
+        {direct && <div className="windows-event-direct-target"><strong>{direct.provider}</strong><span>{direct.channel} · {de ? 'Ereignis' : 'Event'} {direct.eventId}</span><time dateTime={direct.timestamp}>{fullDate(direct.timestamp)}</time></div>}
         {eligible && bulk && !selected.length && !open && <p>{de ? 'Ereignisse oben auswählen.' : 'Select events above.'}</p>}
         {!admin ? <p>{de ? 'Meldungstexte sind Administratoren vorbehalten.' : 'An administrator session is required to read messages.'}</p> : !eligible && !resource.busy && !resource.failure && !open && !resource.uncertain && !resource.paused && <div className="windows-event-content-availability">
             <p>{v?.localStatus === 'disabled'
@@ -105,7 +115,7 @@ export function WindowsEventContentPanel({ resource, selected, headers, activeRe
         {resource.failure && <p role="alert">{failures[resource.failure][de ? 1 : 0]}</p>}
         {resource.uncertain && resource.failure !== 'uncertain' && <p role="status">{failures.uncertain[de ? 1 : 0]}</p>}
         {resource.paused && <p>{de ? 'Private Ansicht pausiert und geleert. Zum Fortfahren den Inhaltsstatus prüfen.' : 'Private view paused and cleared. Check content status to continue.'}</p>}
-        {direct && directPhase && <p role="status">{directPhase}</p>}
+        {direct && directPhase && <p className="windows-event-viewer-progress" role="status">{!finished && <LoaderCircle size={16} aria-hidden="true"/>}{directPhase}</p>}
         {!direct && resource.busy && (resource.busy !== 'status' || !r) && <p role="status">{requestProgress[resource.busy][de ? 1 : 0]}</p>}
         {!direct && open && !r && <p role="status">{de ? 'Eine Anfrage für Meldungstexte ist noch offen.' : 'An event message request is still open.'}</p>}
         {r && !direct && <div className="windows-event-content-window"><p>{de ? 'Anfragestatus' : 'Request status'}: {({ pending: de ? 'Wartet auf Endpunkt' : 'Waiting for endpoint', claimed: de ? 'Einmalige Erfassung beansprucht' : 'One-time capture claimed', accepted: de ? 'Ergebnis angenommen' : 'Result accepted', canceled: de ? 'Abgebrochen' : 'Canceled', expired: de ? 'Abgelaufen' : 'Expired' })[r.state]}</p><p>{de ? 'Ursprüngliche Anfrage' : 'Original request'}: <time dateTime={r.description.createdAt}>{fullDate(r.description.createdAt)}</time> · {de ? 'Läuft ab' : 'Expires'}: <time dateTime={r.description.expiresAt}>{fullDate(r.description.expiresAt)}</time></p><p>{de ? 'Kopf erfasst' : 'Headers captured'}: <time dateTime={r.description.headerCollectedAt}>{fullDate(r.description.headerCollectedAt)}</time></p></div>}
@@ -131,7 +141,7 @@ export function WindowsEventContentPanel({ resource, selected, headers, activeRe
             {rows.map(row => <article key={`${row.event.channel}:${row.event.recordId}`}>
                 {!direct && <><h4>{row.event.channel} · {row.event.recordId}</h4><p>{row.event.provider} · {de ? 'Ereignis-ID' : 'Event ID'} {row.event.eventId} · <time dateTime={row.event.timestamp}>{row.event.timestamp}</time></p></>}
                 {(!direct || row.quality !== 'observed') && <p>{rowState(row.quality)}{row.reason ? ` · ${reasons[row.reason]?.[de ? 1 : 0] ?? ''}` : ''}</p>}
-                {row.message ? <pre className="windows-event-message">{row.message}</pre> : row.quality === 'observed' ? <p>{de ? 'Erfolgreich formatierte, leere Nachricht.' : 'Successfully formatted empty message.'}</p> : null}
+                {row.message ? <pre className="windows-event-message" tabIndex={0} aria-label={de ? 'Meldungstext' : 'Message text'}>{row.message}</pre> : row.quality === 'observed' ? <p>{de ? 'Erfolgreich formatierte, leere Nachricht.' : 'Successfully formatted empty message.'}</p> : null}
             </article>)}
             {direct && <p className="windows-event-direct-footnote">{de ? 'Private Ansicht' : 'Private view'}{resource.resultExpiresAt && <> · {de ? 'Sichtbar bis' : 'Visible until'} <time dateTime={resource.resultExpiresAt}>{fullDate(resource.resultExpiresAt)}</time></>}</p>}
         </div>}

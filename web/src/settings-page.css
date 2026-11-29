@@ -105,6 +105,7 @@
 .settings-provenance p { color: var(--secondary); overflow-wrap: anywhere; max-width: 62ch; }
 .settings-source-description h4 { font-size: var(--text-body); font-weight: 500; }
 .settings-availability .capability-line { padding: var(--space-xs) 0; }
+.settings-availability .capability-line small { font-size: var(--text-meta); }
 .settings-availability .capability-line .availability { flex-shrink: 0; font-size: var(--text-meta); }
 .settings-workspace .settings-boundary-details { color: var(--secondary); margin: 0; }
 .settings-workspace .settings-boundary-details > summary { min-height: 44px; padding: var(--space-xs); font-size: var(--text-meta); }

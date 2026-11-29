@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ChevronRight, FileText, Search } from 'lucide-react';
+import { ChevronRight, FileText, LoaderCircle, Search } from 'lucide-react';
 import { useLocale } from './i18n';
 import { fullDate } from './utils';
 import { useWindowsEventHistory } from './windows-event-history-resource';
@@ -78,8 +78,9 @@ export function WindowsEventHistoryPanel({ deviceId, admin, insecure, sessionKey
     const [filter, setFilter] = useState(''), [page, setPage] = useState(0);
     const messageHeading = useRef<HTMLHeadingElement>(null);
     const plaintextInput = useRef<HTMLInputElement>(null);
+    const { messageTarget } = resource;
     useEffect(() => { setFilter(''); setPage(0); setPlaintextSearch(false); setPlaintextMessage(false); setPendingMessage(null); }, [resource.reset]);
-    useEffect(() => { if (resource.report && !resource.report.search) messageHeading.current?.focus(); }, [resource.report]);
+    useEffect(() => { if (messageTarget) messageHeading.current?.focus(); }, [messageTarget]);
     useEffect(() => { if (pendingMessage) plaintextInput.current?.focus(); }, [pendingMessage]);
     const view = resource.view, report = resource.report, request = view?.request;
     const endpointStatus = view?.endpointStatus;
@@ -96,6 +97,7 @@ export function WindowsEventHistoryPanel({ deviceId, admin, insecure, sessionKey
     const rows = searchRows.filter(row => `${row.event.provider} ${row.event.eventId} ${row.event.recordId}`.toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
     const pages = Math.max(1, Math.ceil(rows.length / 10)), index = Math.min(page, pages - 1);
     const readable = ready && Boolean(report?.search && resource.requestOwned && request?.state === 'accepted' && request.receipt);
+    const canClose = active || resource.uncertain || resource.busy === 'create' || resource.busy === 'query';
     const readMessage = (event: SelectedEvent) => {
         if (!readable) return;
         if (insecure) { setPendingMessage(event); setPlaintextMessage(false); }
@@ -126,7 +128,7 @@ export function WindowsEventHistoryPanel({ deviceId, admin, insecure, sessionKey
             </div>
             {!valid && !active && <p role="alert">{de ? 'Gültigen UTC-Zeitraum (max. 7 Tage innerhalb der letzten 30 Tage) und numerische Filter wählen.' : 'Choose a valid UTC window (up to 7 days within the last 30 days) and numeric filters.'}</p>}
         </form>
-        <div className="history-status"><p role="status">{status}</p>{(active || resource.uncertain || resource.busy === 'create' || resource.busy === 'query') && <button type="button" className="button small" onClick={resource.cancel}>{de ? 'Schließen / neue Suche' : 'Close / new search'}</button>}</div>
+        {!messageTarget && <div className="history-status"><p role="status">{status}</p>{canClose && <button type="button" className="button small" onClick={resource.cancel}>{de ? 'Schließen / neue Suche' : 'Close / new search'}</button>}</div>}
         {report && <p className="windows-inventory-count">{de ? 'Erfasst' : 'Captured'} {fullDate(report.collectedAt)} · {de ? 'Verfällt' : 'Expires'} {fullDate(resource.resultExpiresAt ?? request!.description.expiresAt)}{report.reason && <span> · {historySourceReasons[report.reason]?.[de ? 1 : 0] ?? (de ? 'Quellenabruf unvollständig' : 'Source read incomplete')}</span>}</p>}
         {report?.search && <>
             <div className="history-result-tools"><label htmlFor={`${id}-filter`}>{de ? 'Erfasste Ereignisse filtern' : 'Filter captured headers'}</label><input id={`${id}-filter`} type="search" value={filter} autoComplete="off" maxLength={256} onChange={e => { setFilter(e.target.value); setPage(0); }}/><span>{rows.length} / {searchRows.length}</span></div>
@@ -148,13 +150,18 @@ export function WindowsEventHistoryPanel({ deviceId, admin, insecure, sessionKey
                 <button type="button" className="button primary" disabled={!readable || !plaintextMessage} onClick={() => void resource.messages([pendingMessage], true, true)}>{de ? 'Meldung über HTTP lesen' : 'Read message over HTTP'}</button>
             </div>}
         </>}
-        {report && !report.search && <div className="history-messages"><h3 tabIndex={-1} ref={messageHeading}><FileText size={17} aria-hidden="true"/>{de ? 'Ereignismeldung' : 'Event message'}</h3>{report.events.map(row => <article key={`${row.event.channel}:${row.event.recordId}`}>
-            <header><strong>{row.event.provider}</strong><span>{de ? 'Ereignis' : 'Event'} {row.event.eventId}</span><time dateTime={row.event.timestamp}>{fullDate(row.event.timestamp)}</time><span>{qualityLabel(row.quality)}</span></header>
-            {row.quality === 'unavailable' ? <p>{unavailableMessage(row.reason, de)}</p> : <>
-                <pre>{row.message || (de ? '(Leere formatierte Nachricht)' : '(Empty formatted message)')}</pre>
+        {messageTarget && <section className="history-messages windows-event-viewer" aria-labelledby={`${id}-message-heading`} onKeyDown={event => {
+            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); resource.cancel(); }
+        }}>
+            <div className="windows-inventory-section-header"><h3 id={`${id}-message-heading`} tabIndex={-1} ref={messageHeading}><FileText size={17} aria-hidden="true"/>{de ? 'Ereignismeldung' : 'Event message'}</h3><button type="button" className="button small" onClick={resource.cancel}>{de ? 'Schließen / neue Suche' : 'Close / new search'}</button></div>
+            <div className="windows-event-direct-target"><strong>{messageTarget.provider}</strong><span>{messageTarget.channel} · {de ? 'Ereignis' : 'Event'} {messageTarget.eventId}</span><time dateTime={messageTarget.timestamp}>{fullDate(messageTarget.timestamp)}</time></div>
+            {!report && <p className="windows-event-viewer-progress" role="status">{!resource.failure && !readerFailure && (reading || resource.busy === 'create' || resource.busy === 'query') && <LoaderCircle size={16} aria-hidden="true"/>}{status}</p>}
+            {report && !report.search && report.events.map(row => <article key={`${row.event.channel}:${row.event.recordId}`}>
+            {row.quality === 'unavailable' ? <p role="status">{unavailableMessage(row.reason, de)}</p> : <>
+                <pre tabIndex={0} className="windows-event-message" aria-label={de ? 'Meldungstext' : 'Message text'}>{row.message || (de ? '(Leere formatierte Nachricht)' : '(Empty formatted message)')}</pre>
                 {row.truncated && <p>{de ? 'Nachricht gekürzt.' : 'Message truncated.'}</p>}
             </>}
-        </article>)}</div>}
+        </article>)}</section>}
         <details className="windows-inventory-scope"><summary>{de ? 'Quelle und Grenzen' : 'Source and limits'}</summary><p>{de ? 'Application oder System. Maximal 100 Ereignisse pro Suche. Löschen und Überschreiben können Lücken verursachen. Pro Suche lässt sich eine Meldung öffnen. Sie bleibt privat und verfällt mit der ursprünglichen 15-Minuten-Anfrage.' : 'Application or System, up to 100 events per search. Clearing and rollover can cause gaps. Open one message per search. It stays private and expires with the original 15-minute request.'}</p></details>
     </section>;
 }

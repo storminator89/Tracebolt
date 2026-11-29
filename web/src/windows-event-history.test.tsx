@@ -109,7 +109,12 @@ it('searches once, pages captured rows locally, and reads only deliberately sele
 it('clears the accepted predecessor when navigation interrupts message creation', async () => {
     await setup(); await search(); const predecessor = view.request!.description.identity; holdMessages = true;
     fireEvent.click(screen.getByRole('button', { name: 'Read message · Application 18446744073709551615' })); await flush();
+    const viewer = screen.getByRole('region', { name: 'Event message' });
+    expect(viewer).toHaveTextContent('Creating one-time request…');
+    expect(viewer).toHaveTextContent('Application');
+    expect(screen.queryByLabelText('Message text')).toBeNull();
     fireEvent(window, new Event('blur')); await flush();
+    expect(viewer).not.toBeInTheDocument();
     expect(calls.some(c => c.path.endsWith('/cancel') && JSON.stringify(c.body.identity) === JSON.stringify(predecessor))).toBe(true); expect(view.request!.state).toBe('canceled'); expect(document.querySelector('tbody')).toBeNull();
     if (resolveMessages) { await act(async () => resolveMessages!(json(view))); await flush(); } expect(document.querySelector('.history-messages pre')).toBeNull();
 });

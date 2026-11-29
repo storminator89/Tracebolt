@@ -11,11 +11,21 @@
 .windows-event-content-result>label{display:flex;flex-direction:column;gap:var(--space-2xs);max-width:560px}.windows-event-content input[type=search]{min-height:40px;padding:var(--space-xs);border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit;min-width:0}
 .windows-event-content-result article{padding:var(--space-md) 0;border-top:1px solid var(--line);margin-top:var(--space-md);min-width:0}.windows-event-content-result article>p{font-size:12px;color:var(--secondary)}
 .windows-event-message{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;unicode-bidi:plaintext;tab-size:4;font:var(--text-meta)/1.6 var(--font-mono);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:var(--space-sm);max-height:360px;overflow:auto;max-width:100%}
-.windows-event-content :is(input,button,h2):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.windows-event-content :is(input,button,h2,pre):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:640px){.windows-event-content-actions button{min-height:44px;flex:1 1 180px}.windows-event-content-review{padding:var(--space-sm)}.windows-event-content .windows-inventory-section-header{align-items:flex-start;gap:var(--space-sm);flex-wrap:wrap}.windows-event-content .windows-inventory-section-header button{min-height:44px}.windows-event-message{padding:var(--space-xs)}}
 .windows-event-content-availability{display:flex;align-items:baseline;flex-wrap:wrap;gap:.3rem .9rem}
 
-.windows-event-direct-target{display:flex;flex-wrap:wrap;align-items:baseline;gap:.35rem .8rem;color:var(--secondary);margin:0 0 .3rem}
+.windows-event-viewer{padding:var(--space-sm) var(--space-md);margin:0;scroll-margin-top:var(--space-md);border:1px solid var(--line);border-radius:var(--radius-section);background:var(--panel)}
+.windows-event-viewer h2{display:flex;align-items:center;gap:var(--space-xs)}
+.windows-event-viewer h2>svg{flex:none;color:var(--accent)}
+.windows-event-viewer-progress{display:flex;align-items:center;gap:var(--space-xs);color:var(--secondary)}
+.windows-event-viewer-progress>svg{flex:none;color:var(--accent)}
+@media(prefers-reduced-motion:no-preference){
+    .windows-event-viewer-progress>svg{animation:windows-event-read-spin .9s linear infinite}
+    @keyframes windows-event-read-spin{to{transform:rotate(360deg)}}
+}
+.windows-event-direct-target{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .8rem;color:var(--secondary);margin:var(--space-xs) 0}
+.windows-event-direct-target strong{flex-basis:100%;font-size:var(--text-body)}
 .windows-event-direct-target strong{color:var(--text);overflow-wrap:anywhere}
 .windows-event-direct-result article{margin-top:.55rem;padding:0;border:0}
 .windows-event-direct-result article .windows-event-message{margin-block:.55rem}

@@ -248,6 +248,7 @@ export function useWindowsEventHistory(deviceId: string, enabled: boolean, insec
     const ready = view?.contentStatus === 'available' && approval.current && !result && !busy && !uncertain;
     useEffect(() => { if (ready) void load(); }, [ready, load]);
     useEffect(() => { if (failure === 'uncertain' && !busy) void refresh(); }, [busy, failure, refresh]);
-    return { view, requestOwned: Boolean(approval.current), report: live && result?.key === key ? result.report : null, resultExpiresAt: live && result?.key === key ? result.expiresAt : null, busy, failure, reset, paused, uncertain, create, messages, cancel: () => void cancel(), discard: () => clear(), refresh: () => { if (locked.current || document.visibilityState === 'hidden') return; suspended.current = false; setPaused(false); void refresh(); } };
+    const messageTarget = view && approval.current?.receipt && approval.current.selected.length === 1 ? approval.current.selected[0] : null;
+    return { view, messageTarget, requestOwned: Boolean(approval.current), report: live && result?.key === key ? result.report : null, resultExpiresAt: live && result?.key === key ? result.expiresAt : null, busy, failure, reset, paused, uncertain, create, messages, cancel: () => void cancel(), discard: () => clear(), refresh: () => { if (locked.current || document.visibilityState === 'hidden') return; suspended.current = false; setPaused(false); void refresh(); } };
 }
 export type WindowsEventHistoryResource = ReturnType<typeof useWindowsEventHistory>;

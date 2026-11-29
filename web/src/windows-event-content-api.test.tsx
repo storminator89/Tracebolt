@@ -72,8 +72,11 @@ describe('real event-content hook, API and Logs integration', () => {
     it('opens the single-message viewer immediately and reads an accepted result on the first active status poll', async () => {
         accepted = false;
         await setup();
-        fireEvent.click(screen.getByRole('button', { name: 'Read message · Application 18446744073709551615' }));
+        const rowAction = screen.getByRole('button', { name: 'Read message · Application 18446744073709551615' });
+        fireEvent.click(rowAction);
         expect(screen.getByRole('heading', { name: 'Event message' })).toHaveFocus();
+        expect(rowAction).toHaveAttribute('aria-expanded', 'true');
+        expect(document.getElementById(rowAction.getAttribute('aria-controls')!)).toBe(screen.getByRole('region', { name: 'Event message' }));
         expect(screen.queryByRole('group', { name: 'Confirm this exact selection' })).toBeNull();
         await flush();
         expect(screen.getByText('Waiting for Windows to pick up the request.')).toBeVisible();
@@ -86,6 +89,12 @@ describe('real event-content hook, API and Logs integration', () => {
         expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled();
         expect(created()).toHaveLength(1);
         expect(queried()).toHaveLength(1);
+        fireEvent.keyDown(screen.getByRole('heading', { name: 'Event message' }), { key: 'Escape' });
+        await flush();
+        expect(screen.queryByRole('region', { name: 'Event message' })).toBeNull();
+        expect(rowAction).toHaveAttribute('aria-expanded', 'false');
+        expect(rowAction.closest('tr')).toHaveFocus();
+        expect(calls.filter(call => call.path === `${prefix}/cancel`)).toHaveLength(1);
     });
     it('keeps the selected phase visible during passive polling and shows a terminal reader error once', async () => {
         accepted = false;

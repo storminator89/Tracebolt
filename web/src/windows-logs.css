@@ -1,6 +1,6 @@
 /* Hallmark · app: event workspace · genre: modern-minimal · theme: Tracebolt · redesign: full · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H5 E4 S4 R4 V3 · the two read surfaces get distinct entry points without duplicating a table. */
-.windows-logs{min-width:0}
+.windows-logs{min-width:0;container-type:inline-size}
 .windows-logs h2{font-size:var(--text-section);min-width:0;overflow-wrap:break-word;text-wrap:balance}
 .windows-logs-modes{display:flex;align-items:center;gap:.25rem;flex-wrap:wrap;margin-bottom:var(--space-md);border-bottom:1px solid var(--line)}
 .windows-logs-modes button{display:inline-flex;gap:.45rem;align-items:center;min-height:2.65rem;padding:.4rem .8rem;border-bottom:2px solid transparent;color:var(--secondary);font-weight:600}
@@ -27,6 +27,18 @@
 .windows-log-read-button:enabled:hover{color:var(--text)}
 .windows-log-read-button:enabled:active{background:var(--accent-soft)}
 .windows-log-read-button:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.windows-log-workspace{min-width:0}
+.windows-log-list{min-width:0}
+.windows-log-workspace[data-message-open=true]{display:grid;align-items:start;gap:var(--space-md)}
+.windows-log-workspace[data-message-open=true] .windows-event-viewer{grid-row:1}
+.windows-logs tr[data-message-open=true]>td{background:var(--accent-soft)}
+.windows-logs tbody tr:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px}
+.windows-log-level[data-level='1'],.windows-log-level[data-level='2']{color:var(--danger);font-weight:600}
+.windows-log-level[data-level='3']{color:var(--warning);font-weight:600}
+@container(min-width:67rem){
+    .windows-log-workspace[data-message-open=true]{grid-template-columns:minmax(0,3fr) minmax(22rem,2fr)}
+    .windows-log-workspace[data-message-open=true] .windows-event-viewer{grid-column:2;position:sticky;top:var(--space-md)}
+}
 .windows-logs-pages{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem;margin:.75rem 0;font-size:var(--text-meta)}
 .windows-logs-pages[hidden]{display:none}
 .windows-logs-pages button[aria-disabled=true]{opacity:.5;cursor:not-allowed}

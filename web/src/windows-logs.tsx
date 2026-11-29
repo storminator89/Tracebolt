@@ -9,7 +9,7 @@ import './windows-logs.css';
 import { useWindowsEventContent } from './windows-event-content-resource';
 import { WindowsEventContentPanel } from './windows-event-content';
 import { WindowsEventHistoryPanel } from './windows-event-history';
-import { validSelectedEvent } from './windows-event-content-types';
+import { sameSelectedEvent, validSelectedEvent } from './windows-event-content-types';
 
 const PAGE_SIZE = 10;
 type Header = WindowsEvent & { channel: WindowsEventChannel['channel'] };
@@ -51,6 +51,7 @@ function WindowsLogSample({ resource, contentAccess, onOpenHistory }: WindowsLog
     const [selection, setSelection] = useState<{ key: string; rows: Header[] }>({ key: '', rows: [] });
     const [bulk, setBulk] = useState(false);
     const [directTarget, setDirectTarget] = useState<Header | null>(null);
+    const returnRow = useRef<HTMLTableRowElement | null>(null);
     const priorHeader = useRef('');
     const priorHadHeaders = useRef(false);
     const clear = () => { setFilters(initialFilters); setPage({ generation: '', index: 0 }); };
@@ -74,7 +75,6 @@ function WindowsLogSample({ resource, contentAccess, onOpenHistory }: WindowsLog
     const requestState = content.view?.request?.state;
     const activeRequest = requestState === 'pending' || requestState === 'claimed' || requestState === 'accepted';
     const activeContent = content.busy === 'create' || content.uncertain || activeRequest;
-    const showContent = hasFilters || activeContent || content.busy === 'query' || content.busy === 'cancel' || Boolean(content.view?.request || content.failure && content.failure !== 'status-unavailable');
     useEffect(() => {
         if (headerKey === priorHeader.current) return;
         const hadSample = Boolean(priorHeader.current);
@@ -83,7 +83,7 @@ function WindowsLogSample({ resource, contentAccess, onOpenHistory }: WindowsLog
         if (hadSample && !events && !resource.loading) content.discard();
         else if (events && !activeContent && !content.paused && content.busy !== 'cancel') content.refresh();
     }, [headerKey]);
-    useEffect(() => { setSelection({ key: '', rows: [] }); setDirectTarget(null); }, [content.reset]);
+    useEffect(() => { setSelection({ key: '', rows: [] }); setDirectTarget(null); returnRow.current = null; }, [content.reset]);
     const canSelect = Boolean(contentAccess?.admin && events && content.view?.configured && content.view.localStatus === 'enabled' && content.view.capability?.enabled && content.view.headers?.generationId === events.generationId && content.view.headers.collectedAt === events.collectedAt && !content.busy && !content.uncertain && !['pending', 'claimed', 'accepted'].includes(content.view.request?.state ?? ''));
     const toggle = (row: Header) => {
         if (!canSelect || !validSelectedEvent(row)) return;
@@ -93,8 +93,9 @@ function WindowsLogSample({ resource, contentAccess, onOpenHistory }: WindowsLog
             return { key: selectionKey, rows: alreadySelected ? rows.filter(event => event.channel !== row.channel || event.recordId !== row.recordId) : rows.length < 16 ? [...rows, row] : rows };
         });
     };
-    const openMessage = (row: Header) => {
+    const openMessage = (row: Header, trigger: HTMLButtonElement) => {
         if (!canSelect || !events || !validSelectedEvent(row)) return;
+        returnRow.current = trigger.closest('tr');
         if (contentAccess?.insecure) setSelection({ key: selectionKey, rows: [row] });
         else { setDirectTarget(row); void content.create([row], events, true, false); }
     };
@@ -117,8 +118,19 @@ function WindowsLogSample({ resource, contentAccess, onOpenHistory }: WindowsLog
     const showSelection = showActions && bulk;
     const actionHeading = showSelection ? (de ? 'Auswahl' : 'Select') : (de ? 'Meldung' : 'Message');
     const headerOnly = !activeContent && !content.view?.request && (content.view?.localStatus === 'disabled' || content.view?.localStatus === 'unavailable');
-    const showMessagesFirst = headerOnly || !bulk && (directTarget || activeContent || selected.length > 0);
-    const messages = contentAccess && showContent && <WindowsEventContentPanel key={activeContent ? `request:${content.reset}` : `${selectionKey}:${bulk}`} resource={events || resource.loading ? content : { ...content, view: null, report: null }} selected={events || resource.loading ? selected : []} headers={events} activeRequest={activeRequest} admin={contentAccess.admin} insecure={contentAccess.insecure} bulk={bulk} directTarget={events || resource.loading ? directTarget : null} directReview={!bulk && selected.length > 0} clearSelection={clearSelection} onOpenHistory={onOpenHistory}/>;
+    const current = events || resource.loading;
+    const viewerTarget = current && !bulk ? directTarget ?? content.report?.events[0]?.event ?? null : null;
+    const reviewing = !bulk && selected.length > 0;
+    const contentFailure = content.failure && content.failure !== 'status-unavailable';
+    const showContent = viewerTarget || activeContent || reviewing || content.paused || content.busy === 'cancel' || contentFailure || hasFilters && (!canSelect || bulk);
+    const showMessagesFirst = !viewerTarget && (headerOnly || reviewing || !bulk && activeContent);
+    const viewerId = `${filterId}-message`;
+    const returnToEvent = () => {
+        const row = returnRow.current;
+        if (row?.isConnected) row.focus();
+        returnRow.current = null;
+    };
+    const messages = contentAccess && showContent && <WindowsEventContentPanel id={viewerId} key={activeContent ? `request:${content.reset}` : `${selectionKey}:${bulk}`} resource={current ? content : { ...content, view: null, report: null }} selected={current ? selected : []} headers={events} activeRequest={activeRequest} admin={contentAccess.admin} insecure={contentAccess.insecure} bulk={bulk} directTarget={viewerTarget} directReview={reviewing} clearSelection={clearSelection} returnToEvent={returnToEvent} onOpenHistory={onOpenHistory}/>;
     return <section className="windows-log-sample" aria-labelledby={`${filterId}-heading`}>
         <div className="windows-inventory-section-header"><div><h2 id={`${filterId}-heading`}>{de ? 'Windows-Ereignisse' : 'Windows events'}</h2>{events && <p className="windows-logs-boundary">{de ? 'Bis zu 16 gemeldete Ereignisse je Kanal.' : 'Up to 16 reported headers per channel. Filters and pages do not retrieve older events.'}</p>}</div><button type="button" className="button small" disabled={resource.loading || resource.error === 'session' || resource.status === 'revoked'} onClick={resource.refresh}>{de ? 'Stichprobe aktualisieren' : 'Refresh sample'}</button></div>
         <p className="windows-log-status" role={resource.error ? 'alert' : 'status'}>{state}{events && <time dateTime={events.collectedAt}>{fullDate(events.collectedAt)}</time>}</p>
@@ -139,24 +151,29 @@ function WindowsLogSample({ resource, contentAccess, onOpenHistory }: WindowsLog
         <p id={`${filterId}-scope`} className="sr-only">{de ? 'Provider: wörtlicher Teiltext. Ereignis-ID: exakter Wert. Neueste Ereignisse zuerst.' : 'Provider: literal text match. Event ID: exact value. Newest event time first.'}</p>
         {!validId && <p id={`${filterId}-error`} role="alert">{de ? 'Ereignis-ID von 0 bis 65535 eingeben.' : 'Enter an event ID from 0 to 65535.'}</p>}</>}
         {events && rows.length > 0 && showActions && <div className="windows-logs-read-actions">
-            <p id={`${filterId}-read-notice`}>{de
-                ? `${contentAccess?.insecure ? 'Wähle eine Meldung zur Prüfung aus.' : '„Meldung lesen“ ruft genau dieses Ereignis einmalig ab.'} Texte können sensible Daten enthalten.`
-                : `${contentAccess?.insecure ? 'Select a message for review.' : 'Read message requests that event once.'} Messages may contain sensitive data.`}</p>
+            <p id={`${filterId}-read-notice`}>{de ? 'Meldungen können sensible Daten enthalten.' : 'Messages may contain sensitive data.'}</p>
             <button type="button" className="text-button" aria-pressed={bulk} disabled={!canSelect} onClick={() => { setBulk(!bulk); clearSelection(); }}>{de ? 'Mehrere auswählen' : 'Select multiple'}</button>
         </div>}
+        <div className="windows-log-workspace" data-message-open={Boolean(viewerTarget)}>
+        <div className="windows-log-list">
         {events && (rows.length === 0 ? <p className="windows-inventory-empty">{events.channels.every(channel => channel.rows.length === 0) ? (de ? 'Keine Ereignisköpfe in dieser Stichprobe. Das belegt keinen fehlerfreien Zustand.' : 'No event headers in this sample. This does not establish a healthy system.') : (de ? 'Keine Köpfe dieser Stichprobe passen zu den Filtern.' : 'No headers in this sample match these filters.')}</p> : <>
-            <div className="windows-inventory-table-wrap"><table className="windows-inventory-table"><caption className="sr-only">{de ? 'Gefilterte Ereigniskopf-Stichprobe' : 'Filtered event-header sample'}</caption><thead><tr>{showActions && <th scope="col">{actionHeading}</th>}{columns.map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{rows.slice(index * PAGE_SIZE, (index + 1) * PAGE_SIZE).map(row => <tr key={`${row.channel}:${row.recordId}`}>
+            <div className="windows-inventory-table-wrap"><table className="windows-inventory-table"><caption className="sr-only">{de ? 'Gefilterte Ereigniskopf-Stichprobe' : 'Filtered event-header sample'}</caption><thead><tr>{showActions && <th scope="col">{actionHeading}</th>}{columns.map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{rows.slice(index * PAGE_SIZE, (index + 1) * PAGE_SIZE).map(row => {
+                const isOpen = Boolean(viewerTarget && sameSelectedEvent(viewerTarget, row));
+                return <tr key={`${row.channel}:${row.recordId}`} tabIndex={-1} data-message-open={isOpen || undefined}>
                 {showSelection && <td data-label={de ? 'Auswahl' : 'Select'}><input type="checkbox" aria-label={`${de ? 'Auswählen' : 'Select'} ${row.channel} ${row.recordId}`} checked={selected.some(e => e.channel === row.channel && e.recordId === row.recordId)} disabled={!canSelect || !validSelectedEvent(row) || selected.length >= 16 && !selected.some(e => e.channel === row.channel && e.recordId === row.recordId)} onChange={() => toggle(row)}/></td>}
-                {showActions && !showSelection && <td data-label={actionHeading}><button type="button" className="windows-log-read-button" aria-describedby={`${filterId}-read-notice`} aria-label={`${de ? 'Meldung lesen' : 'Read message'} · ${row.channel} ${row.recordId}`} disabled={!canSelect || !validSelectedEvent(row)} onClick={() => openMessage(row)}>{de ? 'Lesen' : 'Read'}<ChevronRight size={16} aria-hidden="true"/></button></td>}
-                <td data-label={columns[0]}><time dateTime={row.timestamp}>{fullDate(row.timestamp)}</time></td><td data-label={columns[1]}>{row.channel}</td><td data-label={columns[2]}>{levels[row.level] ?? levels[0]} ({row.level})</td><td data-label={columns[3]}>{row.provider}</td><td data-label={columns[4]}>{row.eventId}</td><td data-label={columns[5]}>{row.recordId}</td>
-            </tr>)}</tbody></table></div>
+                {showActions && !showSelection && <td data-label={actionHeading}><button type="button" className="windows-log-read-button" aria-describedby={`${filterId}-read-notice`} aria-expanded={isOpen} aria-controls={isOpen ? viewerId : undefined} aria-label={`${de ? 'Meldung lesen' : 'Read message'} · ${row.channel} ${row.recordId}`} disabled={!canSelect || !validSelectedEvent(row)} onClick={event => openMessage(row, event.currentTarget)}>{de ? 'Lesen' : 'Read'}<ChevronRight size={16} aria-hidden="true"/></button></td>}
+                <td data-label={columns[0]}><time dateTime={row.timestamp}>{fullDate(row.timestamp)}</time></td><td data-label={columns[1]}>{row.channel}</td><td data-label={columns[2]}><span className="windows-log-level" data-level={row.level}>{levels[row.level] ?? levels[0]} ({row.level})</span></td><td data-label={columns[3]}>{row.provider}</td><td data-label={columns[4]}>{row.eventId}</td><td data-label={columns[5]}>{row.recordId}</td>
+            </tr>; })}</tbody></table></div>
         </>)}
         <nav className="windows-logs-pages" hidden={!hasFilters || !resource.loading && rows.length === 0} aria-label={de ? 'Stichprobenseiten' : 'Sample pages'}>
             <button type="button" className="button small" disabled={!resource.loading && !canPrevious} aria-disabled={!canPrevious} onClick={() => { if (canPrevious && events) setPage({ generation: events.generationId, index: index - 1 }); }}>{de ? 'Zurück' : 'Previous'}</button>
             <span aria-live="polite">{resource.loading ? (de ? 'Stichprobe wird geprüft …' : 'Checking sample…') : de ? `Seite ${index + 1} von ${pageCount} · ${rows.length} passende Köpfe` : `Page ${index + 1} of ${pageCount} · ${rows.length} matching headers`}</span>
             <button type="button" className="button small" disabled={!resource.loading && !canNext} aria-disabled={!canNext} onClick={() => { if (canNext && events) setPage({ generation: events.generationId, index: index + 1 }); }}>{de ? 'Weiter' : 'Next'}</button>
         </nav>
-        {!showMessagesFirst && messages}
+        </div>
+        {viewerTarget && messages}
+        </div>
+        {!showMessagesFirst && !viewerTarget && messages}
         <details className="windows-inventory-scope"><summary>{de ? 'Quelle und Grenzen' : 'Source and limits'}</summary><p>{de ? 'Aktualisieren prüft die letzte Application-/System-Meldung. Ereignisse können älter als ihre Erfassung sein. Die Stichprobe erlaubt keine Bewertung des Gesamtzustands.' : 'Refresh checks the last Application/System report. Events can predate their capture. The sample does not assess overall health.'}</p>{contentAccess && <p>{de ? 'Meldungstexte brauchen eine lokale Inhaltsfreigabe und eine Administratorsitzung. Bis zu 16 Texte, jeweils 16 KiB, insgesamt 64 KiB. Das Zeitfenster bleibt unverändert. Kein XML, Security-Protokoll oder KI-Export.' : 'Messages require a local content grant and an administrator session. Up to 16 messages, 16 KiB each and 64 KiB total. The original window stays fixed. No XML, Security log or AI export.'}</p>}</details>
     </section>;
 }
