@@ -100,17 +100,24 @@ func clearArtifacts(files []artifact) {
 // request. HandoffPrepared protects telemetry continuity independently of the
 // final ready marker, including interrupted marker publication and deletion.
 func (s *session) validateArtifacts() error {
+	return s.validateArtifactsForPlatform(runtime.GOOS)
+}
+
+func (s *session) validateArtifactsForPlatform(goos string) error {
 	if s.l.Bootstrap.CollectionProfile == enrollmentcrypto.CollectionProfileMacOSInventory {
 		return s.validateMacOSInventoryArtifacts()
 	}
-	if runtime.GOOS == "darwin" {
+	if goos == "darwin" {
 		for _, name := range []string{lanclient.MacOSInventoryConsentName, lanclient.MacOSInventoryEnableName} {
 			if _, e := s.store.Read(name); !errors.Is(e, os.ErrNotExist) {
 				return ErrState
 			}
 		}
 	}
-	if s.l.Bootstrap.RenewalPolicy == "" {
+	// The fixed non-renewable Windows store rejects unexpected entries during
+	// integrity verification. Reading names outside its schema is a policy error,
+	// not a missing-file check. Other stores still need the explicit probes.
+	if goos != "windows" && s.l.Bootstrap.RenewalPolicy == "" {
 		for _, name := range []string{renewalidentity.ManifestName, renewalidentity.LedgerName} {
 			if _, e := s.store.Read(name); !errors.Is(e, os.ErrNotExist) {
 				return ErrState

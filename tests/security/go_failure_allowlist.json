@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "f0772483af5a61d5f36e7aa722bfd67e3fa3223a2e27647c5789cf45490cb79d",
+  "goSourceSha256": "2ce622b89f6b1cf218fda78defa9d3b7eae24572049b7c4c2614391e2083ed84",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -2047,6 +2047,8 @@
       "TestMacOSInventoryServicePreflightRequiresLiveLocalAuthority",
       "TestMacOSInventoryServicePreflightStorageAndCloseFailures",
       "TestMacOSRouteSelectionUsesTrustedRuntimeOnly",
+      "TestNonrenewablePortableArtifactValidationRejectsRenewalFiles",
+      "TestNonrenewableWindowsArtifactValidationUsesProtectedSchema",
       "TestPendingCancellationAndBoundedTimeout",
       "TestPendingResumePreservesIdentityAndSenderState",
       "TestPendingServiceClaimResponseAloneCannotCreateServiceMarker",
