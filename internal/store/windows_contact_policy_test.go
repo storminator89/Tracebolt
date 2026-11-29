@@ -69,6 +69,41 @@ func TestWindowsContactPolicyDurableExplicitAndReadOnly(t *testing.T) {
 	}
 }
 
+func TestWindowsContactPolicyOpensLegacyStoreWithoutRewritingContact(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy-policy.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	in := contactInput(1)
+	contactEvaluate(t, s, in, contactAt)
+	legacy := contactRaw(t, s, in.DeviceID)
+	// Recreate the pre-feature schema on this disposable, unconfigured database.
+	if _, err = s.db.Exec("DROP TABLE windows_contact_policy_used"); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s = reopened
+	var version int
+	if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
+		t.Fatalf("schema version: %d, %v", version, err)
+	}
+	if state, readErr := s.WindowsContactState(context.Background(), in.DeviceID); readErr != nil || state.Version != 1 || state.Policy != nil {
+		t.Fatalf("legacy state: version %d, %v", state.Version, readErr)
+	}
+	states, err := s.WindowsContactStates(context.Background())
+	if err != nil || len(states) != 1 || states[in.DeviceID].Version != 1 || !bytes.Equal(legacy, contactRaw(t, s, in.DeviceID)) {
+		t.Fatal("legacy state excluded or rewritten", err)
+	}
+}
+
 func TestWindowsContactPolicyLostUsedStateFailsClosed(t *testing.T) {
 	for _, missing := range []string{"state", "marker"} {
 		t.Run(missing, func(t *testing.T) {

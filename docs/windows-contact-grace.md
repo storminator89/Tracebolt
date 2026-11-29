@@ -59,7 +59,10 @@ The policy remains bound to the original guided identity. Existing renewal
 semantics are unchanged; a replacement identity cannot adopt a setting. An
 independent used marker is committed with the first explicit policy. Missing
 used state or an orphaned policy fails closed instead of silently restoring the
-old default. No migration, repair or reset command is introduced.
+old default. Manager startup only creates the empty marker table; it does not
+rewrite existing contact records or bump the database version. After opting a
+device into the setting, a manager build that only understands version 1 cannot
+read that device's version-2 contact record. No repair or reset command is introduced.
 
 `GET /api/devices/{id}/windows-contact` stays read-only. The new shared-admin-only
 `POST /api/devices/{id}/windows-contact/policy` requires exactly

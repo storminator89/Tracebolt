@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"time"
 
 	"localrmm/internal/windowscontact"
@@ -37,23 +36,21 @@ func readWindowsContactState(ctx context.Context, q contactReader, id string) (w
 	if !windowscontact.ValidDeviceID(id) {
 		return windowscontact.State{}, windowscontact.ErrInvalid
 	}
-	var used int
-	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM windows_contact_policy_used WHERE id=?", id).Scan(&used); err != nil {
+	// A first policy save writes both records atomically. Read both from the
+	// same snapshot so an overlapping save cannot look like lost used state.
+	var raw []byte
+	var used bool
+	if err := q.QueryRowContext(ctx, `SELECT d.body,p.id IS NOT NULL
+		FROM (SELECT ? AS id) target
+		LEFT JOIN windows_contact_devices d ON d.id=target.id
+		LEFT JOIN windows_contact_policy_used p ON p.id=target.id`, id).Scan(&raw, &used); err != nil {
 		return windowscontact.State{}, err
 	}
-	var raw []byte
-	err := q.QueryRowContext(ctx, "SELECT body FROM windows_contact_devices WHERE id=?", id).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		if used != 0 {
-			return windowscontact.State{}, windowscontact.ErrInvalid
-		}
+	if raw == nil && !used {
 		return windowscontact.New(), nil
 	}
-	if err != nil {
-		return windowscontact.State{}, err
-	}
 	state, err := decodeWindowsContact(id, raw)
-	if err != nil || (state.Policy != nil) != (used == 1) {
+	if err != nil || (state.Policy != nil) != used {
 		return windowscontact.State{}, windowscontact.ErrInvalid
 	}
 	return state, nil
@@ -64,11 +61,14 @@ func (s *Store) WindowsContactStates(ctx context.Context) (map[string]windowscon
 }
 
 func readWindowsContactStates(ctx context.Context, q contactReader) (map[string]windowscontact.State, error) {
-	var missing int
-	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM windows_contact_policy_used WHERE id NOT IN (SELECT id FROM windows_contact_devices)").Scan(&missing); err != nil || missing != 0 {
-		return nil, windowscontact.ErrInvalid
-	}
-	rows, err := q.QueryContext(ctx, "SELECT d.id,d.body,(SELECT count(*) FROM windows_contact_policy_used p WHERE p.id=d.id) FROM windows_contact_devices d ORDER BY d.id LIMIT 26")
+	// Include orphaned markers in the same snapshot; their missing body is
+	// invalid, not an empty contact that callers may overlook.
+	rows, err := q.QueryContext(ctx, `SELECT d.id AS device_id,d.body,p.id IS NOT NULL
+		FROM windows_contact_devices d LEFT JOIN windows_contact_policy_used p ON p.id=d.id
+		UNION ALL
+		SELECT p.id,NULL,1 FROM windows_contact_policy_used p
+		LEFT JOIN windows_contact_devices d ON d.id=p.id WHERE d.id IS NULL
+		ORDER BY device_id LIMIT ?`, windowscontact.MaxDevices+1)
 	if err != nil {
 		return nil, err
 	}
@@ -77,12 +77,12 @@ func readWindowsContactStates(ctx context.Context, q contactReader) (map[string]
 	for rows.Next() {
 		var id string
 		var raw []byte
-		var used int
+		var used bool
 		if err = rows.Scan(&id, &raw, &used); err != nil {
 			return nil, err
 		}
 		state, err := decodeWindowsContact(id, raw)
-		if err != nil || (state.Policy != nil) != (used == 1) {
+		if err != nil || (state.Policy != nil) != used {
 			return nil, windowscontact.ErrInvalid
 		}
 		out[id] = state
