@@ -96,7 +96,7 @@ describe('numeric-only MetricValue contract (jsdom, not font/layout evidence)', 
   }
   expect(gallery).toContain("const weights = { summary: '600', compact: '400', expanded: '500' }");
   expect(gallery).toContain("if (route === 'devices' && size === 'desktop')");
-  expect(gallery).toContain("decimal: key === 'overview'");
+  expect(gallery).toMatch(/name: 'device-overview', selector: '\.windows-overview-metrics [^']+', section: '\.windows-overview-metrics', decimal: true/);
   expect(gallery).not.toMatch(/chromium\.launch|newContext\(|waitForTimeout|setDefaultTimeout/);
   expect(runner).toContain("['diff', '--quiet', sourceSha, '--']");
   expect(runner).toContain("numericEvidence = { numericTypography, sourceTree, fontAssets");

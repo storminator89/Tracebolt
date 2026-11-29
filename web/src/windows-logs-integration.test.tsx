@@ -64,10 +64,10 @@ describe('Windows Logs device navigation and existing read boundaries', () => {
     });
     it.each(['message', 'xml', 'eventData', 'userData', 'userId', 'securityId'])('rejects unexpected private field %s before rendering', async field => {
         const value = windowsEventsView(); Object.assign(value.events.channels[0].rows[0], { [field]: 'private-fixture-do-not-display' }); vi.mocked(request).mockResolvedValue(value);
-        render(<Harness/>); await flush(); expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByRole('alert')).toHaveTextContent('Event headers unavailable'); expect(document.body).not.toHaveTextContent('private-fixture-do-not-display'); expect(mutate).not.toHaveBeenCalled();
+        render(<Harness/>); await flush(); expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByRole('alert')).toHaveTextContent('Event sample unavailable'); expect(document.body).not.toHaveTextContent('private-fixture-do-not-display'); expect(mutate).not.toHaveBeenCalled();
     });
     it('rejects Security channel reuse rather than querying or showing it', async () => {
         const value = windowsEventsView(); Object.assign(value.events.channels[1], { channel: 'Security' }); vi.mocked(request).mockResolvedValue(value);
-        render(<Harness/>); await flush(); expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByRole('alert')).toHaveTextContent('Event headers unavailable'); expect(vi.mocked(request).mock.calls.map(([path]) => path)).toEqual([`/devices/${windowsDeviceId}/windows-inventory`]); expect(mutate).not.toHaveBeenCalled();
+        render(<Harness/>); await flush(); expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByRole('alert')).toHaveTextContent('Event sample unavailable'); expect(vi.mocked(request).mock.calls.map(([path]) => path)).toEqual([`/devices/${windowsDeviceId}/windows-inventory`]); expect(mutate).not.toHaveBeenCalled();
     });
 });

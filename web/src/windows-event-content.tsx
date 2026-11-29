@@ -49,10 +49,12 @@ const requestProgress = {
     status: ['Checking content status…', 'Inhaltsstatus wird geprüft …'],
 } as const;
 
-export function WindowsEventContentPanel({ id, resource, selected, headers, activeRequest, admin, insecure, bulk, directTarget, directReview, clearSelection, returnToEvent, onOpenHistory }: {
+export function WindowsEventContentPanel({ id, resource, selected, headers, activeRequest, admin, insecure, bulk, directTarget, directReview, inspection, clearSelection, returnToEvent, onOpenHistory }: {
     id: string;
     resource: WindowsEventContentResource; selected: SelectedEvent[]; headers: WindowsEvents | null; activeRequest: boolean; admin: boolean; insecure: boolean;
-    bulk: boolean; directTarget?: SelectedEvent | null; directReview: boolean; clearSelection: () => void; returnToEvent: () => void; onOpenHistory: () => void;
+    bulk: boolean; directTarget?: SelectedEvent | null; directReview: boolean;
+    inspection?: { read?: () => void; refresh: () => void; checking: boolean };
+    clearSelection: () => void; returnToEvent: () => void; onOpenHistory: () => void;
 }) {
     const [locale] = useLocale(), de = locale === 'de';
     const [bulkReview, setBulkReview] = useState(false), [acknowledgedSelection, setAcknowledgedSelection] = useState(''), [plaintextSelection, setPlaintextSelection] = useState(''), [search, setSearch] = useState('');
@@ -85,10 +87,17 @@ export function WindowsEventContentPanel({ id, resource, selected, headers, acti
     const historyAlternative = v?.localStatus === 'unavailable' || v?.localStatus === 'disabled';
     const rowState = (quality: string) => ({ observed: de ? 'Vollständig für diese Auswahl' : 'Complete for this selection', bounded: de ? 'Gekürzt / begrenzt' : 'Truncated / bounded', partial: de ? 'Teilweise verfügbar' : 'Partially available', unavailable: de ? 'Nicht verfügbar' : 'Unavailable' }[quality]);
     const dismiss = () => { if (directReview) clearSelection(); setBulkReview(false); setAcknowledgedSelection(''); setPlaintextSelection(''); };
-    const close = () => { if (direct) returnToEvent(); dismiss(); clearSelection(); resource.cancel(); };
+    const close = () => { if (direct) returnToEvent(); dismiss(); clearSelection(); if (!inspection) resource.cancel(); };
     const progress = resource.busy && resource.busy !== 'status' ? requestProgress[resource.busy][de ? 1 : 0] : null;
     const directPhase = resource.failure || resource.uncertain || resource.report ? null : progress
         ?? (lost ? endpointMessages.result_lost[de ? 1 : 0] : endpointStatus ? endpointMessages[endpointStatus][de ? 1 : 0] : requestStatus);
+    const inspectionStatus = inspection?.checking ? (de ? 'Abrufstatus wird geprüft …' : 'Checking message availability…')
+        : inspection?.read ? (de ? 'Meldung kann abgerufen werden.' : 'The message is ready to read.')
+        : v?.localStatus === 'stale' ? (de ? 'Das Gerät hat länger keinen Meldungsstatus gesendet. Prüfe die Geräteverbindung.' : 'The device hasn’t reported its message status recently. Check its connection.')
+        : v?.localStatus === 'disabled' ? (de ? 'Der Meldungsabruf ist auf diesem Gerät deaktiviert.' : 'Message reads are disabled on this device.')
+        : v?.localStatus === 'unavailable' ? (de ? 'Für dieses Gerät fehlt die lokale Freigabe zum Lesen von Meldungen.' : 'No local permission to read messages has been confirmed for this device.')
+        : v?.localStatus === 'enabled' ? (de ? 'Für diese Stichprobe fehlt eine aktuelle Abrufbestätigung.' : 'Message access has not been confirmed for this sample.')
+        : (de ? 'Abrufstatus nicht verfügbar. Prüfe die Verbindung des Geräts und aktualisiere den Status.' : 'Message access status is unavailable. Check the device connection and refresh the status.');
     const rows = resource.report?.events.filter(row => `${row.event.channel}\n${row.event.recordId}\n${row.event.provider}\n${row.message}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())) ?? [];
     return <section id={id} className={`windows-event-content${direct ? ' windows-event-viewer' : ''}`} aria-labelledby={`${id}-title`} onKeyDown={event => {
         if (direct && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
@@ -99,6 +108,14 @@ export function WindowsEventContentPanel({ id, resource, selected, headers, acti
                 : admin && <button type="button" className="button small" disabled={Boolean(resource.busy) || resource.failure === 'session'} onClick={resource.refresh}>{de ? 'Inhaltsstatus prüfen' : 'Check content status'}</button>}
         </div>
         {direct && <div className="windows-event-direct-target"><strong>{direct.provider}</strong><span>{direct.channel} · {de ? 'Ereignis' : 'Event'} {direct.eventId}</span><time dateTime={direct.timestamp}>{fullDate(direct.timestamp)}</time></div>}
+        {inspection ? <>
+            <p role="status">{inspectionStatus}</p>
+            <div className="windows-event-content-actions">
+                {inspection.read ? <button type="button" className="button primary" onClick={inspection.read}>{de ? 'Meldung abrufen' : 'Read message'}</button>
+                    : <button type="button" className="button small" disabled={inspection.checking} onClick={inspection.refresh}>{de ? 'Status aktualisieren' : 'Refresh status'}</button>}
+                {historyAlternative && <button type="button" className="text-button" onClick={onOpenHistory}>{de ? 'Verlauf öffnen' : 'Open event history'}</button>}
+            </div>
+        </> : <>
         {eligible && bulk && !selected.length && !open && <p>{de ? 'Ereignisse oben auswählen.' : 'Select events above.'}</p>}
         {!admin ? <p>{de ? 'Meldungstexte sind Administratoren vorbehalten.' : 'An administrator session is required to read messages.'}</p> : !eligible && !resource.busy && !resource.failure && !open && !resource.uncertain && !resource.paused && <div className="windows-event-content-availability">
             <p>{v?.localStatus === 'disabled'
@@ -145,5 +162,6 @@ export function WindowsEventContentPanel({ id, resource, selected, headers, acti
             </article>)}
             {direct && <p className="windows-event-direct-footnote">{de ? 'Private Ansicht' : 'Private view'}{resource.resultExpiresAt && <> · {de ? 'Sichtbar bis' : 'Visible until'} <time dateTime={resource.resultExpiresAt}>{fullDate(resource.resultExpiresAt)}</time></>}</p>}
         </div>}
+        </>}
     </section>;
 }

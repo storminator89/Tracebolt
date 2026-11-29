@@ -96,11 +96,11 @@ describe('captured process controls', () => {
         const reported = resource(view);
         render(<WindowsInventoryWorkspace resource={reported}/>);
         expect(screen.getByText('3 of 4 selected process metric rows reported')).toBeVisible();
-        expect(screen.getByText('CPU measured for 1 · RAM measured for 2 · Access denied for 1')).toBeVisible();
+        expect(screen.getByText('CPU measured for 1 · RAM measured for 2 · Windows denied measurements for 1')).toBeVisible();
         expect(screen.getByText('CPU 1/4')).toBeVisible();
         expect(screen.getByText('RAM 2/4')).toBeVisible();
-        expect(screen.getByText('Access denied for 1', { exact: true })).toBeVisible();
-        expect(screen.getByText(/Process metric rows omitted by collection or transfer limits/)).toBeVisible();
+        expect(screen.getByText('Windows denied measurements for 1', { exact: true })).toBeVisible();
+        expect(screen.getByText('The report reached a measurement or transfer limit.')).toBeVisible();
     });
     it('retains controls through a deferred same-snapshot poll but never retains visible private rows', async () => {
         vi.useFakeTimers(); vi.setSystemTime(windowsNow); const view = processView(); view.processMetrics = metrics(view); vi.mocked(request).mockResolvedValueOnce(view);

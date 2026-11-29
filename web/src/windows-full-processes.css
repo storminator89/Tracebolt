@@ -27,6 +27,7 @@
 .windows-full-processes-details dl{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 .windows-full-processes-preview{margin-block:var(--space-sm)}
 .windows-full-processes-coverage{display:inline-flex;flex-wrap:wrap;gap:var(--space-2xs) var(--space-xs);margin-inline-start:var(--space-xs);font-weight:400;color:var(--secondary)}
+.windows-full-processes-coverage .windows-process-measurement-denied{color:var(--warning)}
 .windows-full-processes :is(.windows-inventory-scope,.windows-process-watches)>summary{width:fit-content;max-width:100%;min-height:40px;align-content:center}
 .windows-full-processes .windows-process-source-notes{grid-template-columns:minmax(0,1fr);gap:var(--space-xs);max-width:68ch}
 .windows-process-source-notes>div{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(0,3fr);gap:var(--space-xs)}

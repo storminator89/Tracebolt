@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { abortProtectedRequests, AUTH_REQUIRED_EVENT } from './api';
 import * as auth from './auth';
@@ -58,7 +58,7 @@ describe('real event-content hook, API and Logs integration', () => {
         await setup();
         expect(created()).toHaveLength(0);
         expect(screen.queryByRole('checkbox', { name: /^Select / })).toBeNull();
-        const row = screen.getByRole('button', { name: 'Read message · Application 18446744073709551615' });
+        const row = screen.getByRole('button', { name: 'Open message · Application 18446744073709551615' });
         expect(row).toBeEnabled();
         fireEvent.click(row);
         fireEvent.click(row);
@@ -72,7 +72,7 @@ describe('real event-content hook, API and Logs integration', () => {
     it('opens the single-message viewer immediately and reads an accepted result on the first active status poll', async () => {
         accepted = false;
         await setup();
-        const rowAction = screen.getByRole('button', { name: 'Read message · Application 18446744073709551615' });
+        const rowAction = screen.getByRole('button', { name: 'Open message · Application 18446744073709551615' });
         fireEvent.click(rowAction);
         expect(screen.getByRole('heading', { name: 'Event message' })).toHaveFocus();
         expect(rowAction).toHaveAttribute('aria-expanded', 'true');
@@ -99,7 +99,7 @@ describe('real event-content hook, API and Logs integration', () => {
     it('keeps the selected phase visible during passive polling and shows a terminal reader error once', async () => {
         accepted = false;
         await setup();
-        fireEvent.click(screen.getByRole('button', { name: 'Read message · Application 18446744073709551615' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Open message · Application 18446744073709551615' }));
         await flush();
         expect(screen.getByText('Waiting for Windows to pick up the request.')).toBeVisible();
         let finish!: (value: Response) => void;
@@ -126,7 +126,7 @@ describe('real event-content hook, API and Logs integration', () => {
             view = { ...view, request: eventContentAccepted(original), expectedFloor: original.description.identity.sequence, contentStatus: 'available' };
             return new Promise<Response>(resolve => { finish = resolve; });
         };
-        fireEvent.click(screen.getByRole('button', { name: 'Read message · Application 18446744073709551615' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Open message · Application 18446744073709551615' }));
         await flush();
         const original = view.request!.description;
         const newer = inventory();
@@ -155,18 +155,18 @@ describe('real event-content hook, API and Logs integration', () => {
         ui.rerender(<WindowsLogsPanel resource={newer} contentAccess={access}/>);
         await flush();
         expect(calls.slice(before).filter(call => call.path === prefix)).toHaveLength(1);
-        expect(screen.getByRole('button', { name: 'Read message · Application 18446744073709551615' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Open message · Application 18446744073709551615' })).toBeEnabled();
         expect(created()).toHaveLength(0);
     });
     it('requires fresh plaintext acknowledgement when a different recent row is selected over HTTP', async () => {
         const validateOperator = auth.validOperatorSession;
         vi.spyOn(auth, 'validOperatorSession').mockImplementation(value => validateOperator(value, 'http:'));
         await setup(true);
-        fireEvent.click(screen.getByRole('button', {name:'Read message · System 18446744073709551615'}));
+        fireEvent.click(screen.getByRole('button', {name:'Open message · System 18446744073709551615'}));
         const plaintextLabel = 'I acknowledge plaintext transmission of these messages in HTTP-test.';
         expect(screen.getByLabelText(plaintextLabel)).toHaveFocus();
         fireEvent.click(screen.getByLabelText(plaintextLabel));
-        fireEvent.click(screen.getByRole('button', {name:'Read message · Application 18446744073709551615'}));
+        fireEvent.click(screen.getByRole('button', {name:'Open message · Application 18446744073709551615'}));
         expect(screen.getByLabelText(plaintextLabel)).not.toBeChecked();
         expect(screen.getByRole('button', {name:'Read message over HTTP'})).toBeDisabled();
         expect(created()).toHaveLength(0);
@@ -183,18 +183,59 @@ describe('real event-content hook, API and Logs integration', () => {
         await setup();
         expect(screen.getByRole('table')).toBeVisible();
         expect(screen.queryByRole('checkbox', { name: /^Select / })).toBeNull();
-        expect(screen.getByText('No local permission is confirmed for message text from this sample.')).toBeVisible();
-        fireEvent.click(screen.getByRole('button', { name: 'Find message in history' })); await flush();
+        fireEvent.click(screen.getByRole('button', { name: 'Open message · Application 18446744073709551615' }));
+        expect(screen.getByText('No local permission to read messages has been confirmed for this device.')).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Open event history' })); await flush();
         expect(screen.getByRole('button', { name: 'Search event history' })).toHaveFocus();
         expect(screen.getByRole('heading', { name: 'Search older events' })).toBeVisible();
         expect(calls.filter(call => call.path.startsWith(historyPath)).map(call => call.path)).toEqual([historyPath]);
+        expect(created()).toHaveLength(0);
+    });
+    it('opens a stale row, refreshes read-only and waits for explicit confirmation after recovery', async () => {
+        const freshStatus = view;
+        view = { ...freshStatus, localStatus: 'stale', capability: undefined, headers: undefined };
+        const resource = { ...inventory(), eventsStale: true };
+        render(<WindowsLogsPanel resource={resource} contentAccess={access}/>);
+        await flush();
+
+        const row = screen.getByRole('button', { name: 'Open message · Application 18446744073709551615' });
+        expect(row).toBeEnabled();
+        fireEvent.click(row);
+        const viewer = screen.getByRole('region', { name: 'Event message' });
+        expect(within(viewer).getByRole('heading')).toHaveFocus();
+        expect(within(viewer).getByRole('status')).toHaveTextContent('reported its message status recently');
+        expect(created()).toHaveLength(0);
+
+        view = freshStatus;
+        fireEvent.click(within(viewer).getByRole('button', { name: 'Refresh status' }));
+        await flush();
+        const recovered = screen.getByRole('region', { name: 'Event message' });
+        expect(resource.refresh).toHaveBeenCalledOnce();
+        expect(created()).toHaveLength(0);
+        expect(queried()).toHaveLength(0);
+        expect(calls.some(call => call.path === prefix + '/cancel')).toBe(false);
+        fireEvent.click(within(recovered).getByRole('button', { name: 'Read message' }));
+        await flush();
+        expect(created()).toHaveLength(1);
+        expect(JSON.parse(String(created()[0].options?.body))).toMatchObject({ expectedHeaderGenerationId: view.headers!.generationId, expectedHeaderSnapshotDigest: view.headers!.snapshotDigest, selections: [{ channel: 'Application', recordId: '18446744073709551615' }] });
+    });
+    it('discards an inspected row on a replacement sample without starting a request', async () => {
+        view.localStatus = 'stale';
+        const ui = await setup();
+        fireEvent.click(screen.getByRole('button', { name: 'Open message · Application 18446744073709551615' }));
+        expect(screen.getByRole('region', { name: 'Event message' })).toBeVisible();
+        const replacement = inventory();
+        replacement.events!.generationId = `sample_${'b'.repeat(32)}`;
+        ui.rerender(<WindowsLogsPanel resource={replacement} contentAccess={access}/>);
+        await flush();
+        expect(screen.queryByRole('region', { name: 'Event message' })).toBeNull();
         expect(created()).toHaveLength(0);
     });
     it('starts with the no-report state when idle status is unavailable, then shows the status when a sample arrives', async () => {
         override = path => path === prefix ? Promise.resolve(json({ error: { code: 'windows_event_content_not_configured' } }, 409)) : undefined;
         const resource = { ...inventory(), events: null, view: null, status: 'not_configured' as const };
         const ui = render(<WindowsLogsPanel resource={resource} contentAccess={access}/>); await flush();
-        expect(screen.getByText('No current event-header sample reported.')).toBeVisible();
+        expect(screen.getByText('No event sample reported.')).toBeVisible();
         expect(screen.queryByLabelText('Provider')).toBeNull();
         expect(screen.queryByRole('alert')).toBeNull();
         expect(screen.queryByRole('heading', { name: 'Selected event messages' })).toBeNull();
@@ -203,8 +244,13 @@ describe('real event-content hook, API and Logs integration', () => {
         ui.rerender(<WindowsLogsPanel resource={inventory()} contentAccess={access}/>);
         expect(screen.getByLabelText('Provider')).toBeVisible();
         await flush();
-        expect(screen.getByRole('alert')).toHaveTextContent('Event message status is unavailable');
-        expect(screen.getByRole('button', { name: 'Check content status' })).toBeEnabled();
+        expect(screen.queryByRole('alert')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Open message · Application 18446744073709551615' }));
+        const viewer = screen.getByRole('region', { name: 'Event message' });
+        expect(within(viewer).getByRole('status')).toHaveTextContent('Message access status is unavailable');
+        fireEvent.click(within(viewer).getByRole('button', { name: 'Refresh status' }));
+        await flush();
+        expect(within(screen.getByRole('region', { name: 'Event message' })).getByRole('status')).toHaveTextContent('Message access status is unavailable');
         expect(created()).toHaveLength(0);
     });
     it('preserves a 409 conflict from an actual selection', async () => {
@@ -309,7 +355,7 @@ describe('real event-content hook, API and Logs integration', () => {
     it('rejects unknown fields and arbitrary error prose', async () => {
         transform = v => ({ ...v, extra: 'private-field' }); await setup(); select(); submit(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private-field'); expect(document.querySelector('.windows-event-message')).toBeNull();
     });
-    it('named read users neither probe nor enqueue content', async () => { render(<WindowsLogsPanel resource={inventory()} contentAccess={{ ...access, admin: false }}/>); await flush(); expect(calls).toHaveLength(0); expect(screen.getByText('An administrator session is required to read messages.')).toBeVisible(); expect(screen.queryByRole('checkbox')).toBeNull(); expect(screen.queryByRole('button', { name: 'Review selection' })).toBeNull(); });
+    it('named read users neither probe nor enqueue content', async () => { render(<WindowsLogsPanel resource={inventory()} contentAccess={{ ...access, admin: false }}/>); await flush(); expect(calls).toHaveLength(0); expect(screen.queryByRole('button', { name: /^Open message/ })).toBeNull(); expect(screen.queryByRole('checkbox')).toBeNull(); expect(screen.queryByRole('button', { name: 'Review selection' })).toBeNull(); });
     it('rejects opaque session replacement and state rollback', async () => {
         await setup(); select(); submit(); await flush(); view = { ...view, sessionBinding: 'a'.repeat(64) }; fireEvent.click(screen.getByRole('button', { name: 'Check content status' })); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('session ended'); expect(document.querySelector('.windows-event-message')).toBeNull();
     });

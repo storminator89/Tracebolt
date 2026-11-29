@@ -24,8 +24,15 @@ afterEach(()=>{cleanup();abortProtectedRequests();vi.unstubAllGlobals();vi.resto
 describe('selected-account bounded Software workspace',()=>{
  it.each(['en','de'] as const)('pages and filters captured data without collecting (%s)',async locale=>{
   setLocale(locale,false);const s=server();open();await screen.findByRole('table');expect(document.querySelectorAll('tbody tr')).toHaveLength(100);
-  fireEvent.click(screen.getByRole('button',{name:locale==='en'?'Next software page':'Nächste Softwareseite'}));await screen.findByText('Selected App 0100');expect(s.state.requests.at(-1)!.accountContextId).toBe('d'.repeat(64));
-  fireEvent.change(screen.getByRole('combobox',{name:locale==='en'?'Sources':'Quellen'}),{target:{value:'msix'}});expect(screen.queryByRole('table')).toBeNull();fireEvent.click(screen.getByRole('button',{name:locale==='en'?'Apply':'Anwenden'}));await screen.findByText('Selected App 0001');expect(s.state.requests.at(-1)).toMatchObject({source:'msix',cursor:'',accountContextId:'d'.repeat(64)});
+  const pager = screen.getByRole('navigation', { name: locale === 'en' ? 'Selected-account software pages' : 'Softwareseiten des ausgewählten Kontos' });
+  expect(pager.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(within(pager).getByRole('button',{name:locale==='en'?'Next software page':'Nächste Softwareseite'}));
+  expect(screen.getByRole('heading')).toHaveFocus();
+  await screen.findByText('Selected App 0100');expect(s.state.requests.at(-1)!.accountContextId).toBe('d'.repeat(64));
+  fireEvent.change(screen.getByRole('combobox',{name:locale==='en'?'Sources':'Quellen'}),{target:{value:'msix'}});
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent(locale === 'en' ? 'Apply the filters' : 'Filter anwenden');
+  fireEvent.click(screen.getByRole('button',{name:locale==='en'?'Apply':'Anwenden'}));await screen.findByText('Selected App 0001');expect(s.state.requests.at(-1)).toMatchObject({source:'msix',cursor:'',accountContextId:'d'.repeat(64)});
   fireEvent.change(screen.getByRole('searchbox'),{target:{value:'0203'}});fireEvent.click(screen.getByRole('button',{name:locale==='en'?'Apply':'Anwenden'}));await screen.findByText('Selected App 0203');expect(document.querySelectorAll('tbody tr')).toHaveLength(1);expect(s.fetch.mock.calls.every(([path])=>!path.includes('?')&&!path.includes('capture')&&!path.includes('consent'))).toBe(true);
  });
  it('keeps an HKCU registration with no display name beside the captured MSIX identity', async () => {
@@ -44,6 +51,22 @@ describe('selected-account bounded Software workspace',()=>{
   expect(s.state.requests).toHaveLength(1);
  });
  it('shows both failed sources as unknown, never positive empty',async()=>{const s=server();s.state.kind='bothUnavailable';open();await screen.findByText('Neither source was available; no empty inventory is established.');expect(screen.getByText(/Partial coverage/)).toHaveTextContent('HKCU: Access denied · MSIX: Unsupported');expect(screen.queryByRole('table')).toBeNull()});
+ it('distinguishes an empty complete source from a search with no hits', async () => {
+  const s = server();
+  s.state.rows = s.state.rows.filter(row => row.source === 'msix');
+  s.state.complete = userSoftwareComplete(s.state.rows);
+  open();
+  await screen.findByRole('table');
+  const source = screen.getByRole('combobox', { name: 'Sources' });
+  fireEvent.change(source, { target: { value: 'hkcu' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(await screen.findByText('No registrations in the completed sources.')).toBeVisible();
+  expect(screen.queryByRole('navigation')).toBeNull();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Sources' }), { target: { value: 'msix' } });
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'does not exist' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(await screen.findByText('No matches in the selected source.')).toBeVisible();
+ });
  it('gives the precise default-off source-candidate next step',async()=>{const s=server();s.state.kind='notConfigured';open();await screen.findByText('Off. Separate local consent and a foreground capture are required.');fireEvent.click(screen.getByText('Capture this account'));expect(screen.getByText(/--user-software-enable/)).toHaveTextContent('--apply --selected-user-software');expect(screen.getByText(/--user-software-enable/)).toHaveTextContent('Setup does not install or start it');expect(s.state.requests).toHaveLength(1)});
  it('clears on blur and ignores a late response after logout',async()=>{const s=server();open();await screen.findByRole('table');act(()=>window.dispatchEvent(new Event('blur')));expect(screen.queryByRole('table')).toBeNull();let resolve!:(r:Response)=>void;s.state.defer=()=>new Promise(done=>{resolve=done});act(()=>window.dispatchEvent(new Event('focus')));await waitFor(()=>expect(resolve).toBeTypeOf('function'));act(()=>window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT)));await act(async()=>resolve(response(userSoftwarePage())));expect(screen.queryByRole('table')).toBeNull();expect(screen.getByRole('alert')).toHaveTextContent('Sign in again')});
  it('requires explicit restart on account replacement',async()=>{const s=server();open();await screen.findByRole('table');s.state.complete=userSoftwareComplete(s.state.rows,'e'.repeat(64),2);fireEvent.click(screen.getByRole('button',{name:'Refresh captured software'}));await screen.findByRole('alert');expect(screen.queryByRole('table')).toBeNull();expect(screen.getByRole('alert')).toHaveTextContent('Account, capture or access changed');fireEvent.click(screen.getByRole('button',{name:'Reload latest'}));await screen.findByRole('table');expect(screen.getByText('Selected account eeeeeeeeeeee')).toBeVisible()});

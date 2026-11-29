@@ -18,6 +18,8 @@ describe('Windows captured-header Logs browser', () => {
     it('uses a valid bounded fixture, interleaves newest event times and preserves full record IDs', () => {
         expect(validWindowsInventoryView(windowsEventsView(), windowsDeviceId)).toBe(true);
         render(<WindowsLogsPanel resource={resource()}/>);
+        expect(screen.getByText(/Filters and pages do not retrieve older events/)).not.toBeVisible();
+        fireEvent.click(screen.getByText('Source and limits'));
         expect(screen.getByText(/Filters and pages do not retrieve older events/)).toBeVisible();
         expect(tableRows()).toHaveLength(10);
         expect(tableRows()[0]).toHaveTextContent('Application'); expect(tableRows()[1]).toHaveTextContent('System');
@@ -67,10 +69,12 @@ describe('Windows captured-header Logs browser', () => {
     });
     it('shows original capture and source state without turning denied, partial or empty into healthy', () => {
         const value = resource(); value.eventsStale = true; value.events!.channels[0].quality = 'partial'; value.events!.channels[0].reason = 'windows_events_read_failed'; value.events!.channels[1] = { channel: 'System', quality: 'denied', reason: 'windows_events_access_denied', complete: false, truncated: false, observedCount: 0, rows: [] };
-        const ui = render(<WindowsLogsPanel resource={value}/>); expect(screen.getByRole('status')).toHaveTextContent('Stale sample'); expect(screen.getByText('Source read incomplete.')).toBeVisible(); expect(screen.getByText('Access denied · 0 sample headers')).toBeVisible(); expect(document.querySelector('time[datetime="2026-10-07T12:00:02Z"]')).not.toBeNull();
+        const ui = render(<WindowsLogsPanel resource={value}/>); expect(screen.getByRole('status')).toHaveTextContent('Stale sample');
+        fireEvent.click(screen.getByText('Source and limits'));
+        expect(screen.getByText('Source read incomplete.')).toBeVisible(); expect(screen.getByText('Access denied · 0 sample headers')).toBeVisible(); expect(document.querySelector('time[datetime="2026-10-07T12:00:02Z"]')).not.toBeNull();
         const empty = resource(); for (const channel of empty.events!.channels) { channel.rows = []; channel.observedCount = 0; channel.truncated = false; channel.quality = 'observed'; channel.complete = true; }
         ui.rerender(<WindowsLogsPanel resource={empty}/>); expect(screen.getByText('No event headers in this sample. This does not establish a healthy system.')).toBeVisible(); expect(screen.queryByLabelText('Provider')).toBeNull();
-        ui.rerender(<WindowsLogsPanel resource={{ ...resource(), events: null, view: null, snapshot: null, status: 'not_configured' }}/>); expect(screen.getByRole('status')).toHaveTextContent('No current event-header sample reported.'); expect(screen.queryByRole('table')).toBeNull();
+        ui.rerender(<WindowsLogsPanel resource={{ ...resource(), events: null, view: null, snapshot: null, status: 'not_configured' }}/>); expect(screen.getByRole('status')).toHaveTextContent('No event sample reported.'); expect(screen.queryByRole('table')).toBeNull();
     });
     it('removes headers on expiration, revoke, session loss and transport error', () => {
         const value = resource(), ui = render(<WindowsLogsPanel resource={value}/>);
