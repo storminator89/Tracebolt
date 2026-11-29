@@ -1,0 +1,74 @@
+name: Compile WinUI installer integration
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/windows-winui/Tracebolt.Installer/**'
+      - 'internal/windowssetupui/**'
+      - 'cmd/windows-service/**'
+      - 'deploy/windows-winui/build-dev-core.py'
+      - '.github/workflows/windows-winui-installer-dev.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winui-installer-dev-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    name: Compile installer UI (${{ matrix.platform }})
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x64
+            rid: win-x64
+            machine: 34404 # IMAGE_FILE_MACHINE_AMD64
+          - platform: ARM64
+            rid: win-arm64
+            machine: 43620 # IMAGE_FILE_MACHINE_ARM64
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: '1'
+      PROJECT: deploy/windows-winui/Tracebolt.Installer
+      PLATFORM: ${{ matrix.platform }}
+      RID: ${{ matrix.rid }}
+      EXPECTED_PE_MACHINE: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: deploy/windows-winui/Tracebolt.Installer/global.json
+      - name: Restore and compile XAML without launching the application
+        shell: pwsh
+        working-directory: ${{ env.PROJECT }}
+        run: |
+          dotnet restore Tracebolt.Installer.csproj "-p:Platform=$env:PLATFORM" --locked-mode --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = Join-Path $env:RUNNER_TEMP 'winui-installer-integration'
+          dotnet publish Tracebolt.Installer.csproj --configuration Release --runtime $env:RID "-p:Platform=$env:PLATFORM" -p:ContinuousIntegrationBuild=true --no-restore --output $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Inspect PE architecture and self-contained output (no execution)
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'winui-installer-integration'
+          foreach ($name in 'Tracebolt.Installer.Dev.exe','Microsoft.UI.Xaml.dll','coreclr.dll','Tracebolt.Installer.Dev.dll') {
+            if (!(Test-Path (Join-Path $out $name) -PathType Leaf)) { throw "Missing published file: $name" }
+          }
+          $reader = [IO.BinaryReader]::new([IO.File]::OpenRead((Join-Path $out 'Tracebolt.Installer.Dev.exe')))
+          try {
+            if ($reader.ReadUInt16() -ne 0x5a4d) { throw 'Not an MZ image' }
+            $reader.BaseStream.Position = 0x3c
+            $reader.BaseStream.Position = $reader.ReadInt32()
+            if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne [int]$env:EXPECTED_PE_MACHINE) {
+              throw 'Entry point does not match the requested architecture'
+            }
+          } finally { $reader.Dispose() }
+      # No artifact, signing, native launch, service change or release here.

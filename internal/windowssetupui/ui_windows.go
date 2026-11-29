@@ -322,43 +322,55 @@ func adjacentBootstrapID(name string) string {
 }
 
 func (w *wizard) selectAdjacentBootstrap(executable func() (string, error), list func(string) ([]string, error), read func(string) ([]byte, error)) bool {
-	if w.flow.page != pageInput || w.flow.busy || w.flow.attempted || len(w.flow.bootstrap) != 0 {
+	name := selectAdjacent(&w.flow, w.config, w.hooks, executable, list, read)
+	if name == "" {
 		return false
+	}
+	w.fileName = name + " (automatically selected)"
+	return true
+}
+
+func selectAdjacentSession(s *Session) bool {
+	return selectAdjacent(&s.flow, s.config, s.hooks, os.Executable, adjacentBootstrapEntries, readPublicBootstrap) != ""
+}
+
+func selectAdjacent(f *flow, c Config, h Hooks, executable func() (string, error), list func(string) ([]string, error), read func(string) ([]byte, error)) string {
+	if f.page != pageInput || f.busy || f.attempted || len(f.bootstrap) != 0 {
+		return ""
 	}
 	exe, err := executable()
 	if err != nil || !filepath.IsAbs(exe) {
-		return false
+		return ""
 	}
 	dir := filepath.Dir(exe)
 	names, err := list(dir)
 	if err != nil || len(names) > maxAdjacentEntries {
-		return false
+		return ""
 	}
 	name, id := "", ""
 	for _, candidate := range names {
 		if candidateID := adjacentBootstrapID(candidate); candidateID != "" {
 			if name != "" {
-				return false
+				return ""
 			}
 			name, id = candidate, candidateID
 		}
 	}
 	if name == "" {
-		return false
+		return ""
 	}
 	data, err := read(filepath.Join(dir, name))
 	if err != nil {
-		return false
+		return ""
 	}
-	preview, err := w.hooks.Preview(append([]byte(nil), data...))
+	preview, err := h.Preview(append([]byte(nil), data...))
 	var bootstrap struct {
 		InvitationID string `json:"invitationId"`
 	}
-	if err != nil || json.Unmarshal(data, &bootstrap) != nil || bootstrap.InvitationID != id || !previewAllowed(w.config, preview) || w.flow.selectBootstrap(data, preview) != nil {
-		return false
+	if err != nil || json.Unmarshal(data, &bootstrap) != nil || bootstrap.InvitationID != id || !previewAllowed(c, preview) || f.selectBootstrap(data, preview) != nil {
+		return ""
 	}
-	w.fileName = name + " (automatically selected)"
-	return true
+	return name
 }
 
 func utf16(s string) *uint16 {
@@ -757,16 +769,8 @@ func (w *wizard) start(kind operation, confirmed bool) {
 	if !w.layoutOK {
 		return
 	}
-	httpApproved := w.flow.httpApproved()
-	renewalApproved := w.flow.canInstall() && w.flow.renewalAcknowledged
-	if kind == opInstall && w.flow.trust.AutomaticRenewal && ((!w.flow.readAdmin && w.hooks.InstallRenewable == nil) || (w.flow.readAdmin && w.hooks.InstallReadAdminRenewable == nil)) {
-		return
-	}
-	readAdmin := w.flow.readAdmin
-	if kind == opInstall && readAdmin && !readAdminAvailable(w.config, w.hooks) {
-		return
-	}
-	if !w.flow.begin(kind, confirmed) {
+	action := w.flow.resolveAction(w.config, w.hooks, kind)
+	if action == nil || !w.flow.begin(kind, confirmed) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -793,20 +797,7 @@ func (w *wizard) start(kind operation, confirmed bool) {
 	setFocus.Call(w.controls[idCancel])
 	data := append([]byte(nil), w.flow.bootstrap...)
 	go func() {
-		var err error
-		if kind == opInstall {
-			if renewalApproved && readAdmin {
-				err = w.hooks.InstallReadAdminRenewable(ctx, data, renewalApproved, w.reportProgress)
-			} else if renewalApproved {
-				err = w.hooks.InstallRenewable(ctx, data, renewalApproved, w.reportProgress)
-			} else if readAdmin {
-				err = w.hooks.InstallReadAdmin(ctx, data, httpApproved, w.reportProgress)
-			} else {
-				err = w.hooks.Install(ctx, data, httpApproved, w.reportProgress)
-			}
-		} else {
-			err = w.hooks.Uninstall(ctx, w.reportProgress)
-		}
+		err := action(ctx, data, w.reportProgress)
 		cancel()
 		w.done <- err
 		postMessage.Call(w.window, wmUpdate, 0, 0)

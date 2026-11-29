@@ -30,3 +30,5 @@ func openPublicFile(path string) (*os.File, error) {
 func isPublicFileBusy(error) bool { return false }
 
 func validPublicPath(path string) bool { return path != "" }
+
+func selectAdjacentSession(*Session) bool { return false }
