@@ -52,12 +52,12 @@ export async function windowsUserSoftwareBrowserCase({page,expect,base,login,sho
   if(url.pathname===prefix){assert.equal(url.search,'');const device=windowsDevice();device.id=deviceId;device.agentCertificate.expiresAt='2027-02-15T08:00:00Z';return fulfill(route,device);}
   if(url.pathname===prefix+'/windows-inventory'){assert.equal(url.search,'');const view=windowsView();view.deviceId=deviceId;view.serverNow=new Date(Date.parse(view.serverNow)+Date.now()-began).toISOString();return fulfill(route,view);}
   if(url.pathname.startsWith(prefix+'/'))return fulfill(route,{error:{code:'synthetic_unavailable'}},404);
-  if(!url.pathname.startsWith('/api/')||['/api/session','/api/auth/session','/api/overview','/api/enrollment','/api/windows/enrollment','/api/fleet/identities'].includes(url.pathname)&&!url.search)return route.continue();
+  if(!url.pathname.startsWith('/api/')||['/api/session','/api/auth/session','/api/overview','/api/enrollment','/api/windows/enrollment','/api/fleet/identities','/api/customers','/api/customer-windows-assignments'].includes(url.pathname)&&!url.search)return route.continue();
   unexpected.push('unexpected-route');return route.abort('blockedbyclient');
  };
  await page.route('**/*',route=>guardWindowsUserSoftwareRoute(route,handle));
  const panel=page.locator('.windows-full-software'),rows=panel.locator('tbody tr');
- const mount=async locale=>{await page.goto(base+'/#/devices');await expect(page.locator('.device-page')).toHaveCount(0);await page.goto(base+'/#/devices/'+deviceId);await page.getByRole('tab',{name:locale==='de'?'Inventar':'Inventory',exact:true}).click();await page.getByRole('tab',{name:'Software',exact:true}).click();await page.getByRole('combobox',{name:locale==='de'?'Konto':'Account',exact:true}).selectOption('selected');};
+ const mount=async locale=>{await page.goto(base+'/#/devices');await expect(page.locator('.device-page')).toHaveCount(0);await page.goto(base+'/#/devices/'+deviceId+'/inventory/software');await page.getByRole('button',{name:locale==='de'?'Apps des ausgewählten Kontos':'Selected user apps',exact:true}).click();};
  for(const locale of ['en','de'])for(const width of [1440,390]){
   const de=locale==='de';await page.setViewportSize({width,height:width===390?844:1000});await page.getByLabel(/Language|Sprache/).selectOption(locale);mode='complete';await mount(locale);
   stage='account';await expect(panel.getByRole('heading',{name:de?'Software des ausgewählten Kontos':'Selected-account software',exact:true})).toBeVisible();await expect(panel).toContainText('Selected account dddddddddddd');await expect(rows).toHaveCount(100);await expect(rows.first()).toContainText('Selected App 0000');await expect(panel).toContainText('205');await expect(panel.locator('.windows-full-software-details')).not.toHaveAttribute('open');

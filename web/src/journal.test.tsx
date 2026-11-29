@@ -78,7 +78,9 @@ describe('compact journal controls and truthful states', () => {
         result.rerender(<p><JournalHighlight text={text} search="needle"/></p>); expect(screen.getByText('NeEdLe', { selector: 'mark' })).toBeVisible();
     });
     it('bounds search by UTF-8 bytes and clearly explains its scope', () => {
-        const r = resource({ view: journalView(), page: journalPage() }); render(<JournalContent resource={r} insecureTestMode={false}/>); expect(screen.getByText(/Literal, case-insensitive search in this snapshot only/)).toBeVisible();
+        const r = resource({ view: journalView(), page: journalPage() }); render(<JournalContent resource={r} insecureTestMode={false}/>); expect(screen.getByLabelText('Search captured messages')).toHaveAccessibleDescription(/Literal, case-insensitive search in this snapshot only/);
+        fireEvent.click(screen.getByText('Permissions & sources', { selector: 'summary' }));
+        expect(screen.getByText(/Literal, case-insensitive search in this snapshot only/)).toBeVisible();
         fireEvent.change(screen.getByLabelText('Search captured messages'), { target: { value: '😀'.repeat(33) } }); expect(screen.getByRole('button', { name: 'Search capture' })).toBeDisabled(); expect(screen.getByRole('alert')).toHaveTextContent('128 UTF-8 bytes'); expect(r.search).not.toHaveBeenCalled();
     });
     it('keeps technical details collapsed and provides German labels', () => {
@@ -87,6 +89,8 @@ describe('compact journal controls and truthful states', () => {
 });
 
 function openAdvanced() {
+    const capture = document.querySelector<HTMLDetailsElement>('.journal-new-query:not([hidden])');
+    if (capture && !capture.open) fireEvent.click(capture.querySelector('summary')!);
     const summary = screen.getByText(/^(Advanced|Erweitert)$/, { selector: 'summary' });
     if (!summary.closest('details')!.open) fireEvent.click(summary);
 }

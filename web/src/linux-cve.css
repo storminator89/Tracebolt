@@ -2,10 +2,12 @@
 /* Hallmark · pre-emit critique: P4 H5 E4 S4 R5 V3 · match count, original source and package versions remain visible without broad warning cards. */
 .linux-cve{min-width:0;font-size:var(--text-body);color:var(--text);container-type:inline-size}
 .linux-cve p{line-height:1.5}
-.linux-cve-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem var(--space-md);flex-wrap:wrap;padding:.5rem 0 .75rem}
+.linux-cve-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem var(--space-md);flex-wrap:wrap;padding:.5rem 0 .75rem}
+.linux-cve .button.small{min-height:36px}
 .linux-cve-heading h2{font-size:var(--text-section);overflow-wrap:break-word;min-width:0;text-wrap:balance}
 .linux-cve-actions,.linux-cve-file,.linux-cve-paging nav,.linux-cve-binary-pages nav{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
-.linux-cve-sync-note{flex-basis:100%;text-align:right;color:var(--secondary);font-size:var(--text-meta)}
+.linux-cve-action-region{display:grid;justify-items:end;gap:var(--space-2xs);max-width:min(100%,40rem)}
+.linux-cve-sync-note{color:var(--secondary);font-size:var(--text-meta);text-align:end}
 .linux-cve-notice{display:flex;align-items:flex-start;gap:.5rem;margin:.5rem 0;padding:.5rem 0;color:var(--secondary);font-size:var(--text-meta)}
 .linux-cve-notice svg{flex:none}
 .linux-cve-notice.caution{color:var(--warning)}
@@ -38,7 +40,15 @@
 .linux-cve summary{min-height:2.2rem;padding:.5rem 0;cursor:pointer;font-weight:550;line-height:1.5;font-size:var(--text-meta)}
 .linux-cve :is(summary, a, button, input):focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 .linux-cve :is(summary, a, button):active{background:var(--panel-soft)}
-.linux-cve :is(button, input):disabled{color:var(--secondary);background:var(--panel);cursor:not-allowed}
+.linux-cve .linux-cve-actions .button.primary:disabled,
+.linux-cve .button:disabled,
+.linux-cve input:disabled{
+    opacity:1;
+    color:var(--secondary);
+    background:var(--panel-soft);
+    border-color:var(--line-strong);
+    cursor:not-allowed;
+}
 .linux-cve-list details[open]{grid-column:1/-1}
 .linux-cve-list summary{color:var(--secondary)}
 .linux-cve-binaries{list-style:none;margin:.35rem 0 0;padding:0;border-top:1px solid var(--line)}
@@ -49,7 +59,17 @@
 .linux-cve-details[open]{padding-bottom:.75rem}
 .linux-cve-details>summary{display:flex;align-items:center;gap:.45rem;min-height:2.5rem}
 .linux-cve-details>summary::-webkit-details-marker{display:none}
-.linux-cve-details>summary::after{content:'›';margin-inline-start:auto;color:var(--secondary);font-size:var(--text-section)}
+.linux-cve-details>summary::after{
+    content:'›';
+    display:grid;
+    place-items:center;
+    flex:0 0 1.5rem;
+    block-size:1.5rem;
+    line-height:1;
+    margin-inline-start:auto;
+    color:var(--secondary);
+    font-size:var(--text-section);
+}
 .linux-cve-details[open]>summary::after{transform:rotate(90deg)}
 .linux-cve-details>p,.linux-cve-feed>p,.linux-cve-reasons{font-size:var(--text-meta);color:var(--secondary);line-height:1.55;margin-bottom:.5rem;max-width:65ch}
 .linux-cve-reasons{padding-inline-start:1rem}
@@ -65,8 +85,9 @@
     .linux-cve-list article>details{grid-column:1/-1}
 }
 @container(max-width:36rem){
+    .linux-cve-action-region{justify-items:start}
     .linux-cve-sync-note{text-align:start}
-    .linux-cve-heading .button,.linux-cve-file .button{min-height:2.75rem}
+    .linux-cve .button.small{min-height:2.75rem}
     .linux-cve-list article{grid-template-columns:minmax(0,1fr)}
     .linux-cve-warning-name{display:flex;gap:.35rem .7rem;flex-wrap:wrap}
     .linux-cve-age{grid-template-columns:repeat(2,minmax(0,1fr))}

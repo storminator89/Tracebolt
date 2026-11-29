@@ -56,7 +56,12 @@ describe('one current Security source', () => {
         if (missing === 'inventory') { value.inventory = null; value.status = 'inventory_unavailable'; }
         if (missing === 'failed') vi.mocked(request).mockRejectedValue(new APIError('private failure', 503));
         else vi.mocked(request).mockResolvedValue(missing === 'invalid' ? { ...value, deviceId: 'agent_other' } : value);
-        render(workspace()); if (missing === 'failed' || missing === 'invalid') await screen.findByRole('alert'); else { await screen.findByText('Warnings unavailable'); expect(screen.getByText('Warnings unavailable').previousElementSibling).toHaveTextContent('—'); }
+        render(workspace());
+        if (missing === 'failed' || missing === 'invalid') await screen.findByRole('alert');
+        else {
+            const readiness = await screen.findByText('Warnings unavailable');
+            expect(readiness.closest('.linux-cve-summary')?.querySelector('.linux-cve-count')).toBeNull();
+        }
         expect(screen.queryByText('Package warnings')).not.toBeInTheDocument(); expect(document.body.textContent).not.toMatch(/healthy|secure|private failure/i);
         expect(mutateRaw).not.toHaveBeenCalled();
     });

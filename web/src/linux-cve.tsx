@@ -74,11 +74,13 @@ function LinuxCVESession({ deviceId, canWrite, sessionExpiresAt, authorityKey, o
     return <section className="linux-cve" aria-labelledby={heading} aria-busy={resource.loading || resource.detailLoading !== null || resource.writing !== null}>
         <header className="linux-cve-heading">
             <h2 id={heading}>{labels.title}</h2>
-            <div className="linux-cve-actions">
-                <button type="button" className="button small" disabled={disabled} onClick={() => void resource.load()}><RefreshCw size={14} aria-hidden="true"/>{labels.refresh}</button>
-                {resource.canWrite && <button type="button" className="button primary small" disabled={writeDisabled} aria-describedby={`${heading}-sync`} onClick={() => void resource.sync()}><Download size={15} aria-hidden="true"/>{labels.sync}</button>}
+            <div className="linux-cve-action-region">
+                <div className="linux-cve-actions">
+                    <button type="button" className="button primary small" disabled={disabled} onClick={() => void resource.load()}><RefreshCw size={14} aria-hidden="true"/>{labels.refresh}</button>
+                    {resource.canWrite && <button type="button" className="button small" disabled={writeDisabled} aria-describedby={`${heading}-sync`} onClick={() => void resource.sync()}><Download size={15} aria-hidden="true"/>{labels.sync}</button>}
+                </div>
+                {resource.canWrite && <p id={`${heading}-sync`} className="linux-cve-sync-note">{labels.syncNote}</p>}
             </div>
-            {resource.canWrite && <p id={`${heading}-sync`} className="linux-cve-sync-note">{labels.syncNote}</p>}
         </header>
         {(resource.loading || resource.writing) && <p role="status" className="linux-cve-notice">{resource.writing === 'sync' ? labels.syncing : resource.writing === 'import' ? labels.importing : resource.recovering ? labels.recovering : report?.continuation.state === 'pending' ? labels.continuing : labels.loading}</p>}
         {resource.detailLoading && <p role="status" className="linux-cve-notice">{resource.recovering ? labels.recovering : resource.detailLoading === 'findings' ? labels.loadingDetails : labels.loadingBinaries}</p>}
@@ -91,16 +93,26 @@ function LinuxCVESession({ deviceId, canWrite, sessionExpiresAt, authorityKey, o
                 <div><dt>{labels.collected}</dt><dd><time dateTime={view.inventory!.collectedAt}>{date(view.inventory!.collectedAt, locale)}</time></dd></div>
                 <div><dt>{labels.reportFetched}</dt><dd><time dateTime={report.feed.fetchedAt}>{date(report.feed.fetchedAt, locale)}</time></dd></div>
             </dl>}
-            <div className="linux-cve-summary"><div className="linux-cve-count"><strong aria-label={activeReport && !report.coverage.evaluationComplete ? `${labels.atLeast} ${format(report.coverage.matchedWarningCount)}` : undefined}>{activeReport ? `${report.coverage.evaluationComplete ? '' : '≥ '}${format(report.coverage.matchedWarningCount)}` : '—'}</strong><span>{warnings === null ? labels.unavailableCount : labels.warnings}</span></div><div>
-                <p className="linux-cve-state">{labels[view.status]}</p>
-                {activeReport && report.unassessedRecordCount > 0 && <p className="linux-cve-warning">{!report.coverage.evaluationComplete && `${labels.atLeast} `}{format(report.unassessedRecordCount)} {report.unassessedRecordCount === 1 ? labels.unassessedSingle : labels.unassessed}</p>}
-                {activeReport && report.skippedPackageCount > 0 && <p className="linux-cve-warning">{format(report.skippedPackageCount)} {report.skippedPackageCount === 1 ? labels.packageGapSingle : labels.packageGaps}</p>}
-                {(stale || activeReport && report.coverage.evaluationComplete) && <p>{stale ? labels.stale : labels.partial}</p>}
-                {activeReport && !findingsPage && warnings && warnings.length > 0 && (report.coverage.matchedWarningCount > warnings.length ? <p>{labels.warningCardsOmitted}</p> : report.coverage.matchedFindingCount > report.findings.length && <p>{labels.versionsOmitted}</p>)}
-            </div></div>
-            {activeReport && !report.coverage.evaluationComplete && <p className="linux-cve-notice caution"><TriangleAlert size={16}/><span>{labels.incomplete} {format(report.coverage.completedCheckCount)} / {format(report.coverage.totalCheckCount)} · {format(pending)} {pending === 1 ? labels.pendingSingle : labels.pending} {resource.loading ? labels.automaticProcessing : labels.retryProcessing}<progress className="linux-cve-progress" aria-label={labels.checks} max={report.coverage.totalCheckCount} value={report.coverage.completedCheckCount}/></span></p>}
+            {activeReport ? <div className="linux-cve-summary">
+                <div className="linux-cve-count">
+                    <strong aria-label={report.coverage.evaluationComplete ? undefined : `${labels.atLeast} ${format(report.coverage.matchedWarningCount)}`}>{report.coverage.evaluationComplete ? '' : '≥ '}{format(report.coverage.matchedWarningCount)}</strong>
+                    <span>{labels.warnings}</span>
+                </div>
+                <div>
+                    <p className="linux-cve-state">{labels.evaluated}</p>
+                    {report.unassessedRecordCount > 0 && <p className="linux-cve-warning">{!report.coverage.evaluationComplete && `${labels.atLeast} `}{format(report.unassessedRecordCount)} {report.unassessedRecordCount === 1 ? labels.unassessedSingle : labels.unassessed}</p>}
+                    {report.skippedPackageCount > 0 && <p className="linux-cve-warning">{format(report.skippedPackageCount)} {report.skippedPackageCount === 1 ? labels.packageGapSingle : labels.packageGaps}</p>}
+                    {(stale || report.coverage.evaluationComplete) && <p>{stale ? labels.stale : labels.partial}</p>}
+                    {!findingsPage && warnings && warnings.length > 0 && (report.coverage.matchedWarningCount > warnings.length ? <p>{labels.warningCardsOmitted}</p> : report.coverage.matchedFindingCount > report.findings.length && <p>{labels.versionsOmitted}</p>)}
+                </div>
+            </div> : <div className="linux-cve-summary"><div>
+                <p className="linux-cve-state">{labels.unavailableCount}</p>
+                <p>{view.status === 'unavailable' ? linuxCVEReasons[locale][view.reasonCodes[0]] ?? labels.unavailable : labels[view.status]}</p>
+                {view.status === 'feed_missing' && !resource.canWrite && <p>{labels.feedReadOnly}</p>}
+            </div></div>}
+            {activeReport && !report.coverage.evaluationComplete && <p className="linux-cve-notice caution"><TriangleAlert size={16}/><span>{labels.incomplete} {format(report.coverage.completedCheckCount)} / {format(report.coverage.totalCheckCount)} · {format(pending)} {pending === 1 ? labels.pendingSingle : labels.pending} {resource.loading ? labels.automaticProcessing : resource.error !== 'blocked' ? labels.retryProcessing : null}<progress className="linux-cve-progress" aria-label={labels.checks} max={report.coverage.totalCheckCount} value={report.coverage.completedCheckCount}/></span></p>}
             {view.feeds.outcome === 'failed' && <p className="linux-cve-notice caution">{cacheUncertain ? labels.cacheUncertain : labels.feedFailed}</p>}
-            <dl className="linux-cve-times linux-cve-age"><div><dt>{labels.assessed}</dt><dd>{report ? <time dateTime={report.assessedAt}>{date(report.assessedAt, locale)}</time> : labels.unknown}</dd></div><div><dt>{labels.inventoryAge}</dt><dd>{age(inventoryAge, labels)}{view.inventory && inventoryAge >= LINUX_CVE_INVENTORY_TTL_MS && ` · ${labels.staleLabel}`}</dd></div><div><dt>{labels.feedAge}</dt><dd>{age(feedAge, labels)}{report?.feed && feedAge >= LINUX_CVE_FEED_TTL_MS && ` · ${labels.staleLabel}`}</dd></div></dl>
+            {activeReport && <dl className="linux-cve-times linux-cve-age"><div><dt>{labels.assessed}</dt><dd><time dateTime={report.assessedAt}>{date(report.assessedAt, locale)}</time></dd></div><div><dt>{labels.inventoryAge}</dt><dd>{age(inventoryAge, labels)}{view.inventory && inventoryAge >= LINUX_CVE_INVENTORY_TTL_MS && ` · ${labels.staleLabel}`}</dd></div><div><dt>{labels.feedAge}</dt><dd>{age(feedAge, labels)}{feedAge >= LINUX_CVE_FEED_TTL_MS && ` · ${labels.staleLabel}`}</dd></div></dl>}
             {activeReport && report.coverage.evaluationComplete && !stale && report.coverage.matchedFindingCount > 0 && <div className="linux-cve-paging">
                 {findingsPage ? <><p aria-live="polite">{format(report.coverage.matchedFindingCount)} {labels.totalVersions}. {labels.page} {format(findingsPage.number)} · {format(rows.length)} {labels.pageVersions}.</p><nav aria-label={labels.warningPages}><button type="button" className="button small" disabled={disabled || findingsPage.number === 1} onClick={() => void resource.readFindings('first')}>{labels.firstPage}</button><button type="button" className="button small" disabled={disabled || findingsPage.history.length === 0} onClick={() => void resource.readFindings('previous')}>{labels.previousPage}</button><button type="button" className="button small" disabled={disabled || findingsPage.page.exhausted} onClick={() => void resource.readFindings('next')}>{labels.nextPage}</button></nav><p>{labels.groupsSpanPages}</p></> : <button type="button" className="button small" disabled={disabled} onClick={() => void resource.readFindings()}>{labels.browseDetails}</button>}
             </div>}
@@ -119,12 +131,14 @@ function LinuxCVESession({ deviceId, canWrite, sessionExpiresAt, authorityKey, o
                     })}{!findingsPage && group.some(row => row.binariesTruncated) && <p>{labels.binariesOmitted}</p>}</details>
                 </article></li>;
             })}</ol> : <p className="linux-cve-notice">{findingsPage?.page.exhausted ? labels.endDetails : report!.coverage.matchedWarningCount > 0 ? labels.warningDetailsOmitted : report!.coverage.evaluationComplete ? labels.empty : labels.pendingEmpty}</p>)}
-            <p className="linux-cve-caveat">{labels.caveat}</p>
+            {activeReport && <p className="linux-cve-caveat">{labels.caveat}</p>}
             <details className="linux-cve-details"><summary><Database size={15} aria-hidden="true"/>{labels.details}</summary><p>{labels.subtitle}</p><p>{labels.coverage}</p><p>{labels.scope}</p><p>{labels.feedWindow}</p>
                 {view.feeds.snapshots.length === 0 && <p>{labels.noFeed}</p>}
                 {view.feeds.snapshots.map(feed => <section key={feed.provider} className="linux-cve-feed"><h3><a href={feed.sourceUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{publisher(feed)}</a></h3>{feed.provider === 'canonical-ubuntu-osv' && <p>{labels.attribution} · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{feed.license}</a></p>}<p>{feed.trust === 'https_origin_only' ? labels.syncTrust : labels.importedTrust}</p><dl className="linux-cve-facts"><div><dt>{labels.fetched}</dt><dd><time dateTime={feed.fetchedAt}>{date(feed.fetchedAt, locale)}</time> · {age(linuxCVEAge(view.serverNow, feed.fetchedAt) + resource.elapsed, labels)}</dd></div><div><dt>{labels.validated}</dt><dd><time dateTime={feed.validatedAt}>{date(feed.validatedAt, locale)}</time></dd></div><div><dt>{labels.records}</dt><dd>{new Intl.NumberFormat(locale).format(feed.recordCount)}</dd></div><div><dt>{labels.digest}</dt><dd>{feed.sha256}</dd></div></dl></section>)}
                 {report && <LinuxCVECoverageDetails report={report} rows={rows} locale={locale}/>}
-                {view.inventory && <dl className="linux-cve-facts"><div><dt>{labels.inventoryRows}</dt><dd>{format(view.inventory.rowCount)}</dd></div><div><dt>{labels.generation}</dt><dd>{view.inventory.generationId}</dd></div></dl>}
+                {view.inventory && <dl className="linux-cve-facts">
+                    {!activeReport && <div><dt>{labels.collected}</dt><dd><time dateTime={view.inventory.collectedAt}>{date(view.inventory.collectedAt, locale)}</time>{inventoryAge >= LINUX_CVE_INVENTORY_TTL_MS && ` · ${labels.staleLabel}`}</dd></div>}
+                    <div><dt>{labels.inventoryRows}</dt><dd>{format(view.inventory.rowCount)}</dd></div><div><dt>{labels.generation}</dt><dd>{view.inventory.generationId}</dd></div></dl>}
             </details>
             {resource.canWrite && <details className="linux-cve-details" onToggle={event => { if (!event.currentTarget.open) resource.clearFile(); }}><summary>{labels.importDetails}</summary><p>{labels.importNote}</p><div className="linux-cve-file"><label htmlFor={fileId}>{labels.choose}</label><input id={fileId} type="file" accept="application/json,.json" disabled={writeDisabled} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; resource.selectFile(file); }}/>{resource.selectedBytes !== null && <span>{labels.selected}: {new Intl.NumberFormat(locale).format(resource.selectedBytes)} B</span>}<button type="button" className="button small" disabled={writeDisabled || resource.selectedBytes === null} onClick={() => void resource.importSelected()}>{labels.import}</button>{resource.selectedBytes !== null && <button type="button" className="button small" onClick={resource.clearFile}>{labels.clearFile}</button>}</div></details>}
         </>}

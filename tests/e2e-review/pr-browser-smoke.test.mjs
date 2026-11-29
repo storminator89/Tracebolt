@@ -50,12 +50,12 @@ test('closed coordinates exactly match the existing ordered cases and literal ch
  assert.deepEqual(coordinates.stages,[...new Set(['setup',...[...source.matchAll(/mark\('([^']+)'\)/g)].map(match=>match[1])])]);
  assert.equal(coordinates.cases.length,7);assert.ok(coordinates.stages.length<=128);
 });
-test('all 407 existing browser assertions remain byte-equivalent after canonical AST printing',()=>{
+test('all 415 journal browser assertions match the reviewed source contract',()=>{
  const require=createRequire(new URL('../../web/package.json',import.meta.url)),ts=require('typescript');
  const source=ts.createSourceFile('journal-browser.mjs',fs.readFileSync(new URL('./journal-browser.mjs',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS),printer=ts.createPrinter({newLine:ts.NewLineKind.LineFeed}),assertions=[];
  const isExpect=node=>ts.isCallExpression(node)?isExpect(node.expression):ts.isPropertyAccessExpression(node)?isExpect(node.expression):ts.isIdentifier(node)&&node.text==='expect';
  function visit(node){if(ts.isCallExpression(node)&&ts.isPropertyAccessExpression(node.expression)&&isExpect(node.expression.expression))assertions.push(printer.printNode(ts.EmitHint.Expression,node,source));ts.forEachChild(node,visit);}
- visit(source);assert.equal(assertions.length,407);assert.equal(createHash('sha256').update(JSON.stringify(assertions)).digest('hex'),'4c026b4214c6b8099f69e35a8c65eb3a243b5fdf2aa6b79e3939a2e84e5a0189');
+ visit(source);assert.equal(assertions.length,415);assert.equal(createHash('sha256').update(JSON.stringify(assertions)).digest('hex'),'e7a68c500061770c7b587af36b94b1268c2e87b9f9c69eeb7ef75be86d64cda2');
 });
 test('reports only source identity and numeric case/checkpoint coordinates',()=>{
  const report=journalFailureCoordinates(input());

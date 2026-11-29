@@ -40,6 +40,9 @@ describe('compact log workspace presentation', () => {
         const view = journalView('pending'), r = resource({ view }); render(<JournalContent resource={r} insecureTestMode={false} initialUnit="different.service"/>);
         const state = screen.getByRole('status'); expect(state).toHaveTextContent('Pending'); expect(state).toHaveTextContent('fixture.service');
         expect(state.querySelectorAll('time')[0]).toHaveAttribute('datetime', view.request!.description.query.start); expect(state.querySelectorAll('time')[1]).toHaveAttribute('datetime', view.request!.description.query.end);
+        const draft = screen.getByText('New log capture', { selector: 'summary' });
+        expect(draft.closest('details')).not.toHaveAttribute('open');
+        fireEvent.click(draft);
         fireEvent.click(screen.getByRole('button', { name: '5 minutes ending at reference time' }));
         expect(state.querySelectorAll('time')[0]).toHaveAttribute('datetime', view.request!.description.query.start); expect(screen.getByRole('button', { name: 'Fetch logs' })).toBeDisabled();
         expect(r.create).not.toHaveBeenCalled(); expect(r.cancelRequest).not.toHaveBeenCalled();
@@ -48,6 +51,9 @@ describe('compact log workspace presentation', () => {
         const view = journalView(), page = journalPage(), r = resource({ view, page }); render(<JournalContent resource={r} insecureTestMode={false} initialUnit="new.service"/>);
         const summary = document.querySelector('.journal-captured-window')!; expect(summary).toHaveTextContent('6 · Info');
         expect(summary.querySelectorAll('time')[0]).toHaveAttribute('datetime', view.request!.description.query.start);
+        const draft = screen.getByText('New log capture', { selector: 'summary' });
+        expect(draft.closest('details')).not.toHaveAttribute('open');
+        fireEvent.click(draft);
         fireEvent.click(screen.getByRole('button', { name: '5 minutes ending at reference time' }));
         expect(summary.querySelectorAll('time')[0]).toHaveAttribute('datetime', view.request!.description.query.start); expect(screen.getByText('Synthetic fixture message')).toBeVisible();
         expect(r.create).not.toHaveBeenCalled(); expect(r.search).not.toHaveBeenCalled();
@@ -91,7 +97,10 @@ describe('fresh capture drafts and retained snapshot context', () => {
         const r = resource({ view: { ...journalView(), serverNow: '2026-10-04T12:04:00Z' }, page: journalPage([]) });
         const rendered = render(<JournalContent resource={r} insecureTestMode={false} initialUnit="different.service"/>);
         const age = document.querySelector('.journal-snapshot-age')!;
-        expect(age).toHaveTextContent('Age at last status check: 4 min');
+        const details = screen.getByText('Permissions & sources', { selector: 'summary' });
+        expect(details.closest('details')).not.toHaveAttribute('open'); fireEvent.click(details);
+        const capturedAge = screen.getByText('Age at last status check', { selector: 'dt' });
+        expect(capturedAge.nextElementSibling).toHaveTextContent('4 min');
         expect(age.querySelector('time')).toHaveAttribute('datetime', journalNow);
         expect(screen.getByText(/Alias targets are not reported here/)).not.toBeVisible();
         fireEvent.click(screen.getByText('Why is this empty?', { selector: 'summary' }));
@@ -114,4 +123,28 @@ it('keeps essential unchecked consent visible while collapsing limits and the fu
     fireEvent.click(ui.getByText('Limits & privacy', { selector: 'summary' }));
     expect(ui.getByText(/Masking is best effort and does not make log messages safe or anonymous/)).toBeVisible();
     expect(r.create).not.toHaveBeenCalled(); expect(r.refreshWindow).not.toHaveBeenCalled();
+});
+
+it('shows the unavailable status and refresh without displaying the disabled draft', () => {
+    const r = resource({ view: null, failure: 'load' });
+    render(<JournalContent resource={r} insecureTestMode={false}/>);
+    expect(screen.getByRole('alert')).toHaveTextContent('Refresh status before continuing');
+    expect(screen.getByRole('button', { name: 'Refresh status' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Fetch logs' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(r.create).not.toHaveBeenCalled();
+});
+
+it('presents accepted message rows before the closed new capture form', () => {
+    const r = resource({ view: journalView(), page: journalPage(['Invented accepted message']) });
+    render(<JournalContent resource={r} insecureTestMode initialUnit="fixture.service"/>);
+    const message = screen.getByText('Invented accepted message'), draft = screen.getByText('New log capture', { selector: 'summary' });
+    expect(message).toBeVisible(); expect(draft.closest('details')).not.toHaveAttribute('open');
+    expect(message.compareDocumentPosition(draft) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(draft);
+    fireEvent.click(screen.getByRole('button', { name: 'Fetch logs' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Review log request' }));
+    expect(dialog.getAllByRole('checkbox')).toHaveLength(2);
+    for (const acknowledgement of dialog.getAllByRole('checkbox')) expect(acknowledgement).not.toBeChecked();
+    expect(r.create).not.toHaveBeenCalled();
 });

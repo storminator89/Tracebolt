@@ -44,7 +44,7 @@ describe('generation-aware explicit capture', () => {
         await screen.findByText('Awaiting a request');
         fireEvent.click(screen.getByRole('button', { name: 'Fetch logs' })); expect(screen.getByRole('checkbox')).not.toBeChecked(); fireEvent.click(screen.getByRole('button', { name: 'Back' }));
         view = journalView('awaiting'); fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
-        await screen.findByRole('alert'); expect(screen.getByRole('button', { name: 'Fetch logs' })).toBeDisabled();
+        await screen.findByRole('alert'); expect(screen.queryByRole('button', { name: 'Fetch logs' })).not.toBeInTheDocument();
         expect(fetch.mock.calls.some(([url]) => url === `${root}/create`)).toBe(false);
     });
     it('keeps a stale report visible but never sends a capture', async () => {
@@ -97,11 +97,13 @@ describe('reported local service grant', () => {
         if (kind === 'downgrade') { view = generationView('2'); }
         fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
         await screen.findByRole('alert');
-        expect(screen.getByRole('button', { name: 'Fetch logs' })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'Fetch logs' })).not.toBeInTheDocument();
     });
 });
 
 function openAdvanced() {
+    const capture = document.querySelector<HTMLDetailsElement>('.journal-new-query:not([hidden])');
+    if (capture && !capture.open) fireEvent.click(capture.querySelector('summary')!);
     const summary = screen.getByText(/^(Advanced|Erweitert)$/, { selector: 'summary' });
     if (!summary.closest('details')!.open) fireEvent.click(summary);
 }

@@ -337,7 +337,8 @@ describe('explicit last-15-minute preparation', () => {
         expect(screen.getByLabelText('Search captured messages')).toHaveValue('synthetic');
         expect(screen.getByText('Second', { exact: false, selector: '.journal-message' })).toBeVisible();
         expect(screen.getByRole('button', { name: 'Previous' })).toBeEnabled();
-        expect(document.querySelector('.journal-snapshot-age')).toHaveTextContent('Age at last status check: 4 min');
+        fireEvent.click(screen.getByText('Permissions & sources', { selector: 'summary' }));
+        expect(screen.getByText('Age at last status check', { selector: 'dt' }).nextElementSibling).toHaveTextContent('4 min');
         expect(document.querySelector('.journal-snapshot-age time')).toHaveAttribute('datetime', journalNow);
         expect(fetch.mock.calls.slice(calls).map(([url]) => url)).toEqual(['/api/auth/session', root]);
         expect(fetch.mock.calls.filter(([url]) => url === `${root}/query`)).toHaveLength(queries);

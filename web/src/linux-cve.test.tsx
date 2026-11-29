@@ -30,7 +30,7 @@ describe('Linux CVE warnings panel', () => {
         vi.mocked(useOperator).mockReturnValue({ ...operator, ...metadata }); await show();
         expect(screen.getByRole('article')).toBeVisible();
         expect(screen.getByRole('button', { name: 'Refresh assessment' })).toBeEnabled();
-        expect(screen.queryByRole('button', { name: 'Update security data' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Update Debian security data' })).not.toBeInTheDocument();
         expect(screen.queryByText('Manual JSON bundle import')).not.toBeInTheDocument();
         expect(screen.queryByLabelText('Choose JSON bundle')).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Refresh assessment' })); await screen.findByRole('article');
@@ -42,7 +42,7 @@ describe('Linux CVE warnings panel', () => {
         const card = screen.getByRole('article', { name: 'CVE-2026-999999: fixture' }); expect(within(card).getByText('2:1.0-1')).toBeVisible(); expect(within(card).getByText('2:1.0-2')).toBeVisible();
         expect(screen.getByRole('link', { name: 'CVE-2026-999999' })).toHaveAttribute('href', 'https://security-tracker.debian.org/tracker/CVE-2026-999999');
         expect(screen.getByText('libfixture:amd64')).not.toBeVisible(); expect(screen.getByLabelText('Choose JSON bundle')).not.toBeVisible();
-        expect(screen.getByRole('button', { name: 'Update security data' })).toBeEnabled(); expect(screen.getByText(/published fix is not an installable APT candidate/)).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Update Debian security data' })).toBeEnabled(); expect(screen.getByText(/published fix is not an installable APT candidate/)).toBeVisible();
         expect(screen.getByText('Feed download age')).toBeVisible(); expect(screen.queryByRole('button', { name: /install|upgrade/i })).not.toBeInTheDocument(); expect(storage).not.toHaveBeenCalled();
     });
     it.each([
@@ -83,7 +83,7 @@ describe('Linux CVE warnings panel', () => {
         await show(); const pending = defer<unknown>(); vi.mocked(request).mockReturnValue(pending.promise);
         fireEvent.click(screen.getByRole('button', { name: 'Refresh assessment' })); expect(screen.queryByLabelText('Assessment evidence')).not.toBeInTheDocument();
         await act(async () => pending.resolve(unavailableLinuxCVEView()));
-        expect(screen.getByText('Assessment unavailable')).toBeVisible(); expect(screen.queryByLabelText('Assessment evidence')).not.toBeInTheDocument();
+        expect(screen.getByText('Feed and distribution release differ.')).toBeVisible(); expect(screen.queryByLabelText('Assessment evidence')).not.toBeInTheDocument();
         expect(screen.queryByRole('article')).not.toBeInTheDocument(); expect(request).toHaveBeenCalledTimes(2);
     });
     it('groups multiple installed versions into one CVE/source package warning', async () => {
@@ -94,7 +94,17 @@ describe('Linux CVE warnings panel', () => {
     });
     it.each(['feed_missing', 'inventory_unavailable', 'not_configured', 'unsupported'] as const)('does not present unknown %s state as zero warnings', async status => {
         const view = missingLinuxCVEView(); view.status = status; if (status === 'inventory_unavailable' || status === 'not_configured') view.inventory = null;
-        vi.mocked(request).mockResolvedValue(view); render(<LinuxCVEPanel deviceId={id}/>); expect(await screen.findByText('Warnings unavailable')).toBeVisible(); expect(screen.queryByText(/No package\/version matches/)).not.toBeInTheDocument(); expect(screen.queryByRole('article')).not.toBeInTheDocument();
+        vi.mocked(request).mockResolvedValue(view); render(<LinuxCVEPanel deviceId={id}/>);
+        expect(await screen.findByText('Warnings unavailable')).toBeVisible();
+        expect(screen.getByText({ feed_missing: 'Security data is missing for this distribution', inventory_unavailable: 'Package inventory is missing or unavailable', not_configured: 'Package inventory is not configured', unsupported: 'This distribution is outside the supported scope' }[status])).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Refresh assessment' })).toHaveClass('primary');
+        expect(screen.getByRole('button', { name: 'Update Debian security data' })).not.toHaveClass('primary');
+        expect(screen.queryByText(/No package\/version matches|^Assessed$/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('article')).not.toBeInTheDocument();
+        if (view.inventory) {
+            fireEvent.click(screen.getByText('Data sources and coverage'));
+            expect(screen.getByText('Inventory collected').nextElementSibling?.querySelector('time')).toHaveAttribute('datetime', view.inventory.collectedAt);
+        }
     });
     it('distinguishes evaluated empty output and stale retained matches', async () => {
         const empty = emptyLinuxCVEView(); const rendered = await show(empty); expect(screen.getByText(/No package\/version matches/)).toBeVisible(); expect(screen.getByText('Package warnings').previousElementSibling).toHaveTextContent('0');
@@ -135,8 +145,11 @@ describe('Linux CVE warnings panel', () => {
     });
     it('keeps a blocked saved assessment explicit without automatic retries', async () => {
         const view = incompleteLinuxCVEView(); view.report!.continuation.state = 'blocked'; view.report!.continuation.advancedCheckCount = 0;
-        await show(view); expect(screen.getByRole('alert')).toHaveTextContent('Processing cannot advance');
-        expect(screen.getByText(/Refresh to recheck the saved assessment/)).toBeVisible(); expect(request).toHaveBeenCalledTimes(1);
+        await show(view);
+        expect(screen.getByRole('alert')).toHaveTextContent('Processing cannot advance. Saved results remain incomplete. Refresh to retry when the cause is resolved.');
+        expect(screen.getByRole('button', { name: 'Refresh assessment' })).toBeEnabled();
+        expect(screen.queryByText(/Refresh to recheck the saved assessment/)).not.toBeInTheDocument();
+        expect(request).toHaveBeenCalledTimes(1);
     });
     it('uses lower bounds for vendor gaps only while checks remain pending', async () => {
         const view = incompleteLinuxCVEView(); view.report!.unassessedRecordCount = 2; view.report!.reasonCodes.push('vendor_fixed_version_unsupported');
@@ -188,7 +201,7 @@ describe('Linux CVE warnings panel', () => {
     it('distinguishes an uncertain disk commit and blocks further writes pending restart', async () => {
         const view = linuxCVEView(); view.feeds.outcome = 'failed'; view.feeds.failureReason = 'cache_commit_uncertain'; await show(view);
         expect(screen.getByText(/Security-data save uncertain/)).toBeVisible(); expect(screen.queryByText(/Any previous snapshot is retained/)).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Update security data' })).toBeDisabled(); expect(screen.getByRole('button', { name: 'Refresh assessment' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Update Debian security data' })).toBeDisabled(); expect(screen.getByRole('button', { name: 'Refresh assessment' })).toBeEnabled();
         fireEvent.click(screen.getByText('Manual JSON bundle import')); expect(screen.getByLabelText('Choose JSON bundle')).toBeDisabled(); expect(screen.getByRole('button', { name: 'Import bundle' })).toBeDisabled();
     });
     it('attributes Ubuntu data and its license under source details', async () => {
@@ -202,7 +215,7 @@ describe('Linux CVE warnings panel', () => {
         await show(); fireEvent.click(screen.getByText('Data sources and coverage')); expect(screen.getByText(/backports, PPAs and locally rebuilt/)).toBeVisible(); expect(screen.getByText(/Manual bundle origin and supplied fetch time are unverified/)).toBeVisible(); expect(screen.getByText(/Upstream publication freshness is unknown/)).toBeVisible();
     });
     it('provides German copy and never fetches without authenticated LAN scope', async () => {
-        setLocale('de', false); vi.mocked(request).mockResolvedValue(linuxCVEView()); const shown = render(<LinuxCVEPanel deviceId={id}/>); await screen.findByText('Begrenzte Abdeckung'); expect(screen.getByRole('button', { name: 'Sicherheitsdaten aktualisieren' })).toBeVisible(); shown.unmount(); vi.mocked(request).mockClear();
+        setLocale('de', false); vi.mocked(request).mockResolvedValue(linuxCVEView()); const shown = render(<LinuxCVEPanel deviceId={id}/>); await screen.findByText('Begrenzte Abdeckung'); expect(screen.getByRole('button', { name: 'Debian-Sicherheitsdaten aktualisieren' })).toBeVisible(); shown.unmount(); vi.mocked(request).mockClear();
         for (const context of [null, { ...operator, authenticated: false }, { ...operator, mode: 'development' as const }]) { vi.mocked(useOperator).mockReturnValue(context); const rendered = render(<LinuxCVEPanel deviceId={id}/>); expect(screen.queryByRole('button')).not.toBeInTheDocument(); rendered.unmount(); } expect(request).not.toHaveBeenCalled();
     });
 });
@@ -237,19 +250,19 @@ describe('explicit local-manager feed writes', () => {
     it.each(['sync', 'import'] as const)('retains a preflight denial across read refresh for %s', async kind => {
         await show(); if (kind === 'import') choose();
         vi.mocked(request).mockImplementation(async route => route === '/auth/session' ? { ...writeSession, loginMode: 'named', actorId: 'operator_0123456789abcdef0123456789abcdef' } : linuxCVEView());
-        fireEvent.click(screen.getByRole('button', { name: kind === 'sync' ? 'Update security data' : 'Import bundle' }));
+        fireEvent.click(screen.getByRole('button', { name: kind === 'sync' ? 'Update Debian security data' : 'Import bundle' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Access to update security data could not be confirmed');
         expect(document.body.textContent).not.toContain('The data update was not confirmed');
         expect(screen.queryByText('Selected bundle')).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Refresh assessment' })); await screen.findByRole('article');
-        expect(screen.queryByRole('button', { name: 'Update security data' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Update Debian security data' })).not.toBeInTheDocument();
         expect(screen.queryByText('Manual JSON bundle import')).not.toBeInTheDocument();
         expect(vi.mocked(request).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
     });
     it.each(['sync', 'import'] as const)('rejects a replacement shared session before %s', async kind => {
         await show(); if (kind === 'import') choose();
         vi.mocked(request).mockResolvedValue({ ...writeSession, expiresAt: '2026-10-05T09:00:00Z' });
-        fireEvent.click(screen.getByRole('button', { name: kind === 'sync' ? 'Update security data' : 'Import bundle' }));
+        fireEvent.click(screen.getByRole('button', { name: kind === 'sync' ? 'Update Debian security data' : 'Import bundle' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Access to update security data could not be confirmed');
         expect(document.body.textContent).not.toContain('The data update was not confirmed');
         expect(vi.mocked(request).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
@@ -258,10 +271,10 @@ describe('explicit local-manager feed writes', () => {
         await show();
         const { loginMode: _mode, actorId: _actor, capabilities: _capabilities, ...legacy } = writeSession;
         vi.mocked(request).mockImplementation(async route => route === '/auth/session' ? legacy : linuxCVEView());
-        fireEvent.click(screen.getByRole('button', { name: 'Update security data' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Update Debian security data' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Access to update security data could not be confirmed');
         fireEvent.click(screen.getByRole('button', { name: 'Refresh assessment' })); await screen.findByRole('article');
-        expect(screen.queryByRole('button', { name: 'Update security data' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Update Debian security data' })).not.toBeInTheDocument();
         expect(screen.queryByText('Manual JSON bundle import')).not.toBeInTheDocument();
         expect(vi.mocked(request).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
         expect(document.body.textContent).not.toContain('The data update was not confirmed');
@@ -269,10 +282,10 @@ describe('explicit local-manager feed writes', () => {
     it('treats explicit POST permission denial as rejected admission without an uncertain-save notice', async () => {
         await show();
         vi.mocked(request).mockImplementation(async route => { if (route === '/auth/session') return writeSession; throw new APIError('private reason', 403); });
-        fireEvent.click(screen.getByRole('button', { name: 'Update security data' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Update Debian security data' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Access to update security data could not be confirmed');
         expect(document.body.textContent).not.toContain('The data update was not confirmed'); expect(document.body.textContent).not.toContain('private reason');
-        expect(screen.queryByRole('button', { name: 'Update security data' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Update Debian security data' })).not.toBeInTheDocument();
         expect(vi.mocked(request).mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
     });
     it('discards a selected bundle and hides controls on permission loss without blocking reads', async () => {
@@ -280,7 +293,7 @@ describe('explicit local-manager feed writes', () => {
         vi.mocked(useOperator).mockReturnValue({ ...operator, loginMode: 'named', actorId: 'operator_0123456789abcdef0123456789abcdef' });
         rendered.rerender(<LinuxCVEPanel deviceId={id} sessionKey="one"/>);
         expect(screen.queryByRole('article')).not.toBeInTheDocument(); expect(screen.getByRole('alert')).toHaveTextContent('Operator access changed'); expect(screen.queryByText(/Selected bundle/)).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Update security data' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Update Debian security data' })).not.toBeInTheDocument();
         vi.mocked(useOperator).mockReturnValue(operator); rendered.rerender(<LinuxCVEPanel deviceId={id} sessionKey="one"/>);
         fireEvent.click(screen.getByRole('button', { name: 'Refresh assessment' })); await screen.findByRole('article');
         fireEvent.click(screen.getByText('Manual JSON bundle import')); expect(screen.getByRole('button', { name: 'Import bundle' })).toBeDisabled();
@@ -290,7 +303,7 @@ describe('explicit local-manager feed writes', () => {
         vi.useFakeTimers(); vi.mocked(request).mockResolvedValue(linuxCVEView());
         const rendered = render(<LinuxCVEPanel deviceId={id} sessionKey="one"/>); await flush();
         const preflight = defer<unknown>(); vi.mocked(request).mockReturnValue(preflight.promise);
-        fireEvent.click(screen.getByRole('button', { name: 'Update security data' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Update Debian security data' }));
         const signal = vi.mocked(request).mock.calls.at(-1)![1]!.signal as AbortSignal;
         if (transition === 'permission') { vi.mocked(useOperator).mockReturnValue({ ...operator, hasExplicitMetadata: false }); rendered.rerender(<LinuxCVEPanel deviceId={id} sessionKey="one"/>); }
         else if (transition === 'pagehide') act(() => window.dispatchEvent(new Event('pagehide')));
@@ -304,7 +317,7 @@ describe('explicit local-manager feed writes', () => {
     it('keeps a sent update uncertain and suppresses late success after permission loss', async () => {
         const rendered = await show(), post = defer<unknown>();
         vi.mocked(request).mockImplementation(async route => route === '/auth/session' ? writeSession : post.promise);
-        fireEvent.click(screen.getByRole('button', { name: 'Update security data' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Update Debian security data' }));
         await waitFor(() => expect(vi.mocked(request).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true));
         const signal = vi.mocked(request).mock.calls.at(-1)![1]!.signal as AbortSignal;
         vi.mocked(useOperator).mockReturnValue({ ...operator, hasExplicitMetadata: false }); rendered.rerender(<LinuxCVEPanel deviceId={id} sessionKey="one"/>);
@@ -321,7 +334,7 @@ describe('explicit local-manager feed writes', () => {
         render(<LinuxCVEPanel deviceId={id}/>); await flush();
         const pending = defer<unknown>();
         vi.mocked(request).mockImplementation(async route => route === '/auth/session' && sent ? writeSession : pending.promise);
-        fireEvent.click(screen.getByRole('button', { name: 'Update security data' })); await flush();
+        fireEvent.click(screen.getByRole('button', { name: 'Update Debian security data' })); await flush();
         expect(vi.mocked(request).mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(sent ? 1 : 0);
         const signal = vi.mocked(request).mock.calls.at(-1)![1]!.signal as AbortSignal;
         act(() => { if (transition === 'auth event') window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT)); else abortProtectedRequests(); });
@@ -368,7 +381,7 @@ describe('explicit local-manager feed writes', () => {
         expect(vi.mocked(request).mock.calls.filter(([route]) => route === path)).toHaveLength(2);
     });
     it('syncs only after clicking, posts fixed empty JSON and then rereads', async () => {
-        await show(); vi.mocked(request).mockImplementation(async route => route === '/auth/session' ? writeSession : route === '/security/cves/sync' ? linuxCVEView(true).feeds : linuxCVEView(true)); fireEvent.click(screen.getByRole('button', { name: 'Update security data' })); await screen.findByText('Debian security data updated in the local manager.'); await screen.findByRole('article');
+        await show(); vi.mocked(request).mockImplementation(async route => route === '/auth/session' ? writeSession : route === '/security/cves/sync' ? linuxCVEView(true).feeds : linuxCVEView(true)); fireEvent.click(screen.getByRole('button', { name: 'Update Debian security data' })); await screen.findByText('Debian security data updated in the local manager.'); await screen.findByRole('article');
         expect(vi.mocked(request).mock.calls.filter(([route]) => route === '/security/cves/sync')).toHaveLength(1); expect(request).toHaveBeenCalledWith('/security/cves/sync', expect.objectContaining({ method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'fixture-token' }, signal: expect.any(AbortSignal) }), LINUX_CVE_VIEW_BYTES);
     });
     it('selects a file without transmitting and sends original bytes only after import', async () => {
@@ -383,20 +396,20 @@ describe('explicit local-manager feed writes', () => {
         await show(); act(() => window.dispatchEvent(new Event('blur'))); choose(); act(() => window.dispatchEvent(new Event('focus'))); expect(screen.getByRole('button', { name: 'Import bundle' })).toBeEnabled(); expect(request).toHaveBeenCalledTimes(1);
     });
     it('does not post if the auth epoch changes during the CSRF read', async () => {
-        await show(); const session = defer<unknown>(); vi.mocked(request).mockReturnValue(session.promise); fireEvent.click(screen.getByRole('button', { name: 'Update security data' })); act(() => abortProtectedRequests()); await act(async () => session.resolve({ csrfToken: 'fixture-token' })); expect(vi.mocked(request).mock.calls.some(([route]) => route === '/security/cves/sync')).toBe(false); expect(screen.getByRole('alert')).toHaveTextContent('session has ended');
+        await show(); const session = defer<unknown>(); vi.mocked(request).mockReturnValue(session.promise); fireEvent.click(screen.getByRole('button', { name: 'Update Debian security data' })); act(() => abortProtectedRequests()); await act(async () => session.resolve({ csrfToken: 'fixture-token' })); expect(vi.mocked(request).mock.calls.some(([route]) => route === '/security/cves/sync')).toBe(false); expect(screen.getByRole('alert')).toHaveTextContent('session has ended');
     });
     it('aborts a sync on pagehide and never repeats an uncertain mutation', async () => {
-        await show(); const pending = defer<unknown>(); vi.mocked(request).mockImplementation(async route => route === '/auth/session' ? writeSession : route === '/security/cves/sync' ? pending.promise : linuxCVEView()); fireEvent.click(screen.getByRole('button', { name: 'Update security data' })); await waitFor(() => expect(vi.mocked(request).mock.calls.some(([route]) => route === '/security/cves/sync')).toBe(true)); const signal = vi.mocked(request).mock.calls.find(([route]) => route === '/security/cves/sync')![1]!.signal as AbortSignal; act(() => window.dispatchEvent(new Event('pagehide'))); expect(signal.aborted).toBe(true); await act(async () => pending.resolve(linuxCVEView(true).feeds)); expect(screen.queryByRole('article')).not.toBeInTheDocument(); expect(screen.getByRole('status')).toHaveTextContent('not confirmed'); act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))); await screen.findByRole('article'); expect(vi.mocked(request).mock.calls.filter(([route]) => route === '/security/cves/sync')).toHaveLength(1);
+        await show(); const pending = defer<unknown>(); vi.mocked(request).mockImplementation(async route => route === '/auth/session' ? writeSession : route === '/security/cves/sync' ? pending.promise : linuxCVEView()); fireEvent.click(screen.getByRole('button', { name: 'Update Debian security data' })); await waitFor(() => expect(vi.mocked(request).mock.calls.some(([route]) => route === '/security/cves/sync')).toBe(true)); const signal = vi.mocked(request).mock.calls.find(([route]) => route === '/security/cves/sync')![1]!.signal as AbortSignal; act(() => window.dispatchEvent(new Event('pagehide'))); expect(signal.aborted).toBe(true); await act(async () => pending.resolve(linuxCVEView(true).feeds)); expect(screen.queryByRole('article')).not.toBeInTheDocument(); expect(screen.getByRole('status')).toHaveTextContent('not confirmed'); act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))); await screen.findByRole('article'); expect(vi.mocked(request).mock.calls.filter(([route]) => route === '/security/cves/sync')).toHaveLength(1);
     });
     it('enforces the 60-second sync deadline without resubmitting', async () => {
         vi.useFakeTimers(); const pending = defer<unknown>(); vi.mocked(request).mockImplementation(async route => route === '/auth/session' ? writeSession : route === '/security/cves/sync' ? pending.promise : linuxCVEView()); render(<LinuxCVEPanel deviceId={id}/>); await flush();
-        fireEvent.click(screen.getByRole('button', { name: 'Update security data' })); await flush(); const signal = vi.mocked(request).mock.calls.find(([route]) => route === '/security/cves/sync')![1]!.signal as AbortSignal;
+        fireEvent.click(screen.getByRole('button', { name: 'Update Debian security data' })); await flush(); const signal = vi.mocked(request).mock.calls.find(([route]) => route === '/security/cves/sync')![1]!.signal as AbortSignal;
         await act(async () => vi.advanceTimersByTimeAsync(60000)); expect(signal.aborted).toBe(true); expect(screen.getByRole('alert')).toHaveTextContent('not confirmed'); await act(async () => pending.resolve(linuxCVEView(true).feeds)); expect(screen.queryByRole('article')).not.toBeInTheDocument(); expect(vi.mocked(request).mock.calls.filter(([route]) => route === '/security/cves/sync')).toHaveLength(1);
     });
     it('clears file selection when disclosure closes without sending', async () => {
         await show(); choose(); const details = screen.getByText('Manual JSON bundle import').closest('details')!; details.open = false; fireEvent(details, new Event('toggle')); await flush(); details.open = true; fireEvent(details, new Event('toggle')); await flush(); expect(screen.getByRole('button', { name: 'Import bundle' })).toBeDisabled(); expect(request).toHaveBeenCalledTimes(1);
     });
     it('reports write errors without leaking server detail or retrying writes', async () => {
-        await show(); vi.mocked(request).mockImplementation(async route => { if (route === '/auth/session') return writeSession; throw new APIError('/private/secret', 429, 'storage_busy'); }); fireEvent.click(screen.getByRole('button', { name: 'Update security data' })); expect(await screen.findByRole('alert')).toHaveTextContent('manager is busy'); expect(document.body.textContent).not.toContain('/private/secret'); expect(vi.mocked(request).mock.calls.filter(([route]) => route === '/security/cves/sync')).toHaveLength(1);
+        await show(); vi.mocked(request).mockImplementation(async route => { if (route === '/auth/session') return writeSession; throw new APIError('/private/secret', 429, 'storage_busy'); }); fireEvent.click(screen.getByRole('button', { name: 'Update Debian security data' })); expect(await screen.findByRole('alert')).toHaveTextContent('manager is busy'); expect(document.body.textContent).not.toContain('/private/secret'); expect(vi.mocked(request).mock.calls.filter(([route]) => route === '/security/cves/sync')).toHaveLength(1);
     });
 });

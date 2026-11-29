@@ -135,9 +135,11 @@ export function IncidentWorkQueue({ devices, sessionKey, linux, scope, onScope, 
                 </header>
                 {rows.length > 0 && scope === 'all' && <dl className="incident-source-tallies queue-outcomes"><div><dt>{c.openOutcome}</dt><dd>{outcomes.open}</dd></div><div><dt>{c.recoveredOutcome}</dt><dd>{outcomes.recovered}</dd></div><div><dt>{c.stoppedOutcome}</dt><dd>{outcomes.stopped}</dd></div></dl>}
                 {rows.length ? <ul className="incident-queue-list">{rows.map(row => <li key={row.identity} className="incident-queue-entry">
-                    <div className="incident-queue-label"><span>{c[row.source]}</span><span>{row.seenAt ? c.acknowledged : c.unacknowledged}</span></div>
                     {row.platform === 'linux' && linuxView
-                        ? <InvestigationList view={{ ...linuxView, items: [row.item] }} devices={devices}/>
+                        ? <>
+                            <div className="incident-queue-label"><span>{c[row.source]}</span><span>{row.seenAt ? c.acknowledged : c.unacknowledged}</span></div>
+                            <InvestigationList view={{ ...linuxView, items: [row.item] }} devices={devices}/>
+                        </>
                         : row.platform === 'windows' && windowsView
                             ? <WindowsIncidentReadOnlyRow item={row.item} name={windowsDeviceLabel(row.item.deviceId, names, deviceIds, c.unnamed)} serverNow={windowsView.serverNow} age={windows.age}/>
                             : null}

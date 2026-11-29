@@ -37,21 +37,21 @@ describe('journal visible suspension and safe resume, synthetic only', () => {
         const fetch = server(); await mount(); act(() => window.dispatchEvent(new Event('blur'))); expect(screen.getByRole('status')).toHaveTextContent('Content paused'); act(() => window.dispatchEvent(new Event('focus'))); await flush();
         expect(screen.getByText('Invented row 0')).toBeVisible(); expect(screen.getByLabelText('Exact service unit')).toBeEnabled(); expect(fetch.mock.calls.filter(([url]) => url === '/api/auth/session')).toHaveLength(4); expect(fetch.mock.calls.filter(([url]) => url === root)).toHaveLength(2); noMutation(fetch);
     });
-    it('keeps the disabled draft form while resumed status is held, and clears search and acknowledgements', async () => {
+    it('hides the disabled draft form while resumed status is held, and clears search and acknowledgements', async () => {
         let hold = false, finish!: (value: Response) => void; const fetch = server(() => false, url => hold && url === root ? new Promise<Response>(resolve => { finish = resolve; }) : undefined); await mount();
         openAdvanced(); fireEvent.change(screen.getByLabelText('Exact service unit'), { target: { value: 'draft.service' } }); fireEvent.change(screen.getByLabelText('Search captured messages'), { target: { value: 'private search draft' } }); fireEvent.click(screen.getByRole('button', { name: 'Fetch logs' })); fireEvent.click(screen.getByRole('checkbox'));
         act(() => window.dispatchEvent(new Event('blur'))); hold = true; fireEvent.click(screen.getByRole('button', { name: 'Refresh status' })); await flush();
         expect(screen.getByRole('status')).toHaveTextContent('Reading journal status'); expect(screen.getByLabelText('Exact service unit')).toHaveValue('draft.service'); expect(screen.getByLabelText('Exact service unit')).toBeDisabled(); expect(screen.queryByRole('dialog', { name: 'Review log request' })).not.toBeInTheDocument(); expect(screen.queryByRole('checkbox')).not.toBeInTheDocument(); expect(screen.queryByRole('table')).not.toBeInTheDocument(); expect(screen.queryByLabelText('Search captured messages')).not.toBeInTheDocument();
-        await act(async () => finish(json(journalView()))); expect(screen.getByText('Invented row 0')).toBeVisible(); expect(screen.getByLabelText('Search captured messages')).toHaveValue(''); fireEvent.click(screen.getByRole('button', { name: 'Fetch logs' })); expect(screen.getByRole('checkbox')).not.toBeChecked(); fireEvent.click(screen.getByRole('button', { name: 'Back' })); noMutation(fetch);
+        await act(async () => finish(json(journalView()))); expect(screen.getByText('Invented row 0')).toBeVisible(); expect(screen.getByLabelText('Search captured messages')).toHaveValue(''); openAdvanced(); fireEvent.click(screen.getByRole('button', { name: 'Fetch logs' })); expect(screen.getByRole('checkbox')).not.toBeChecked(); fireEvent.click(screen.getByRole('button', { name: 'Back' })); noMutation(fetch);
     });
     it('never refreshes while hidden and rechecks access before visibility restoration', async () => {
         const fetch = server(); await mount(); const calls = fetch.mock.calls.length, visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'); act(() => document.dispatchEvent(new Event('visibilitychange')));
         fireEvent.click(screen.getByRole('button', { name: 'Refresh status' })); await flush(); expect(fetch).toHaveBeenCalledTimes(calls); expect(screen.getByLabelText('Exact service unit')).toBeDisabled(); expect(screen.queryByRole('table')).not.toBeInTheDocument();
         visibility.mockReturnValue('visible'); act(() => document.dispatchEvent(new Event('visibilitychange'))); await flush(); expect(screen.getByText('Invented row 0')).toBeVisible(); expect(fetch.mock.calls.filter(([url]) => url === '/api/auth/session')).toHaveLength(4); noMutation(fetch);
     });
-    it('shows an error with disabled form on resumed read failure and safely recovers by explicit refresh', async () => {
+    it('shows an error with the draft hidden on resumed read failure and safely recovers by explicit refresh', async () => {
         let fail = false; const fetch = server(() => false, url => fail && url === root ? json({ error: { code: 'storage_busy' } }, 503) : undefined); await mount(); act(() => window.dispatchEvent(new Event('blur'))); fail = true; act(() => window.dispatchEvent(new Event('focus'))); await flush();
-        expect(screen.getByRole('alert')).toHaveTextContent('could not be read'); expect(screen.getByLabelText('Exact service unit')).toBeVisible(); expect(screen.getByLabelText('Exact service unit')).toBeDisabled(); expect(screen.queryByRole('table')).not.toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent('could not be read'); expect(screen.getByLabelText('Exact service unit')).not.toBeVisible(); expect(screen.getByLabelText('Exact service unit')).toBeDisabled(); expect(screen.queryByRole('table')).not.toBeInTheDocument();
         fail = false; fireEvent.click(screen.getByRole('button', { name: 'Refresh status' })); await flush(); expect(screen.getByText('Invented row 0')).toBeVisible(); noMutation(fetch);
     });
     it('cannot resume after operator session denial', async () => {
@@ -72,11 +72,13 @@ describe('journal visible suspension and safe resume, synthetic only', () => {
     });
     it('accepted plus unavailable after resume requires a changed read response, not client cancel', async () => {
         let unavailable = false; const fetch = server(() => unavailable); await mount(); act(() => window.dispatchEvent(new Event('blur'))); unavailable = true; act(() => window.dispatchEvent(new Event('focus'))); await flush();
-        expect(screen.getByText('Captured content unavailable')).toBeVisible(); expect(screen.getByText(/Retained content is unavailable/)).toBeVisible(); expect(document.body.textContent).not.toContain('restart'); expect(screen.getByLabelText('Exact service unit')).toBeVisible(); expect(screen.queryByRole('table')).not.toBeInTheDocument(); expect(fetch.mock.calls.filter(([url]) => url === `${root}/query`)).toHaveLength(1); noMutation(fetch);
+        expect(screen.getByText('Captured content unavailable')).toBeVisible(); expect(screen.getByText(/Retained content is unavailable/)).toBeVisible(); expect(document.body.textContent).not.toContain('restart'); expect(screen.getByLabelText('Exact service unit')).not.toBeVisible(); openAdvanced(); expect(screen.getByLabelText('Exact service unit')).toBeVisible(); expect(screen.queryByRole('table')).not.toBeInTheDocument(); expect(fetch.mock.calls.filter(([url]) => url === `${root}/query`)).toHaveLength(1); noMutation(fetch);
     });
 });
 
 function openAdvanced() {
+    const capture = document.querySelector<HTMLDetailsElement>('.journal-new-query:not([hidden])');
+    if (capture && !capture.open) fireEvent.click(capture.querySelector('summary')!);
     const summary = screen.getByText(/^(Advanced|Erweitert)$/, { selector: 'summary' });
     if (!summary.closest('details')!.open) fireEvent.click(summary);
 }

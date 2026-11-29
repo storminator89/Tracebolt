@@ -101,6 +101,26 @@ describe('source-qualified comparison model', () => {
 });
 
 describe('complete local incident-comparison workflow', () => {
+    it.each([
+        { scene: 'active', seen: 'Not seen', sourceStatus: 'Needs attention' },
+        { scene: 'unknown', seen: 'Seen', sourceStatus: 'Unknown' },
+    ] as const)('shows one Windows source and Seen status for $scene with separate lifecycle and evidence', ({ scene, seen, sourceStatus }) => {
+        const view = completeIncidentFixture(scene);
+        windows = { ...windows, view };
+        render(<IncidentWorkQueue {...props()}/>);
+
+        const row = screen.getByText('Source: Complete service inventory').closest('.incident-queue-entry') as HTMLElement;
+        const summary = within(row).getByRole('article');
+        expect(row.querySelector('.incident-queue-label')).toBeNull();
+        expect(within(summary).getAllByText(seen, { exact: true })).toHaveLength(1);
+        expect(within(summary).getByText('Active', { exact: true })).toBeVisible();
+        expect(within(summary).getByText(`Source status: ${sourceStatus}`)).toBeVisible();
+        expect(within(summary).getByText('Times and evidence')).toBeVisible();
+        expect(within(row).getByRole('checkbox', { name: /^Compare episode: Windows complete service inventory/ })).toBeEnabled();
+        expect(request).not.toHaveBeenCalled();
+        expect(mutate).not.toHaveBeenCalled();
+    });
+
     it('selects two exact episodes, compares original chronology, closes/reopens and clears without requests or writes', () => {
         const p = props(); render(<IncidentWorkQueue {...p}/>);
         expect(within(panel()).queryByRole('button', { name: 'Open comparison' })).not.toBeInTheDocument();

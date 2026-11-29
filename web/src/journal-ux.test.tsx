@@ -123,6 +123,8 @@ it.each(['*.service', '../unsafe.service', 'example.socket', '<script>.service']
 });
 
 function openAdvanced() {
+    const capture = document.querySelector<HTMLDetailsElement>('.journal-new-query:not([hidden])');
+    if (capture && !capture.open) fireEvent.click(capture.querySelector('summary')!);
     const summary = screen.getByText(/^(Advanced|Erweitert)$/, { selector: 'summary' });
     if (!summary.closest('details')!.open) fireEvent.click(summary);
 }

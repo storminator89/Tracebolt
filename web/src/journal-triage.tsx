@@ -34,16 +34,20 @@ function JournalTriage({ page }: { page: JournalPage }) {
     const counts = Array.from({ length: 8 }, (_, level) => page.rows.filter(row => row.priority === level).length);
     const rows = journalPageRows(page.rows, priority, order), groups = grouped ? journalMessageGroups(rows) : [];
     const search = page.search || page.query.search || '';
+    const customized = priority !== null || order !== 'source' || grouped;
     const reset = () => { setPriority(null); setOrder('source'); setGrouped(false); };
     return <section className="journal-triage" aria-labelledby={`${id}-title`}>
-        <header><h4 id={`${id}-title`}>{c.title}</h4><button type="button" className="button small" disabled={priority === null && order === 'source' && !grouped} onClick={reset}>{c.reset}</button></header>
-        <p className="journal-muted" id={`${id}-scope`}>{c.scope}</p>
-        <fieldset className="journal-triage-severities" aria-describedby={`${id}-scope`}><legend>{c.severity}</legend>
-            <button type="button" className="button small" aria-pressed={priority === null} onClick={() => setPriority(null)}>{c.all} ({page.rows.length})</button>
-            {counts.map((count, level) => <button key={level} type="button" className={`button small journal-priority-${level}`} disabled={count === 0} aria-pressed={priority === level} onClick={() => setPriority(level)}>{level} · {c.levels[level]} ({count})</button>)}
-        </fieldset>
-        <div className="journal-triage-controls"><label>{c.view}<select value={grouped ? 'groups' : 'rows'} onChange={event => setGrouped(event.target.value === 'groups')}><option value="rows">{c.rows}</option><option value="groups">{c.groups}</option></select></label><label>{c.order}<select value={order} onChange={event => setOrder(event.target.value as JournalPageOrder)}><option value="source">{c.source}</option><option value="oldest">{c.oldest}</option><option value="newest">{c.newest}</option></select></label></div>
-        <p className="journal-triage-summary" role="status">{rows.length} {c.shown} {c.of} {page.rows.length} {c.page}{grouped && ` · ${groups.length} ${c.matches}`}</p>
+        <details className="journal-triage-filters">
+            <summary id={`${id}-title`}>{c.title}</summary>
+            <p className="journal-muted" id={`${id}-scope`}>{c.scope}</p>
+            <fieldset className="journal-triage-severities" aria-describedby={`${id}-scope`}><legend>{c.severity}</legend>
+                <button type="button" className="button small" aria-pressed={priority === null} onClick={() => setPriority(null)}>{c.all} ({page.rows.length})</button>
+                {counts.map((count, level) => <button key={level} type="button" className={`button small journal-priority-${level}`} disabled={count === 0} aria-pressed={priority === level} onClick={() => setPriority(level)}>{level} · {c.levels[level]} ({count})</button>)}
+            </fieldset>
+            <div className="journal-triage-controls"><label>{c.view}<select value={grouped ? 'groups' : 'rows'} onChange={event => setGrouped(event.target.value === 'groups')}><option value="rows">{c.rows}</option><option value="groups">{c.groups}</option></select></label><label>{c.order}<select value={order} onChange={event => setOrder(event.target.value as JournalPageOrder)}><option value="source">{c.source}</option><option value="oldest">{c.oldest}</option><option value="newest">{c.newest}</option></select></label></div>
+            <button type="button" className="button small" disabled={!customized} onClick={reset}>{c.reset}</button>
+        </details>
+        <p className="journal-triage-summary" role="status" hidden={!customized}>{rows.length} {c.shown} {c.of} {page.rows.length} {c.page}{grouped && ` · ${groups.length} ${c.matches}`}</p>
         {grouped && <p className="journal-muted">{c.equality}</p>}
         {rows.length === 0 ? <p>{c.empty}</p> : grouped ? <ul className="journal-message-groups">{groups.map(group => <li key={group.key}>
             <div className="journal-message-group-heading"><strong>{group.rows.length} {c.count}</strong><span className={`journal-priority journal-priority-${group.first.row.priority}`}>{group.first.row.priority} · {c.levels[group.first.row.priority]}</span></div>
