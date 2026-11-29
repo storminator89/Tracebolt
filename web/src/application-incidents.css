@@ -24,6 +24,24 @@
 .application-incident-monitoring_stopped { border-inline-start: 3px solid var(--secondary); }
 
 .application-incidents-workspace { padding: 20px 24px; min-width: 0; }
-.application-incidents-workspace h2 { margin-block: 0 .75rem; font-size: 16px; }
+.application-incidents-workspace-header,
+.application-incident-row-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; }
+.application-incidents-workspace h2 { margin: 0; font-size: 16px; scroll-margin-block-start: var(--space-md); }
+.application-incidents-workspace h3 { margin: .875rem 0 .5rem; font-size: 14px; }
 .application-incidents-workspace > p { font-size: 13px; line-height: 1.6; }
+.application-incidents-workspace .application-incident-list,
+.application-incidents-workspace .application-incident-checks { margin-block: .5rem; }
+.application-incidents-workspace .application-incident-card { margin-block: .5rem; }
+.application-incident-row-heading { align-items: baseline; overflow-wrap: anywhere; }
+.application-incident-row-heading h4 { margin: 0; font-size: 15px; }
+.application-incident-state { padding: .15rem .5rem; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-weight: 600; }
+.application-incident-open .application-incident-state { border-color: var(--warning); }
+.application-incident-recovered .application-incident-state { border-color: var(--accent); }
+.application-incident-row-result { margin: .375rem 0; font-size: 14px; }
+.application-incident-row-result > span { color: var(--secondary); }
+.application-incident-row-context { display: flex; flex-wrap: wrap; gap: .25rem .875rem; padding: 0; margin: .5rem 0 0; list-style: none; font-size: 12px; color: var(--secondary); }
+.application-incident-disclosure { margin-top: .5rem; border-top: 1px solid var(--line); }
+.application-incident-disclosure > summary { align-content: center; min-height: 40px; cursor: pointer; font-size: 13px; overflow-wrap: anywhere; }
+.application-incident-scope { margin-top: .75rem; }
+.application-incident-disclosure > p { font-size: 13px; }
 @media (max-width: 600px) { .application-incidents-workspace { padding: 16px; } }

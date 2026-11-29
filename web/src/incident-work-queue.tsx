@@ -156,10 +156,9 @@ export function IncidentWorkQueue({ devices, sessionKey, linux, scope, onScope, 
                 </div>
             </section>
         </section>
-        <section className="incident-queue-area" aria-labelledby="application-incidents-heading">
-            <h2 id="application-incidents-heading" tabIndex={-1}>{c.applicationIncidents}</h2>
-            <ApplicationIncidentWorkspace/>
-        </section>
+        <div className="incident-queue-area">
+            <ApplicationIncidentWorkspace headingId="application-incidents-heading"/>
+        </div>
         <section className="incident-queue-area" aria-labelledby="incident-sources-heading">
             <h2 id="incident-sources-heading" tabIndex={-1}>{c.sources}</h2>
             <div className="incident-queue-sources">
