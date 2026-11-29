@@ -9,3 +9,7 @@
     overflow-wrap: anywhere;
     user-select: text;
 }
+
+.fleet-duplicate-report {
+    display: grid;
+}

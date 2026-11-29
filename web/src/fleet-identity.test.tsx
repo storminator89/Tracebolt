@@ -10,7 +10,7 @@ import type { FleetIdentityView } from './fleet-identity-types';
 import { emptyEndpointView, endpointComplete, endpointDevice, endpointFailed, endpointView } from './endpoint-identity-fixtures';
 import { setLocale } from './i18n';
 import type { Device } from './types';
-import { defaultFilters, filterDevices } from './utils';
+import { defaultFilters, filterDevices, fullDate } from './utils';
 const response = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
 const fleet = (): FleetIdentityView => ({ schemaVersion: 'tracebolt.fleet-endpoint-identity.v1', serverNow: endpointView().serverNow, items: [endpointView()] });
 function device(id = endpointDevice): Device {
@@ -79,6 +79,44 @@ describe('bounded fleet identity', () => {
   expect(screen.queryByText(`Device ID …a${suffix}`)).not.toBeInTheDocument();
   expect(screen.getByText(`Device ID …b${suffix}`)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: `Open details: Device ID …b${suffix}` }));
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(second);
+ });
+ it('distinguishes duplicate reported hostnames while preserving recorded report time and exact row routing', () => {
+  const suffix = '01234567';
+  const first = { ...device(`agent_${'a'.repeat(24)}${suffix}`), lastSeen: '2026-10-04T11:59:01Z' };
+  const second = { ...device(`agent_${'b'.repeat(24)}${suffix}`), lastSeen: '2026-10-04T11:59:02Z' };
+  const unique = device();
+  const devices = [first, second, unique];
+  const value = fleet();
+  value.items = devices.map((entry, index) => {
+   const item = endpointView();
+   item.deviceId = entry.id;
+   item.latest!.reportedHostname.value = ['Fixture-Shared', 'fixture-shared', 'fixture-linux'][index];
+   return item;
+  }).sort((a, b) => a.deviceId.localeCompare(b.deviceId, 'en'));
+  expect(validFleetIdentityView(value)).toBe(true);
+  const identities = fleetIdentityProjection(value, 0), onSelect = vi.fn();
+  const { rerender } = render(<DeviceTable devices={devices} allDevices={devices} identities={identities} onSelect={onSelect}/>);
+  expect(screen.getByRole('columnheader', { name: 'Last report' })).toBeVisible();
+
+  for (const [entry, hostname, prefix] of [[first, 'Fixture-Shared', 'a'], [second, 'fixture-shared', 'b']] as const) {
+   const reference = `Device ID …${prefix}${suffix}`;
+   const row = screen.getByText(reference).closest('tr')!;
+   expect(within(row).getByText(hostname)).toBeVisible();
+   expect(within(row).getByText('192.0.2.19')).toBeVisible();
+   expect(within(row).getByText(fullDate(entry.lastSeen))).toHaveAttribute('datetime', entry.lastSeen);
+   expect(within(row).getByRole('button', { name: `Open details: ${hostname} · ${reference}` })).toBeVisible();
+  }
+  const uniqueRow = screen.getByText('fixture-linux').closest('tr')!;
+  expect(within(uniqueRow).queryByText(/^Device ID /)).not.toBeInTheDocument();
+  expect(within(uniqueRow).getByRole('button', { name: 'Open details: fixture-linux' })).toBeVisible();
+
+  const filtered = filterDevices(devices, { ...defaultFilters, query: second.id }, identities);
+  rerender(<DeviceTable devices={filtered} allDevices={devices} compactRows identities={identities} onSelect={onSelect}/>);
+  const row = screen.getByText(`Device ID …b${suffix}`).closest('tr')!;
+  expect(row.querySelector('.device-row-report .sr-only')).toBeNull();
+  expect(row.querySelector('.device-row-report')).toHaveTextContent(`Last report ${fullDate(second.lastSeen)}`);
+  fireEvent.click(within(row).getByRole('button', { name: `Open details: fixture-shared · Device ID …b${suffix}` }));
   expect(onSelect).toHaveBeenCalledExactlyOnceWith(second);
  });
  it('renders hostile text inertly and distinguishes missing hostname, partial addresses, denied reads and successful emptiness', async () => {

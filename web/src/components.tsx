@@ -1,4 +1,4 @@
-import { ReportTime } from './report-time';
+import { ReportTime, reportTimestamp } from './report-time';
 import { FleetIdentityName } from './fleet-identity';
 import { shortDeviceId } from './device-id-label';
 import { emptyFleetIdentity } from './fleet-identity-types';
@@ -60,14 +60,20 @@ export function DeviceTable({ devices, allDevices = devices, onSelect, overview 
 }) {
     const [locale] = useLocale();
     const lan = devices.some(device => device.source === 'lan' && !device.synthetic);
-    const lanDeviceIds = allDevices.filter(device => device.source === 'lan' && !device.synthetic).map(device => device.id);
+    const lanDeviceIds = [...new Set(allDevices.filter(device => device.source === 'lan' && !device.synthetic).map(device => device.id))];
+    const hostnameCounts = new Map<string, number>();
+    for (const id of lanDeviceIds) {
+        const hostname = identities.get(id)?.hostname?.toLowerCase();
+        if (hostname) hostnameCounts.set(hostname, (hostnameCounts.get(hostname) ?? 0) + 1);
+    }
     const deviceIdLabel = locale === 'de' ? 'Geräte-ID' : 'Device ID';
+    const reportLabel = locale === 'de' ? 'Letzte Meldung' : 'Last report';
     return <div className="table-scroll">
         <table className={`device-table ${overview ? 'overview-table' : ''}`}>
             <thead><tr>
                 <th>{t("Gerät")}</th>
                 <th>{lan ? locale === 'de' ? 'Gesamtzustand' : 'Overall health' : t("Status")}</th>
-                {!compactRows && <th className={overview ? "hide-mobile" : "fleet-report-column"}>{t("Zuletzt gesehen")}</th>}
+                {!compactRows && <th className={overview ? "hide-mobile" : "fleet-report-column"}>{lan ? reportLabel : t("Zuletzt gesehen")}</th>}
                 <th className="hide-medium">{t("Betriebssystem")}</th>
                 {!overview && <th className="hide-medium">CPU</th>}
                 <th className="hide-small">{t("Arbeitsspeicher")}</th>
@@ -77,23 +83,27 @@ export function DeviceTable({ devices, allDevices = devices, onSelect, overview 
             <tbody>{devices.map(device => {
                 const identity = identities.get(device.id);
                 const lanDevice = device.source === 'lan' && !device.synthetic;
-                const reference = lanDevice && !identity?.hostname ? `${deviceIdLabel} ${shortDeviceId(device.id, lanDeviceIds)}` : undefined;
+                const hostname = identity?.hostname;
+                const duplicateHostname = Boolean(lanDevice && hostname && (hostnameCounts.get(hostname.toLowerCase()) ?? 0) > 1);
+                const reference = lanDevice && (!hostname || duplicateHostname) ? `${deviceIdLabel} ${shortDeviceId(device.id, lanDeviceIds)}` : undefined;
+                const actionName = hostname && reference ? `${hostname} · ${reference}` : hostname || reference || device.name;
+                const showReportLabel = duplicateHostname && reportTimestamp(device.lastSeen);
                 return <tr key={device.id}>
                     <td>{lanDevice
                         ? <div className="fleet-device-cell"><OSIcon platform={device.platform}/><FleetIdentityName identity={identity} deviceId={device.id} reference={reference} group={device.group}/></div>
                         : <button className="device-name-button" onClick={() => onSelect(device)}><OSIcon platform={device.platform}/><span><strong>{device.name}</strong>{device.ip && <span className="fleet-identity-addresses mono">{device.ip}</span>}<span className="device-subline"><span>{device.group}</span><Source synthetic={device.synthetic} source={device.source} compact/></span></span></button>}
                         {(compactRows || overview) && <div className={overview ? 'overview-device-report device-row-report' : 'device-row-report'}>
                             {overview && device.source === 'lan' && !device.synthetic && <Source synthetic={false} source="lan" compact/>}
-                            <span><span className="sr-only">{locale === 'de' ? 'Letzte Meldung ' : 'Last report '}</span><ReportTime device={device} available={reportsAvailable}/></span>
+                            <span className={showReportLabel ? 'fleet-duplicate-report' : undefined}><span className={showReportLabel ? undefined : 'sr-only'}>{reportLabel}{' '}</span><ReportTime device={device} full={duplicateHostname} available={reportsAvailable}/></span>
                         </div>}
                     </td>
                     <td className="device-row-status"><Status status={device.status} source={device.source} synthetic={device.synthetic}/></td>
-                    {!compactRows && <td className={overview ? "hide-mobile" : "fleet-report-column"}><ReportTime device={device} available={reportsAvailable} className={device.status === 'stale' ? 'text-warning' : 'text-secondary'}/></td>}
+                    {!compactRows && <td className={overview ? "hide-mobile" : "fleet-report-column"}><ReportTime device={device} full={duplicateHostname} available={reportsAvailable} className={device.status === 'stale' ? 'text-warning' : 'text-secondary'}/></td>}
                     <td className="hide-medium"><span className="os-label">{device.os}</span></td>
                     {!overview && <td className="hide-medium"><MetricValue metric={device.cpu} compact/></td>}
                     <td className="hide-small"><MetricValue metric={device.memory} compact/></td>
                     <td className="hide-small"><MetricValue metric={device.disk} compact/></td>
-                    <td className="row-arrow"><button className={`icon-button row-open ${overview ? '' : 'fleet-open-device'}`} aria-label={t("{0}: Details öffnen", { "0": identity?.hostname || reference || device.name })} onClick={() => onSelect(device)}>
+                    <td className="row-arrow"><button className={`icon-button row-open ${overview ? '' : 'fleet-open-device'}`} aria-label={t("{0}: Details öffnen", { "0": actionName })} onClick={() => onSelect(device)}>
                         {!overview && <span>{locale === 'de' ? 'Öffnen' : 'Open'}</span>}<ChevronRight size={17}/>
                     </button></td>
                 </tr>;
