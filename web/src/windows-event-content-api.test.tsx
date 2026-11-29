@@ -356,7 +356,8 @@ describe('real event-content hook, API and Logs integration', () => {
         transform = v => ({ ...v, extra: 'private-field' }); await setup(); select(); submit(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private-field'); expect(document.querySelector('.windows-event-message')).toBeNull();
     });
     it('lets named read users inspect event headers without probing or requesting message text', async () => {
-        render(<WindowsLogsPanel resource={inventory()} contentAccess={{ ...access, admin: false }}/>);
+        const observer = { ...access, admin: false }, sample = inventory();
+        const ui = render(<WindowsLogsPanel resource={sample} contentAccess={observer}/>);
         const details = screen.getByRole('button', { name: 'Event details · Application 18446744073709551615' });
         fireEvent.click(details);
         await flush();
@@ -366,10 +367,14 @@ describe('real event-content hook, API and Logs integration', () => {
         expect(viewer).toHaveTextContent('Sign in as an administrator to read message text.');
         expect(within(viewer).getAllByRole('button')).toHaveLength(1);
         expect(screen.queryByRole('checkbox')).toBeNull();
+        ui.rerender(<WindowsLogsPanel resource={{ ...sample, events: null, status: null, loading: true }} contentAccess={observer}/>);
+        ui.rerender(<WindowsLogsPanel resource={sample} contentAccess={observer}/>);
+        const refreshedDetails = screen.getByRole('button', { name: 'Event details · Application 18446744073709551615' });
+        expect(refreshedDetails).not.toBe(details);
         fireEvent.click(within(viewer).getByRole('button', { name: 'Close' }));
         await flush();
         expect(viewer).not.toBeInTheDocument();
-        expect(details.closest('tr')).toHaveFocus();
+        expect(refreshedDetails.closest('tr')).toHaveFocus();
         expect(calls).toHaveLength(0);
     });
     it('rejects opaque session replacement and state rollback', async () => {
