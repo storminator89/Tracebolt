@@ -1,0 +1,58 @@
+.windows-update-job-review,
+.windows-update-job-result {
+    display: grid;
+    gap: var(--space-xs);
+    min-width: 0;
+    margin-block: var(--space-sm);
+}
+.windows-update-job-review {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-section);
+    padding: var(--space-sm);
+    background: var(--panel);
+}
+.windows-update-job-result { padding-block: var(--space-xs); }
+.windows-update-job-summary,
+.windows-update-job-actions {
+    display: flex;
+    align-items: start;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-md);
+}
+.windows-update-job-summary { justify-content: space-between; }
+.windows-update-job-summary > div { min-width: 0; }
+.windows-update-job-summary h4 { margin: 0; font-size: var(--text-body); }
+.windows-update-job-name {
+    margin-block-start: var(--space-2xs);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.windows-update-job-identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-xs);
+}
+.windows-update-job-time,
+.windows-update-job-identity {
+    color: var(--secondary);
+    font-size: var(--text-meta);
+}
+.windows-update-job-time time {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.windows-update-job-summary + .windows-inventory-scope,
+.windows-update-job-result > .windows-inventory-scope { margin-block-start: 0; padding-block: var(--space-xs); }
+.windows-update-job-review .windows-update-job-ack { margin-block: var(--space-2xs); }
+.windows-update-job-review .windows-update-job-actions .button.primary:disabled {
+    opacity: 1;
+    color: var(--secondary);
+    background: var(--panel-soft);
+    border-color: var(--line-strong);
+}
+@media (max-width: 600px) {
+    .windows-update-job-actions { gap: var(--space-xs); }
+    .windows-update-job-actions .button { min-height: 44px; }
+}

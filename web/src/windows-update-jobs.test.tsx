@@ -31,7 +31,10 @@ describe('selected cached Windows update jobs',()=>{
   const setup=screen.getByText(de?'Update-Einrichtung & Grenzen':'Update setup & limits',{selector:'summary'});
   expect(readiness.closest('details')).not.toHaveAttribute('open');expect(setup.closest('details')).not.toHaveAttribute('open');
   expect(screen.queryByText(de?'Installationsdetails':'Installation details')).toBeNull();
-  expect(screen.getByText(de?/Prüfung gültig bis/:/Review expires/)).toBeVisible();
+  expect(screen.getByRole('heading',{name:de?'Installation prüfen':'Review installation'})).toBeVisible();
+  expect(screen.getByText('Cached fixture update',{exact:true})).toBeVisible();
+  expect(screen.getByText(selection.updateId,{selector:'code'})).toBeVisible();
+  expect(screen.getByText(de?/Prüfung gültig bis/:/Review expires/).querySelector('time')).toHaveAttribute('datetime',new Date((seconds+60)*1000).toISOString());
   expect(screen.getByRole('checkbox',{name:de?/mögliche Unterbrechungen/:/possible interruption/})).toBeVisible();
   expect(screen.getByRole('checkbox')).not.toBeChecked();expect(screen.getByRole('button',{name:de?'Dieses Update einmal freigeben':'Approve this update once'})).toBeDisabled();
   fireEvent.click(readiness);expect(screen.getByText(de?/Lizenz bereits angenommen/:/license already accepted/)).toBeVisible();
@@ -44,6 +47,8 @@ describe('selected cached Windows update jobs',()=>{
   vi.mocked(request).mockImplementation(async path=>structuredClone(path==='/auth/session'?session:result) as never);await open();
   expect(screen.getByText(de?/Die Antwort ist unbestätigt/:/The response is unconfirmed/)).toBeVisible();
   expect(screen.getByText(de?/Es belegt keine vollständige Patch-Abdeckung/:/does not establish whole-device patch coverage/)).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent('Cached fixture update · Revision 3');
+  expect(screen.getByRole('status').querySelector('time')).toHaveAttribute('datetime',new Date(seconds*1000).toISOString());
   expect(screen.getByText(de?'Auftragsdetails':'Job details',{selector:'summary'}).closest('details')).not.toHaveAttribute('open');
   expect(screen.queryByRole('checkbox')).toBeNull();expect(mutateRaw).not.toHaveBeenCalled();
  });
