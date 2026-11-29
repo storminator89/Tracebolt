@@ -497,22 +497,37 @@ export async function exerciseWindowsFleetMSI({ page, expect, fixture, locale, w
   const workspace = page.locator('.devices-workspace');
   const tools = workspace.locator('.devices-tools-section');
   await expect(inventory.locator('.device-table tbody tr')).toHaveCount(fixture.devices.length);
-  // Inventory owns its rows; the six independent tools are its later sibling.
+  // Same styling, different tools: immediate and scheduled maintenance are
+  // separately labelled regions. Require their identities, ownership and order.
+  const expectedTools = [
+    '.windows-incident-inbox', '.windows-fleet-software',
+    '.windows-fleet-update-worklist:not(.windows-fleet-managed-msi)', '.windows-fleet-managed-msi',
+    `.windows-maintenance[aria-label="${de ? 'Windows-Wartung' : 'Windows maintenance'}"]`,
+    `.windows-maintenance[aria-label="${de ? 'Windows-Wartung planen' : 'Schedule Windows maintenance'}"]`,
+    '.windows-notifications',
+  ];
   expect(await workspace.evaluate(element => {
-    const selectors = ['.filter-toolbar', '.fleet-groups', '.inventory-meta', '.fleet-identity-notice', '.device-table', '.table-footer', '.windows-incident-inbox', '.windows-fleet-software', '.windows-fleet-update-worklist:not(.windows-fleet-managed-msi)', '.windows-fleet-managed-msi', '.windows-maintenance', '.windows-notifications'];
-    const nodes = selectors.map(selector => element.querySelector(selector));
+    const panel = element.querySelector(':scope > .devices-inventory-section .inventory-panel');
+    const tools = element.querySelector(':scope > .devices-tools-section');
+    const selectors = ['.filter-toolbar', '.fleet-groups', '.inventory-meta', '.fleet-identity-notice', '.device-table', '.table-footer'];
+    const nodes = selectors.map(selector => panel?.querySelector(selector)).concat(tools);
     return nodes.every((node, index) => node && (!index || Boolean(nodes[index - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)));
   })).toBe(true);
-  const toggles = tools.locator(':scope > section button[aria-expanded]');
-  await expect(toggles).toHaveCount(6);
-  for (const toggle of await toggles.all()) await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  const modules = await tools.locator(':scope > section').all();
+  expect(modules.length).toBe(expectedTools.length);
+  for (const [index, module] of modules.entries()) {
+    expect(await module.evaluate((element, selector) => element.matches(selector), expectedTools[index])).toBe(true);
+    const toggle = module.locator('button[aria-expanded]');
+    await expect(toggle).toHaveCount(1);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  }
   expect(fixture.reads.artifact).toBe(0);
   expect(Object.values(fixture.reads.devices)).toEqual([0, 0]);
   await page.evaluate(() => document.fonts.ready);
   await inventory.evaluate(element => element.scrollIntoView({ block: 'start', behavior: 'instant' }));
   expect(await inventory.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  await inventoryShot(page, `synthetic-fleet-inventory-default-${width}-${locale}`);
+  await inventoryShot(page, `synthetic-fleet-inventory-default-${width}-${locale}`, modules.length);
   const worklist = page.getByRole('region', { name: title, exact: true });
   await worklist.getByRole('button', { name: title, exact: true }).click();
   await expect(worklist).toContainText(fixture.artifact.package.name);
@@ -808,10 +823,10 @@ export async function captureWindowsFleetMSIFixtures({ browser, expect, output, 
       const page = await context.newPage();
       page.on('pageerror', error => state.pageErrors.push(error.message));
       const pendingCaptures = [];
-      const result = await exerciseWindowsFleetMSI({ page, expect, fixture, ...testCase, onCase, inventoryShot: async (target, name) => {
+      const result = await exerciseWindowsFleetMSI({ page, expect, fixture, ...testCase, onCase, inventoryShot: async (target, name, collapsedTools) => {
         const file = `${name}.png`;
         await target.screenshot({ path: path.join(output, file), animations: 'disabled', fullPage: false });
-        inventoryCaptures.push({ file, ...testCase, synthetic: true, sourceDigest: compiled.sourceDigest, disclosure: windowsFleetMSIDisclosure, assertions: { tableBeforeTools: true, collapsedTools: 6, automaticMSIReads: 0, actualMutationRequests: 0 } });
+        inventoryCaptures.push({ file, ...testCase, synthetic: true, sourceDigest: compiled.sourceDigest, disclosure: windowsFleetMSIDisclosure, assertions: { tableBeforeTools: true, collapsedTools, automaticMSIReads: 0, actualMutationRequests: 0 } });
       }, shot: async (target, name) => {
         const file = `${name}.png`;
         await target.screenshot({ path: path.join(output, file), animations: 'disabled', fullPage: false });
