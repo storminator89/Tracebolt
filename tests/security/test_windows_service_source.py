@@ -8,6 +8,18 @@ import tempfile
 import unittest
 spec=importlib.util.spec_from_file_location("source_gate",Path(__file__).with_name("run_windows_service_source.py"))
 gate=importlib.util.module_from_spec(spec);spec.loader.exec_module(gate)
+
+def package_passes():
+    return [dict(Package="localrmm/" + p[2:], Action="pass") for p in gate.PACKAGES]
+
+
+def evidence_without(missing):
+    # Keep every other success condition satisfied, so a negative fixture
+    # really fails because the single required root was missing.
+    return ([dict(Package=p, Test=t, Action="pass") for p, t in gate.REQUIRED if (p, t) != missing]
+            + package_passes())
+
+
 class GateTests(unittest.TestCase):
     def test_history_scope_fresh_setup_fixtures_are_mandatory(self):
         required = {
@@ -20,7 +32,7 @@ class GateTests(unittest.TestCase):
         }
         for item in required:
             self.assertIn(item, gate.REQUIRED)
-            rows = [dict(Package=p, Test=t, Action="pass") for p,t in gate.REQUIRED if (p,t) != item]
+            rows = evidence_without(item)
             with self.assertRaises(ValueError):
                 gate.check_events(b"\n".join(json.dumps(x).encode() for x in rows))
 
@@ -44,7 +56,7 @@ class GateTests(unittest.TestCase):
             for name in tests:
                 required = (package, name)
                 self.assertIn(required, gate.REQUIRED)
-                rows = [dict(Package=p, Test=t, Action="pass") for p,t in gate.REQUIRED if (p,t) != required]
+                rows = evidence_without(required)
                 with self.assertRaises(ValueError):
                     gate.check_events(b"\n".join(json.dumps(x).encode() for x in rows))
 
@@ -104,13 +116,13 @@ class GateTests(unittest.TestCase):
         ):
             required = ("localrmm/internal/windowssetupui", name)
             self.assertIn(required, gate.REQUIRED)
-            rows = [dict(Package=p, Test=t, Action="pass") for p, t in gate.REQUIRED if (p, t) != required]
+            rows = evidence_without(required)
             with self.assertRaises(ValueError):
                 gate.check_events(b"\n".join(json.dumps(x).encode() for x in rows))
     def test_exact_required_cases(self):
         records=[dict(Package=p,Test=t,Action="pass") for p,t in gate.REQUIRED]
         raw=lambda rows:b"\n".join(json.dumps(x).encode() for x in rows)
-        packages = [dict(Package="localrmm/" + p[2:], Action="pass") for p in gate.PACKAGES]
+        packages = package_passes()
         complete = records + packages
         gate.check_events(raw(complete))
         for rows in (records[:-1] + packages, complete + [dict(records[0], Action="skip")],
@@ -123,7 +135,7 @@ class GateTests(unittest.TestCase):
         for name in ("TestNativeInjectedEnumeration","TestNativeRejectMalformedRoots"):
             required=("localrmm/internal/windowsvolumes",name)
             self.assertIn(required,gate.REQUIRED)
-            rows=[dict(Package=p,Test=t,Action="pass") for p,t in gate.REQUIRED if (p,t)!=required]
+            rows = evidence_without(required)
             with self.assertRaises(ValueError):gate.check_events(b"\n".join(json.dumps(x).encode() for x in rows))
         source=Path(gate.__file__).read_text()
         self.assertIn('env.pop("TRACEBOLT_WINDOWS_READONLY_NATIVE", None)',source)
@@ -133,7 +145,7 @@ class GateTests(unittest.TestCase):
         self.assertIn("./internal/windowsprocessmetrics",gate.PACKAGES)
         required=("localrmm/internal/windowsprocessmetrics","TestNativeMinimalRightsCloseAndCancel")
         self.assertIn(required,gate.REQUIRED)
-        rows=[dict(Package=p,Test=t,Action="pass") for p,t in gate.REQUIRED if (p,t)!=required]
+        rows = evidence_without(required)
         with self.assertRaises(ValueError):gate.check_events(b"\n".join(json.dumps(x).encode() for x in rows))
     def test_startup_mock_and_explicit_cli_boundaries_are_mandatory(self):
         self.assertIn("./internal/windowsmanaged", gate.PACKAGES)
@@ -151,7 +163,7 @@ class GateTests(unittest.TestCase):
         ]
         for required in cases:
             self.assertIn(required, gate.REQUIRED)
-            rows = [dict(Package=p, Test=t, Action="pass") for p, t in gate.REQUIRED if (p, t) != required]
+            rows = evidence_without(required)
             with self.assertRaises(ValueError):
                 gate.check_events(b"\n".join(json.dumps(x).encode() for x in rows))
         source = Path(gate.__file__).read_text()
@@ -200,7 +212,7 @@ class GateTests(unittest.TestCase):
         for name in ("TestNativeNetworkInjectedFourTables", "TestNativeNetworkReturnCodesAndBounds", "TestNativeNetworkDWORDLayouts", "TestFourTablesAndNetworkByteOrder", "TestMalformedAndTrailingNativeTables", "TestBufferGrowthBoundAndCancellation", "TestBoundedCountsStableRowsAndBudget", "TestShrinkingTableIgnoresSurplusAllocation", "TestTCPListenerHasNoRemotePeer"):
             required = ("localrmm/internal/windowsnetwork", name)
             self.assertIn(required, gate.REQUIRED)
-            rows = [dict(Package=p, Test=t, Action="pass") for p, t in gate.REQUIRED if (p, t) != required]
+            rows = evidence_without(required)
             with self.assertRaises(ValueError):
                 gate.check_events(b"\n".join(json.dumps(x).encode() for x in rows))
         source = Path(gate.__file__).read_text()
@@ -225,7 +237,7 @@ class GateTests(unittest.TestCase):
             self.assertIn(package, gate.PACKAGES)
         for required in (("localrmm/internal/windowssetupui", "TestExplicitHTTPNeedsSeparateRiskApprovalAndMatchingTransport"), ("localrmm/internal/windowspackage", "TestProvisionEveryFailureRetainsAndNeverContinues"), ("localrmm/cmd/windows-service", "TestSetupWizardRemovalWaitsForExactOwnedStopAndAbsence")):
             self.assertIn(required, gate.REQUIRED)
-            rows = [dict(Package=p, Test=t, Action="pass") for p, t in gate.REQUIRED if (p, t) != required]
+            rows = evidence_without(required)
             with self.assertRaises(ValueError):
                 gate.check_events(b"\n".join(json.dumps(x).encode() for x in rows))
         source = Path(gate.__file__).read_text()
@@ -236,7 +248,7 @@ class GateTests(unittest.TestCase):
         self.assertIn("./internal/windowsaction", gate.PACKAGES)
         required = ("localrmm/internal/windowsaction", "TestProvisionUsedReceiptNeverFallsBackToLegacy")
         self.assertIn(required, gate.REQUIRED)
-        rows = [dict(Package=p, Test=t, Action="pass") for p, t in gate.REQUIRED if (p, t) != required]
+        rows = evidence_without(required)
         with self.assertRaises(ValueError):
             gate.check_events(b"\n".join(json.dumps(x).encode() for x in rows))
         root = Path(__file__).resolve().parents[2]
