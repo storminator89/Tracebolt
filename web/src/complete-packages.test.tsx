@@ -49,19 +49,28 @@ describe('complete dpkg inventory browsing', () => {
         expect(JSON.parse(vi.mocked(mutateRaw).mock.calls[0][1]).generationId).toBe(view.complete!.binding.generationId);
     });
     it('is lazy and enumerates all 350 rows with a bounded 100-row DOM page rather than a global 128/256 prefix', async () => {
-        render(<CompletePackagesPanel deviceId={completeDevice}/>); expect(request).not.toHaveBeenCalled();
+        const { container } = render(<CompletePackagesPanel deviceId={completeDevice}/>); expect(request).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Complete dpkg inventory' }));
         const seen: string[] = [];
         for (let page = 0; page < 4; page++) {
-            await screen.findByText(`fixture-${String(page * 100).padStart(6, '0')}`, { selector: 'th' });
-            const displayed = within(screen.getByRole('table')).getAllByRole('rowheader');
-            expect(displayed.length).toBeLessThanOrEqual(100); seen.push(...displayed.map(row => row.textContent!));
+            expect(await screen.findByText(rows[page * 100].name, { selector: 'th[scope="row"]' })).toBeVisible();
+            // Walk the rendered rows once; resolving accessibility styles for 350
+            // row headers in jsdom tests the query engine rather than pagination.
+            expect(container.querySelectorAll('table')).toHaveLength(1);
+            const displayed = container.querySelectorAll('table > tbody > tr');
+            expect(displayed).toHaveLength(page === 3 ? 50 : 100);
+            expect(displayed[displayed.length - 1]).toBeVisible();
+            seen.push(...Array.from(displayed, row => row.querySelector('th[scope="row"]')!.textContent!));
             if (page < 3) fireEvent.click(screen.getByRole('button', { name: 'Next 100 rows' }));
         }
         expect(seen).toEqual(rows.map(row => row.name)); expect(new Set(seen).size).toBe(350);
         expect(screen.getByText('The entire generation has been scanned.')).toBeVisible(); expect(screen.queryByRole('button', { name: 'Next 100 rows' })).not.toBeInTheDocument();
         expect(mutateRaw).toHaveBeenCalledTimes(4);
-        for (const [path, raw, , , maximum] of vi.mocked(mutateRaw).mock.calls) { expect(path).toBe(`/devices/${completeDevice}/inventory/packages/query`); expect(JSON.parse(raw)).toMatchObject({ generationId: view.complete!.binding.generationId, limit: 100, search: '' }); expect(maximum).toBe(262144); }
+        for (const [page, [path, raw, , , maximum]] of vi.mocked(mutateRaw).mock.calls.entries()) {
+            expect(path).toBe(`/devices/${completeDevice}/inventory/packages/query`);
+            expect(JSON.parse(raw)).toMatchObject({ generationId: view.complete!.binding.generationId, cursor: page ? `cursor_${page * 100}` : '', limit: 100, search: '' });
+            expect(maximum).toBe(262144);
+        }
     });
     it.each(['en', 'de'] as const)('keeps six scan columns and exact mapping evidence in collapsed per-package details in %s', async locale => {
         setLocale(locale, false); view = completeView(2); rows = completeRows(2);

@@ -47,7 +47,7 @@ try{
   for(const locale of ['en','de'])for(const width of [1440,390]){
    const file=`synthetic-fleet-inventory-default-${width}-${locale}.png`,row=manifest.inventoryCaptures.find(c=>c.file===file);
    assert(row&&row.locale===locale&&row.width===width&&row.height===(width===390?844:1100)&&row.synthetic===true&&row.sourceDigest===manifest.sourceDigest&&row.disclosure===windowsFleetMSIDisclosure);
-   assert.deepEqual(row.assertions,{tableBeforeTools:true,collapsedTools:6,automaticMSIReads:0,actualMutationRequests:0});
+   assert.deepEqual(row.assertions,{tableBeforeTools:true,collapsedTools:7,automaticMSIReads:0,actualMutationRequests:0});
    const bytes=await fs.readFile(path.join(output,file));assert(bytes.length>8&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));
    row.sha256=createHash('sha256').update(bytes).digest('hex');row.sourceSha=sourceSha;row.publicSafe=true;row.fullPage=false;
   }

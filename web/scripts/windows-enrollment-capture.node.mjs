@@ -123,7 +123,8 @@ test('existing hosted browser job runs the strict capture gate and uploads its e
  const expectedStep = '      - name: Verify synthetic Windows created-stage instructions\n' + `        if: ${independentGateCondition}\n` + '        run: |\n          node web/scripts/capture-windows-enrollment.mjs --check\n          node --test web/scripts/windows-enrollment-capture.node.mjs\n          node web/scripts/run-windows-enrollment-ci.mjs\n';
  assert(browserJob.includes(expectedStep)); assert(browserJob.indexOf('python3 -I -B tests/security/pr_checks.py browser') < browserJob.indexOf(expectedStep));
  assert(browserJob.indexOf(expectedStep) < browserJob.indexOf('if: success()')); assert.doesNotMatch(browserJob, /continue-on-error/);
- assert.match(workflow, /needs: \[select, backend, frontend, browser\]/); assert.match(workflow, /item\.get\('result'\) != 'success'/);
+ assert.match(workflow, /needs: \[select, backend, frontend, browser\]/);
+ assert.match(browserJob, /if: \$\{\{ github\.event_name == 'push' \}\}/);
  const runner = await readFile(new URL('./run-windows-enrollment-ci.mjs', import.meta.url), 'utf8');
  assert(runner.indexOf('requireHosted();') < runner.indexOf('chromium.launch')); assert.match(runner, /validateEvidence\(output, sourceSha\)/);
 });
@@ -552,21 +553,32 @@ test('the exact documented gate condition refuses cancellation and every non-suc
  }
 });
 
-test('the unchanged real aggregate still rejects prior failure, cancellation, skip or missing prerequisites', async () => {
+test('the real aggregate enforces core checks in PRs and all checks on main pushes', async () => {
  const { workflow } = await independentGateWorkflow();
  const aggregate = workflow.split('  focused:\n')[1];
  assert.match(aggregate, /    if: \$\{\{ always\(\) \}\}\n    needs: \[select, backend, frontend, browser\]/);
+ assert.match(aggregate, /EVENT_NAME: \$\{\{ github\.event_name \}\}/);
  assert.doesNotMatch(aggregate, /continue-on-error/);
  const script = aggregate.split("          python3 - <<'PY'\n")[1]?.split('          PY')[0].split('\n').map(line => line.startsWith('          ') ? line.slice(10) : line).join('\n');
  assert(script && script.startsWith('import json, os\n'));
- const success = () => Object.fromEntries(['select', 'backend', 'frontend', 'browser'].map(name => [name, { result: 'success' }]));
- const run = results => spawnSync('python3', ['-I', '-B', '-c', script], { encoding: 'utf8', timeout: 10000, env: { PATH: process.env.PATH, RESULTS: JSON.stringify(results) } });
- const accepted = run(success()); assert.equal(accepted.error, undefined); assert.equal(accepted.status, 0); assert.match(accepted.stdout, /^PASS: focused source tier only;/);
- for (const name of ['select', 'backend', 'frontend', 'browser']) for (const result of ['failure', 'cancelled', 'skipped', null]) {
-  const results = success(); results[name].result = result; const rejected = run(results);
-  assert.equal(rejected.error, undefined); assert.equal(rejected.status, 1); assert.match(rejected.stderr, /focused prerequisite failed, skipped, cancelled or missing/);
+ const core = ['select', 'backend', 'frontend'];
+ const success = event => Object.fromEntries([...core, 'browser'].map(name => [name,
+  { result: name === 'browser' && event === 'pull_request' ? 'skipped' : 'success' }]));
+ const run = (event, results) => spawnSync('python3', ['-I', '-B', '-c', script], { encoding: 'utf8', timeout: 10000, env: { PATH: process.env.PATH, EVENT_NAME: event, RESULTS: JSON.stringify(results) } });
+ for (const event of ['pull_request', 'push']) {
+  const accepted = run(event, success(event)); assert.equal(accepted.error, undefined); assert.equal(accepted.status, 0); assert.match(accepted.stdout, /^PASS: focused source tier only;/);
+  for (const name of [...core, 'browser']) {
+   for (const result of ['success', 'failure', 'cancelled', 'skipped', null]) {
+    const results = success(event);
+    if (results[name].result === result) continue;
+    results[name].result = result;
+    const rejected = run(event, results); assert.equal(rejected.error, undefined); assert.equal(rejected.status, 1); assert.match(rejected.stderr, /focused prerequisite failed, skipped, cancelled or missing/);
+   }
+   const missing = success(event); delete missing[name]; assert.equal(run(event, missing).status, 1);
+  }
+  assert.equal(run(event, { ...success(event), extra: { result: 'success' } }).status, 1);
  }
- for (const results of [{ ...success(), extra: { result: 'success' } }, { backend: { result: 'success' }, frontend: { result: 'success' }, browser: { result: 'success' } }]) assert.equal(run(results).status, 1);
+ assert.equal(run('workflow_dispatch', success('push')).status, 1);
 });
 
 // Failure-only synthetic diagnostics. These adapters never launch a browser.

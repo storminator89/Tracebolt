@@ -24,7 +24,7 @@ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value
 class DOMLocator {
     constructor(readonly nodes: Element[]) {}
     locator(selector: string) { return new DOMLocator(this.nodes.flatMap(node => [...node.querySelectorAll(selector)])); }
-    evaluate<T>(reader: (element: Element) => T): T { expect(this.nodes).toHaveLength(1); return reader(this.nodes[0]); }
+    evaluate<T, A>(reader: (element: Element, arg?: A) => T, arg?: A): T { expect(this.nodes).toHaveLength(1); return reader(this.nodes[0], arg); }
     async all() { return this.nodes.map(node => new DOMLocator([node])); }
 }
 function captureExpect(value: unknown) {
@@ -66,10 +66,10 @@ beforeEach(() => {
 afterEach(() => { cleanup(); abortProtectedRequests(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('hosted fleet-MSI capture ownership', () => {
-    it.each(['en', 'de'])('accepts the actual App and its six collapsed sibling tools (%s)', async locale => {
+    it.each(['en', 'de'])('accepts the actual App and its seven collapsed sibling tools (%s)', async locale => {
         const fetch = await mounted(locale), before = fetch.mock.calls.length;
         const probe = recipe(document, undefined, locale); await probe.result;
-        expect(probe.inventoryShot).toHaveBeenCalledExactlyOnceWith(probe.page, `synthetic-fleet-inventory-default-1440-${locale}`);
+        expect(probe.inventoryShot).toHaveBeenCalledExactlyOnceWith(probe.page, `synthetic-fleet-inventory-default-1440-${locale}`, 7);
         expect(fetch.mock.calls).toHaveLength(before);
         expect(fetch.mock.calls.some(([path]) => /windows-incidents|windows-software|windows-update|windows-managed-msi|windows-maintenance|windows-notifications/.test(path))).toBe(false);
         expect(fetch.mock.calls.some(([, init]) => init?.method && init.method !== 'GET')).toBe(false);
@@ -82,8 +82,13 @@ describe('hosted fleet-MSI capture ownership', () => {
         await mounted();
         const changes: Array<[string, (root: Element) => void]> = [
             ['missing tool', root => root.querySelector('.windows-maintenance')!.remove()],
+            ['missing scheduled maintenance', root => root.querySelector('[aria-label="Schedule Windows maintenance"]')!.remove()],
+            ['replaced schedule with duplicate maintenance', root => root.querySelector('[aria-label="Schedule Windows maintenance"]')!.replaceWith(root.querySelector('.windows-maintenance')!.cloneNode(true))],
+            ['swapped maintenance tools', root => root.querySelector('.windows-maintenance')!.before(root.querySelector('[aria-label="Schedule Windows maintenance"]')!)],
+            ['toggle moved to another tool', root => root.querySelector('.windows-notifications')!.append(root.querySelector('.windows-maintenance button[aria-expanded]')!)],
             ['duplicate tool', root => root.querySelector('.devices-tools-section')!.append(root.querySelector('.windows-maintenance')!.cloneNode(true))],
             ['expanded tool', root => root.querySelector('.devices-tools-section button[aria-expanded]')!.setAttribute('aria-expanded', 'true')],
+            ['tools inside inventory', root => root.querySelector('.inventory-panel')!.append(root.querySelector('.devices-tools-section')!)],
             ['tools before inventory', root => { const tools = root.querySelector('.devices-tools-section')!; root.querySelector('.devices-workspace')!.prepend(tools); }],
             ['reordered tools', root => { const tools = root.querySelector('.devices-tools-section')!; tools.insertBefore(root.querySelector('.windows-maintenance')!, root.querySelector('.windows-incident-inbox')); }],
             ['tool in inventory', root => root.querySelector('.inventory-panel')!.append(root.querySelector('.windows-maintenance')!)],
