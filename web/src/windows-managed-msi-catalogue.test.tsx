@@ -127,6 +127,30 @@ it('creates a guided exact review, retains its local file, and still requires a 
  const values={'Package name':fresh.package.name,'MSI version':fresh.package.version,ProductCode:fresh.package.productCode,PackageCode:fresh.package.packageCode,'Review reference':fresh.package.reviewReference,'Terms-review SHA-256':fresh.package.termsReviewDigest,'Native-acceptance SHA-256':fresh.nativeAcceptanceDigest,'Publisher-evidence SHA-256':fresh.publisherEvidenceDigest!};for(const [label,value] of Object.entries(values))fireEvent.change(screen.getByLabelText(label,{exact:true}),{target:{value}});fireEvent.change(screen.getByLabelText('Reviewed package type'),{target:{value:'amd64'}});fireEvent.change(screen.getByLabelText('Publisher review',{exact:true}),{target:{value:fresh.publisherStatus}});await flush();expect(mutateRaw).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'Reserve reviewed package'}));await flush();expect(mutateRaw).toHaveBeenCalledTimes(1);expect(screen.getByRole('button',{name:'Continue exact upload'})).toBeEnabled();expect(screen.queryByRole('checkbox')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Continue exact upload'}));await act(async()=>{await vi.waitFor(()=>expect(mutateRaw).toHaveBeenCalledTimes(3),{timeout:3000,interval:10})});expect(vi.mocked(mutateRaw).mock.calls.some(([path])=>path.startsWith('/devices/'))).toBe(false);
 });
-it('reuses the exact retained review on resume without importing JSON, and rejects changed bytes',async()=>{
- const bytes=new Uint8Array(1024),sha256=`sha256:${Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')}`;catalogue.entries[0]={...catalogue.entries[0],package:{...catalogue.entries[0].package!,sha256,size:1024},state:'upload_incomplete',uploadOffset:0};catalogue.reservedBytes=1048576+1024;lists.worklists=lists.worklists.slice(1);await mount();await choose();const file=new File([bytes],'changed.msi');Object.defineProperty(file,'arrayBuffer',{value:async()=>new Uint8Array(1024).fill(1).buffer});fireEvent.change(screen.getByLabelText('Exact x64 machine MSI'),{target:{files:[file]}});expect(screen.getByRole('button',{name:'Continue exact upload'})).toBeEnabled();fireEvent.click(screen.getByRole('button',{name:'Continue exact upload'}));await vi.waitFor(async()=>{await flush();expect(screen.getByRole('alert')).toBeVisible()});expect(mutateRaw).not.toHaveBeenCalled();
+it('rejects changed bytes on resume before any request and keeps the saved review on reread',async()=>{
+ // Poll on the real event loop with WebCrypto. Keep the fixture wall clock in step with it.
+ vi.useRealTimers();
+ const start=performance.now();
+ vi.spyOn(Date,'now').mockImplementation(()=>seconds*1000+Math.floor(performance.now()-start));
+ const bytes=new Uint8Array(1024),sha256=`sha256:${Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')}`;
+ catalogue.entries[0]={...catalogue.entries[0],package:{...catalogue.entries[0].package!,sha256,size:bytes.length},state:'upload_incomplete',uploadOffset:0};
+ catalogue.reservedBytes=1048576+bytes.length;lists.worklists=lists.worklists.slice(1);
+ await mount();await choose();
+ const panel=within(screen.getByRole('region',{name:'Selected MSI package'}));
+ const changed=bytes.slice();changed[0]=1;
+ const file=new File([changed],'changed.msi');
+ Object.defineProperty(file,'arrayBuffer',{value:async()=>changed.slice().buffer});
+ fireEvent.change(panel.getByLabelText('Exact x64 machine MSI'),{target:{files:[file]}});
+ vi.mocked(request).mockClear();
+ fireEvent.click(panel.getByRole('button',{name:'Continue exact upload'}));
+ expect(await panel.findByRole('alert')).toHaveTextContent('Different MSI file');
+ expect(request).not.toHaveBeenCalled();expect(mutateRaw).not.toHaveBeenCalled();
+ expect(panel.queryByRole('button',{name:'Continue exact upload'})).not.toBeInTheDocument();
+ fireEvent.click(panel.getByRole('button',{name:'Read artifact status'}));
+ const resume=await panel.findByRole('button',{name:'Continue exact upload'});
+ expect(resume).toBeDisabled();
+ fireEvent.change(panel.getByLabelText('Exact x64 machine MSI'),{target:{files:[new File([bytes],'reviewed.msi')]}});
+ expect(resume).toBeEnabled();
+ expect(panel.queryByRole('alert')).not.toBeInTheDocument();
+ expect(mutateRaw).not.toHaveBeenCalled();
 });
