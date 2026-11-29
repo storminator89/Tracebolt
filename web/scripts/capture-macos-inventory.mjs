@@ -184,6 +184,7 @@ async function exerciseLookup(page, expect, data, state, section, scene, de) {
  const noMatch = table.getByText(de ? 'Keine Treffer in dieser erfassten Quelle.' : 'No matches in this captured source.', { exact: true });
  const paging = scene === `${section}-paging`, total = paging ? 55 : section === 'receipts' ? 3 : 2;
  const countText = matching => de ? `${matching} Treffer · ${total} Quellzeilen` : `${matching} matches · ${total} source rows`;
+ const pageRange = (start, end, count) => de ? `${start} bis ${end} von ${count}` : `${start} to ${end} of ${count}`;
  const query = async (search, offset = 0) => { await expect.poll(() => state.queries.at(-1)).toEqual(data.macInventoryLookupQuery(section, search, offset)); await expect(page.getByRole('button', { name: de ? 'Inventar aktualisieren' : 'Refresh inventory', exact: true })).toBeEnabled(); };
  const fillDraft = async value => { const before = state.privateReads; await input.fill(value); assert.equal(state.privateReads, before, 'Editing a draft must not send a private query.'); };
  const applySearch = async value => { await fillDraft(value); await apply.click(); await query(value.replace(/^ +| +$/g, '').toLowerCase()); };
@@ -214,12 +215,12 @@ async function exerciseLookup(page, expect, data, state, section, scene, de) {
  const next = page.getByRole('button', { name: de ? 'Nächste Seite' : 'Next page', exact: true }), previous = page.getByRole('button', { name: de ? 'Vorherige Seite' : 'Previous page', exact: true });
  const pagination = page.getByRole('navigation', { name: de ? 'Inventarseiten' : 'Inventory pages', exact: true });
  await fillDraft('fixture-agent'); await next.click(); await query(search, 50);
- await expect(pagination).toContainText('51–53 / 53'); await expect(previous).toBeEnabled(); await expect(next).toBeDisabled();
+ await expect(pagination).toContainText(pageRange(51, 53, 53)); await expect(previous).toBeEnabled(); await expect(next).toBeDisabled();
  // Clear a later page, reset both query fields and offset, then repeat the same
  // applied filter. Next/previous must use its 53 matches, never all 55 rows.
- await clearSearch(); await expect(pagination).toContainText('1–50 / 55'); await expect(previous).toBeDisabled();
+ await clearSearch(); await expect(pagination).toContainText(pageRange(1, 50, 55)); await expect(previous).toBeDisabled();
  await applySearch(search); await next.click(); await query(search, 50); await previous.click(); await query(search); await next.click(); await query(search, 50);
- await expect(count).toHaveText(countText(53)); await expect(pagination).toContainText('51–53 / 53'); await expect(next).toBeDisabled();
+ await expect(count).toHaveText(countText(53)); await expect(pagination).toContainText(pageRange(51, 53, 53)); await expect(next).toBeDisabled();
  const target = table.getByText('fixture-page-50', { exact: true }); await expect(target).toBeVisible();
  return [input, count, target, pagination];
 }
@@ -247,7 +248,11 @@ export async function capture({ browser, expect, output }) {
     await expect(page.getByText(de ? 'Cache-Kandidaten' : 'cached candidates', { exact: true })).toHaveCount(0);
     if (scene === 'overview') {
      await expect(page.getByRole('tab', { name: de ? 'Übersicht' : 'Overview', exact: true })).toHaveAttribute('aria-selected', 'true');
-     await expect(page.getByRole('heading', { name: de ? 'Letzte Meldung' : 'Last report', exact: true })).toBeVisible();
+     const report = page.locator('.device-status-line .detail-time');
+     await expect(report).toContainText(de ? 'Letzte Meldung' : 'Last report');
+     captureTarget = report.locator('time');
+     await expect(captureTarget).toBeVisible();
+     await expect(captureTarget).toHaveAttribute('datetime', compiled.data.macInventoryDevice().lastSeen);
     } else {
      await page.getByRole('tab', { name: de ? 'Inventar' : 'Inventory', exact: true }).click();
      if (scene === 'basic') await expect(page.getByText(de ? /Dieser Mac hat nur den Basis-Leseumfang/ : /This Mac has basic read-only scope/)).toBeVisible();

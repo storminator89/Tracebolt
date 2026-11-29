@@ -1,5 +1,5 @@
 {
-  "goSourceSha256": "059b63a4d7e7ed7105cc0972a432e95025b070cec3bf00cfff4ef6da9e6e61ab",
+  "goSourceSha256": "28f22f19ecae4169e1a8a8a4dfdf30bc97b725f199cf696f78e1b0e20e868915",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
