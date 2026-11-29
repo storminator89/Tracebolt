@@ -112,6 +112,7 @@ jobs:
 
   ui-source:
     name: macOS synthetic enrollment and inventory UI
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:

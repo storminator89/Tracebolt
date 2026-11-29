@@ -7,6 +7,10 @@ UI interaction suites. Pushes to `main` retain these checks, as do the full
 validation and release paths that already depend on them. Compilation is not
 native acceptance.
 
+The macOS source workflow still cross-compiles both Darwin architectures for
+affected pull requests. Its separate synthetic UI job runs only on pushes to
+`main`; the focused PR workflow already checks the production frontend build.
+
 The source selector compares the exact checked-out commit (including a PR merge
 commit) with the PR base or push-before SHA. It reads Linux and Windows Go package
 metadata, merges runtime, internal-test and external-test import edges, and follows
