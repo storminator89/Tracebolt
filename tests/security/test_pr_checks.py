@@ -1125,6 +1125,18 @@ class SelectionTests(unittest.TestCase):
         self.assertIn('if: success()', fast)
         self.assertNotIn('artifacts/review/manager.log', fast)
 
+    def test_pull_requests_build_frontend_without_running_ui_or_browser_interactions(self):
+        workflow = (ROOT / '.github/workflows/pr-checks.yml').read_text()
+        frontend = workflow.split('  frontend:\n', 1)[1].split('  browser:\n', 1)[0]
+        browser = workflow.split('  browser:\n', 1)[1].split('  focused:\n', 1)[0]
+        main_only = "if: ${{ github.event_name == 'push' }}"
+        self.assertIn('      - name: Fixed auth and affected UI tests\n        ' + main_only, frontend)
+        self.assertIn('      - name: Whole UI type check and production build\n        working-directory: web\n        run: npm ci && npm run build', frontend)
+        self.assertTrue(browser.startswith('    name: Focused browser flows\n    ' + main_only + '\n'))
+        self.assertNotIn('continue-on-error', workflow)
+        self.assertIn("core = {'select': 'success', 'backend': 'success', 'frontend': 'success'}", workflow)
+        self.assertIn("{'pull_request': 'skipped', 'push': 'success'}.get(event)", workflow)
+
     def test_windows_only_imports_and_test_imports_reach_linux_dependents(self):
         rows = [{'ImportPath': 'localrmm/internal/feature', 'GoFiles': ['feature.go']},
                 {'ImportPath': 'localrmm/internal/feature', 'GoFiles': ['feature_windows.go'], 'TestImports': ['localrmm/internal/windowsdep']},

@@ -87,7 +87,7 @@ jobs:
         run: python3 -I -B tests/security/pr_checks.py go
 
   frontend:
-    name: Focused UI build and interactions
+    name: ${{ github.event_name == 'pull_request' && 'Focused UI build' || 'Focused UI build and interactions' }}
     needs: select
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -98,10 +98,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: ${{ github.event_name == 'push' }}
         with:
           go-version-file: go.mod
           cache: false
       - name: Prepare Go-backed UI fixture dependencies without running fixtures
+        if: ${{ github.event_name == 'push' }}
         run: |
           go mod download
           go mod verify
@@ -113,12 +115,14 @@ jobs:
         working-directory: web
         run: npm ci && npm run build
       - name: Fixed auth and affected UI tests
+        if: ${{ github.event_name == 'push' }}
         run: |
           node --test tests/e2e-review/pr-browser-smoke.test.mjs
           python3 -I -B tests/security/pr_checks.py web
 
   browser:
     name: Focused browser flows
+    if: ${{ github.event_name == 'push' }}
     needs: select
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -300,11 +304,18 @@ jobs:
       - name: Require every focused prerequisite, including selection
         env:
           RESULTS: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           python3 - <<'PY'
           import json, os
           value = json.loads(os.environ['RESULTS'])
-          if set(value) != {'select', 'backend', 'frontend', 'browser'} or any(item.get('result') != 'success' for item in value.values()):
+          event = os.environ['EVENT_NAME']
+          core = {'select': 'success', 'backend': 'success', 'frontend': 'success'}
+          expected_browser = {'pull_request': 'skipped', 'push': 'success'}.get(event)
+          expected = {**core, 'browser': expected_browser}
+          if expected_browser is None or set(value) != set(expected) or any(
+              value[name].get('result') != result for name, result in expected.items()
+          ):
               raise SystemExit('FAIL: focused prerequisite failed, skipped, cancelled or missing.')
           print('PASS: focused source tier only; full Validate and native release gates remain separate.')
           PY

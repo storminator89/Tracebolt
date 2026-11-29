@@ -2,7 +2,10 @@
 
 Routine pull requests and pushes to `main` use **Focused source checks**. They
 always build and vet all Linux Go source, cross-build all Windows/amd64 source,
-and type-check/build the entire UI. Compilation is not native acceptance.
+and type-check/build the entire UI. Pull requests do not run the browser or
+UI interaction suites. Pushes to `main` retain these checks, as do the full
+validation and release paths that already depend on them. Compilation is not
+native acceptance.
 
 The source selector compares the exact checked-out commit (including a PR merge
 commit) with the PR base or push-before SHA. It reads Linux and Windows Go package
@@ -80,7 +83,8 @@ These expectations describe selection, not measured speed or executed tests:
   change itself therefore runs broad checks when introduced.
 
 Every case still retains the whole-source builds, fixed authorization/durability
-roots, UI authorization checks and authenticated browser smoke described here.
+roots. The UI authorization checks and authenticated browser smoke described
+above run in the focused workflow only on a push to `main`.
 An empty affected selection never means an empty CI gate. Static representative
 graphs establish these selection contracts; actual package counts require the
 exact hosted Linux/Windows package graph.
@@ -93,7 +97,7 @@ Selected Go packages otherwise run their ordinary non-race tests, excluding only
 the two existing dedicated dense/guided roots retained in full validation.
 
 Six existing login/bootstrap/password/logout/expiry/interrupted-logout browser
-cases always run via the explicit `--pr-smoke` selection. Their exact positive
+cases run on a push to `main` via the explicit `--pr-smoke` selection. Their exact positive
 completion is required, and they use distinct PR-only result names. The default
 LAN browser invocation still runs every existing case. Domain-specific entry
 points use their existing fixture setup, exact screenshot checks and completion
@@ -111,8 +115,8 @@ are uploaded, and these artifacts are never release proof.
 
 The **Validate** workflow keeps its path, job names, all race packages and roots,
 dense matrix, native/runtime checks, full UI/browser suite, artifact retry,
-source/run/attempt bindings and exact aggregate evidence. It now runs on manual
-dispatch or nightly at 02:17 UTC, not on every PR or merge. The fixed public Debian
+source/run/attempt bindings and exact aggregate evidence. It runs on a push to `main`, on manual dispatch, and nightly at 02:17 UTC,
+not on pull requests. The fixed public Debian
 feed compatibility check also runs in these full invocations. Native installation
 and Setup acceptance workflows remain separately owner-dispatched with their
 existing approvals; this change never calls or schedules them.
@@ -143,8 +147,10 @@ and native acceptance inputs. A new source commit requires matching new evidence
 ## Checks and rollout
 
 The focused aggregate is **PR build and affected-flow checks**. It runs even when
-its prerequisites fail and rejects missing, skipped, cancelled or failed selection,
-Go, UI or browser jobs. The old full aggregate name **Go tests and build-only
+its prerequisites fail. On a pull request it requires successful selection, Go
+checks and a frontend build, and requires the browser job to be skipped. On a
+push it requires all four jobs to succeed. Missing, unexpected, cancelled or
+failed required checks fail the aggregate. The old full aggregate name **Go tests and build-only
 platform checks** retains its full meaning and is not reused for reduced coverage.
 Any external required-check policy must be reviewed for these distinct names;
 this source change does not edit branch protection or repository settings. A

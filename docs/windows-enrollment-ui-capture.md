@@ -9,7 +9,8 @@ acceptance. Published Windows scope and limits remain in [Windows status](window
 ## Capture matrix and boundary
 
 The existing `Focused source checks` workflow runs this recipe in its
-`Focused browser flows` job after the selected browser flows. The explicit step
+`Focused browser flows` job after the selected browser flows on pushes to
+`main`. Pull requests skip the browser job. The explicit step
 runs the inert checks and then the hosted capture runner after successful UI/browser
 setup, including when a separate browser flow has failed. Cancellation or a failed,
 skipped or missing setup prevents this step. Its nonzero result fails that job and
