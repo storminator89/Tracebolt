@@ -31,13 +31,21 @@ func runWithApplicationChecks(ctx context.Context, m lanconfig.Material, enrollm
 	return runManager(ctx, m, enrollment, alarms, checks, false)
 }
 
-func runManager(ctx context.Context, m lanconfig.Material, enrollment *enrollmentconfig.Material, alarms alarmdelivery.Config, checks applicationcheck.Config, localPairing bool) error {
+func runManager(ctx context.Context, m lanconfig.Material, enrollment *enrollmentconfig.Material, alarms alarmdelivery.Config, checks applicationcheck.Config, localPairing bool) (runErr error) {
 	p, err := prepareManager(m, enrollment, alarms, checks, localPairing)
 	if err != nil {
 		return err
 	}
 	drain := newManagerRequestDrain()
-	defer drain.CloseAfterDrain(p.close)
+	defer func() {
+		if closeErr := drain.CloseAfterDrain(p.close); closeErr != nil && !errors.Is(runErr, closeErr) {
+			if runErr == nil {
+				runErr = closeErr
+			} else {
+				runErr = errors.Join(runErr, closeErr)
+			}
+		}
+	}()
 	operator, err := net.Listen("tcp", m.Config.OperatorListen)
 	if err != nil {
 		return errors.New("operator listener could not start")

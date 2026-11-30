@@ -155,7 +155,11 @@ func TestPreparedWindowsRelayRoutesKeepWindowsAuthority(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				t.Cleanup(p.close)
+				t.Cleanup(func() {
+					if err := p.close(); err != nil {
+						t.Error("manager cleanup failed", err)
+					}
+				})
 				for _, c := range []struct {
 					path, code string
 					status     int

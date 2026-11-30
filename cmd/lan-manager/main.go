@@ -16,6 +16,7 @@ import (
 	"localrmm/internal/applicationcheck"
 	"localrmm/internal/enrollmentconfig"
 	"localrmm/internal/lanstore"
+	"localrmm/internal/packagecontroller"
 )
 
 func main() {
@@ -63,7 +64,10 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if runManager(ctx, material, enrollment, alarms, checks, *localPairing) != nil {
+	if err := runManager(ctx, material, enrollment, alarms, checks, *localPairing); err != nil {
+		if errors.Is(err, packagecontroller.ErrSessionClose) {
+			log.Fatal("Tracebolt native package update session did not close cleanly; keep package writers stopped and inspect protected state")
+		}
 		log.Fatal("Tracebolt LAN manager failed closed")
 	}
 }

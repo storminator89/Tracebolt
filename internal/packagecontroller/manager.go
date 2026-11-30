@@ -31,6 +31,10 @@ const ConfigVersion = "tracebolt.native-package-manager.v1"
 
 var ErrConfiguration = errors.New("native_package_manager_configuration_invalid")
 
+// ErrSessionClose reports that owned package state did not close cleanly. The
+// underlying sanitized store error is retained, not repaired or retried.
+var ErrSessionClose = errors.New("native_package_update_session_close_failed")
+
 type Config struct {
 	Version                string `json:"version"`
 	Enabled                bool   `json:"enabled"`
@@ -58,7 +62,9 @@ type Manager struct {
 	actor  ActorAuthority
 	now    func() time.Time
 	caps   *packagehelper.Capabilities
-	closed bool
+
+	closed   bool
+	closeErr error
 }
 
 func (Manager) String() string               { return "packagecontroller.Manager{authority:redacted}" }
@@ -108,7 +114,9 @@ func Load(ctx context.Context, path string, device DeviceAuthority, actor ActorA
 	}
 	m, e := newManager(ctx, c, key, store, device, actor, time.Now)
 	if e != nil {
-		store.Close()
+		if closeErr := closeOwnedStore(store); closeErr != nil {
+			e = errors.Join(e, closeErr)
+		}
 		return nil, e
 	}
 	m.path = path
@@ -133,17 +141,29 @@ func newManager(ctx context.Context, c Config, key []byte, store packageupdate.D
 	}
 	return &Manager{mu: &sync.Mutex{}, config: c, key: bytes.Clone(key), store: store, device: device, actor: actor, now: now}, nil
 }
-func (m *Manager) Close() {
+func closeOwnedStore(store *packageupdatestore.Store) error {
+	if err := store.Close(); err != nil {
+		return errors.Join(ErrSessionClose, err)
+	}
+	return nil
+}
+
+// Close disables the controller and reports the outcome of settling its owned
+// store. A repeated close returns the original outcome without retrying it.
+func (m *Manager) Close() error {
 	if m == nil || m.mu == nil {
-		return
+		return nil
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.closed = true
-	clear(m.key)
-	if m.owned != nil {
-		_ = m.owned.Close()
+	if !m.closed {
+		m.closed = true
+		clear(m.key)
+		if m.owned != nil {
+			m.closeErr = closeOwnedStore(m.owned)
+		}
 	}
+	return m.closeErr
 }
 func (m *Manager) MatchesBinding(b enrollmentstate.Binding) bool {
 	return m != nil && m.config.ManagerID == b.InstanceID && b.CollectionProfile == enrollmentcrypto.CollectionProfileComplete && m.config.TransportProfile == map[string]string{"tls": "production-tls", "http-test": "disposable-http-test"}[b.Profile]

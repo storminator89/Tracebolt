@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ type managerRequestDrain struct {
 	active      int
 	done        chan struct{}
 	cleanupOnce sync.Once
+	cleanupErr  error
 }
 
 func newManagerRequestDrain() *managerRequestDrain {
@@ -74,15 +76,24 @@ func (d *managerRequestDrain) Drained() bool {
 // lease until it actually returns. The real CLI treats incomplete shutdown as a
 // fatal error and exits; process exit terminates handlers and releases OS locks.
 // An in-process caller must not treat that error as a clean stop/restart grant.
-func (d *managerRequestDrain) CloseAfterDrain(closeState func()) {
+func (d *managerRequestDrain) CloseAfterDrain(closeState func() error) error {
 	d.Stop()
 	d.cleanupOnce.Do(func() {
 		if d.Drained() {
-			closeState()
+			d.cleanupErr = closeState()
 			return
 		}
-		go func() { <-d.done; closeState() }()
+		// The caller cannot receive a late error after returning; never
+		// change the already reported incomplete result to success.
+		d.cleanupErr = errManagerHTTPDrainIncomplete
+		go func() {
+			<-d.done
+			if err := closeState(); err != nil {
+				log.Print("Tracebolt deferred manager cleanup failed; keep state writers stopped and inspect protected state")
+			}
+		}()
 	})
+	return d.cleanupErr
 }
 
 // Preserve the existing total graceful-shutdown budget. Timeout closes both

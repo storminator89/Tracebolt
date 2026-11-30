@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"localrmm/internal/lanstore"
 	"net/http"
@@ -49,7 +50,9 @@ func TestManagerRequestDrainSharedAdmissionAndPanic(t *testing.T) {
 		t.Fatal("drain admission/active truth incorrect")
 	}
 	closed := make(chan struct{})
-	drain.CloseAfterDrain(func() { close(closed) })
+	if err := drain.CloseAfterDrain(func() error { close(closed); return nil }); !errors.Is(err, errManagerHTTPDrainIncomplete) {
+		t.Fatal("deferred cleanup was reported as clean", err)
+	}
 	releaseOperator()
 	select {
 	case <-closed:
@@ -133,7 +136,7 @@ func TestManagerRequestDrainTimeoutRetainsLeaseWithoutBlockingRun(t *testing.T) 
 		t.Fatal("shutdown added an unbounded handler join")
 	}
 	cleaned := make(chan struct{})
-	drain.CloseAfterDrain(func() {
+	if err := drain.CloseAfterDrain(func() error {
 		select {
 		case <-lastWrite:
 		default:
@@ -141,8 +144,13 @@ func TestManagerRequestDrainTimeoutRetainsLeaseWithoutBlockingRun(t *testing.T) 
 		}
 		_ = lease.Close()
 		close(cleaned)
-	})
-	drain.CloseAfterDrain(func() { t.Error("cleanup scheduled more than once") })
+		return nil
+	}); !errors.Is(err, errManagerHTTPDrainIncomplete) {
+		t.Fatal("deferred cleanup was reported as clean", err)
+	}
+	if err := drain.CloseAfterDrain(func() error { t.Error("cleanup scheduled more than once"); return nil }); !errors.Is(err, errManagerHTTPDrainIncomplete) {
+		t.Fatal("deferred cleanup result was lost", err)
+	}
 	if other, err := lanstore.AcquireManagerWriter(dir); err != lanstore.ErrManagerWriterBusy || other != nil {
 		if other != nil {
 			_ = other.Close()
@@ -174,8 +182,18 @@ func TestManagerRequestDrainCleanStopCleansSynchronously(t *testing.T) {
 		t.Fatal(err)
 	}
 	closed := false
-	drain.CloseAfterDrain(func() { closed = true })
-	if !closed {
-		t.Fatal("fully drained state was not closed synchronously")
+	if err := drain.CloseAfterDrain(func() error { closed = true; return nil }); err != nil || !closed {
+		t.Fatal("fully drained state was not closed synchronously", err)
+	}
+}
+
+func TestManagerRequestDrainPropagatesSettlementError(t *testing.T) {
+	drain := newManagerRequestDrain()
+	want := errors.New("synthetic settlement error")
+	if got := drain.CloseAfterDrain(func() error { return want }); !errors.Is(got, want) {
+		t.Fatal("clean HTTP drain hid state close failure", got)
+	}
+	if got := drain.CloseAfterDrain(func() error { t.Fatal("retried state close"); return nil }); !errors.Is(got, want) {
+		t.Fatal("lost first state close outcome", got)
 	}
 }

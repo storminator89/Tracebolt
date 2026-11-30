@@ -438,7 +438,9 @@ func (s *Store) CompareAndSwap(ctx context.Context, b packageupdate.Binding, exp
 // Close releases the exclusive session. A poisoned session never clears its
 // durable guard. Closing a healthy session changes no record or historical floor;
 // even if that close is interrupted, all preceding record commits were known to
-// succeed. Close never attempts reconciliation, repair, or reset.
+// succeed. Callers must report a failed close; releasing the process lock is
+// not proof that the durable session was settled. Close never attempts
+// reconciliation, repair, or reset.
 func (s *Store) Close() error {
 	if s == nil || s.inner == nil {
 		return packageupdate.ErrUnavailable

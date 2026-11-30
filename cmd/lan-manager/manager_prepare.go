@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -33,7 +34,7 @@ type prepared struct {
 	operator, agent           http.Handler
 	localPairing              http.Handler
 	operatorTLS, agentTLS     *tls.Config
-	close                     func()
+	close                     func() error
 	maintenance               *enrollmentservice.Service
 	windowsMaintenance        *enrollmentservice.Service
 	macosInventoryMaintenance *enrollmentservice.Service
@@ -122,7 +123,9 @@ func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material,
 	var windowsService *enrollmentservice.Service
 	var windowsIngress *enrollmenttransport.Ingress
 	fail := func(err error) (*prepared, error) {
-		controllers.close()
+		if closeErr := controllers.close(); closeErr != nil {
+			err = errors.Join(err, closeErr)
+		}
 		if enrolledStore != nil {
 			enrolledStore.Close()
 		}
@@ -307,9 +310,10 @@ func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material,
 	var once sync.Once
 	var cveCache *linuxcvefeed.Cache
 	var cveProgress *linuxcveprogress.Cache
-	closeAll := func() {
+	var closeErr error
+	closeAll := func() error {
 		once.Do(func() {
-			controllers.close()
+			closeErr = controllers.close()
 			if cveProgress != nil {
 				_ = cveProgress.Close()
 			}
@@ -340,25 +344,29 @@ func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material,
 				_ = writerLease.Close()
 			}
 		})
+		return closeErr
+	}
+	failCloseAll := func(err error) (*prepared, error) {
+		if cleanupErr := closeAll(); cleanupErr != nil {
+			err = errors.Join(err, cleanupErr)
+		}
+		return nil, err
 	}
 	app, e := api.New(appStore, 8787, c.WebDirectory, model.Device{})
 	if e != nil {
-		closeAll()
-		return nil, e
+		return failCloseAll(e)
 	}
 	// The supervisor exists even for a disabled draft so an explicit browser
 	// enable can take effect without restart. Construction never probes targets.
 	applicationChecks, e := applicationcheck.NewSettings(c.StateDirectory, managerID, c.OperatorOrigin, c.Profile, checks, appStore)
 	if e != nil {
-		closeAll()
-		return nil, e
+		return failCloseAll(e)
 	}
 	var aiSettings *aiconfig.Settings
 	if enrollment != nil && enrollment.StoreConfig().Binding.CollectionProfile == enrollmentcrypto.CollectionProfileComplete {
 		aiSettings, e = aiconfig.New(c.StateDirectory, managerID, c.Profile)
 		if e != nil {
-			closeAll()
-			return nil, e
+			return failCloseAll(e)
 		}
 	}
 	readiness := newManagerReadiness(m, enrollment, appStore, trustStore, enrolledStore, windowsStore, macosStore, macosInventoryStore)
@@ -387,8 +395,7 @@ func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material,
 		if binding.CollectionProfile == enrollmentcrypto.CollectionProfileComplete {
 			cveCache, e = linuxcvefeed.New(filepath.Join(c.StateDirectory, "security-data"))
 			if e != nil {
-				closeAll()
-				return nil, e
+				return failCloseAll(e)
 			}
 			operatorConfig.CVECache = cveCache
 			// Checkpoints are optional derived state, not manager authority.
@@ -445,8 +452,7 @@ func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material,
 	}
 	operator, e := api.NewLANOperatorHandler(app, operatorConfig)
 	if e != nil {
-		closeAll()
-		return nil, e
+		return failCloseAll(e)
 	}
 	var agent http.Handler
 	if enrolledIngress != nil {
@@ -457,8 +463,7 @@ func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material,
 		agent, e = api.NewHTTPTestIngressHandler(registry, trustStore, c.AgentOrigin)
 	}
 	if e != nil {
-		closeAll()
-		return nil, e
+		return failCloseAll(e)
 	}
 	if windowsIngress != nil {
 		agent = withWindowsIngress(agent, windowsIngress)

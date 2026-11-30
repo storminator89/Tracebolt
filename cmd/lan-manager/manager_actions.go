@@ -223,10 +223,8 @@ func (a *managerActions) configure(c lanconfig.Config, enrollment *enrollmentcon
 	return nil
 }
 
-func (a *managerActions) close() {
-	if a.packageActions != nil {
-		a.packageActions.Close()
-	}
+func (a *managerActions) close() error {
+	packageCloseErr := a.packageActions.Close()
 	if a.managedMSI != nil {
 		a.managedMSI.Close()
 	}
@@ -242,4 +240,5 @@ func (a *managerActions) close() {
 	if a.actions != nil {
 		a.actions.Close()
 	}
+	return packageCloseErr
 }
