@@ -2,13 +2,46 @@ package api
 
 import (
 	"encoding/json"
-	"localrmm/internal/windowssetup"
 	"net/http"
+
+	"localrmm/internal/windowssetup"
 )
+
+type windowsSetupContract func(manager, enrollment, agent string) windowssetup.Capabilities
+
+// Match only advertised protocol versions. An unknown path is not a capability.
+func windowsSetupContractForPath(path string) windowsSetupContract {
+	switch path {
+	case windowssetup.CapabilitiesPath:
+		return windowssetup.Expected
+	case windowssetup.ReadAdminCapabilitiesPath:
+		return windowssetup.ExpectedReadAdmin
+	case windowssetup.ReadAdminCapabilitiesPathV2:
+		return windowssetup.ExpectedReadAdminV2
+	case windowssetup.ReadAdminCapabilitiesPathV3:
+		return windowssetup.ExpectedReadAdminV3
+	case windowssetup.ReadAdminCapabilitiesPathV4:
+		return windowssetup.ExpectedReadAdminV4
+	case windowssetup.ReadAdminCapabilitiesPathV5:
+		return windowssetup.ExpectedReadAdminV5
+	case windowssetup.ReadAdminCapabilitiesPathV6:
+		return windowssetup.ExpectedReadAdminV6
+	case windowssetup.ReadAdminCapabilitiesPathV7:
+		return windowssetup.ExpectedReadAdminV7
+	case windowssetup.ReadAdminCapabilitiesPathV8:
+		return windowssetup.ExpectedReadAdminV8
+	case windowssetup.ReadAdminCapabilitiesPathV9:
+		return windowssetup.ExpectedReadAdminV9
+	case windowssetup.ReadAdminCapabilitiesPathV10:
+		return windowssetup.ExpectedReadAdminV10
+	default:
+		return nil
+	}
+}
 
 // This static compatibility advertisement is not a download, trust
 // grant, enrollment capability or claim of native/released Setup acceptance.
-func (h *operatorHandler) windowsSetupCapabilities(w http.ResponseWriter, r *http.Request) {
+func (h *operatorHandler) windowsSetupCapabilities(w http.ResponseWriter, r *http.Request, contract windowsSetupContract) {
 	if h.windowsEnrollment == nil || h.windowsEnrollment.enrollment == nil {
 		fail(w, 404, "windows_setup_unavailable", "A compatible Windows enrollment manager is required.")
 		return
@@ -21,29 +54,7 @@ func (h *operatorHandler) windowsSetupCapabilities(w http.ResponseWriter, r *htt
 		return
 	}
 	b := h.windowsEnrollment.enrollmentBootstrap
-	expected := windowssetup.Expected(b.ManagerInstanceID, b.EnrollmentOrigin, b.AgentOrigin)
-	if r.URL.Path == windowssetup.ReadAdminCapabilitiesPath {
-		expected = windowssetup.ExpectedReadAdmin(b.ManagerInstanceID, b.EnrollmentOrigin, b.AgentOrigin)
-	} else if r.URL.Path == windowssetup.ReadAdminCapabilitiesPathV10 {
-		expected = windowssetup.ExpectedReadAdminV10(b.ManagerInstanceID, b.EnrollmentOrigin, b.AgentOrigin)
-	} else if r.URL.Path == windowssetup.ReadAdminCapabilitiesPathV9 {
-		expected = windowssetup.ExpectedReadAdminV9(b.ManagerInstanceID, b.EnrollmentOrigin, b.AgentOrigin)
-	} else if r.URL.Path == windowssetup.ReadAdminCapabilitiesPathV8 {
-		expected = windowssetup.ExpectedReadAdminV8(b.ManagerInstanceID, b.EnrollmentOrigin, b.AgentOrigin)
-	} else if r.URL.Path == windowssetup.ReadAdminCapabilitiesPathV7 {
-		expected = windowssetup.ExpectedReadAdminV7(b.ManagerInstanceID, b.EnrollmentOrigin, b.AgentOrigin)
-	} else if r.URL.Path == windowssetup.ReadAdminCapabilitiesPathV6 {
-		expected = windowssetup.ExpectedReadAdminV6(b.ManagerInstanceID, b.EnrollmentOrigin, b.AgentOrigin)
-	} else if r.URL.Path == windowssetup.ReadAdminCapabilitiesPathV5 {
-		expected = windowssetup.ExpectedReadAdminV5(b.ManagerInstanceID, b.EnrollmentOrigin, b.AgentOrigin)
-	} else if r.URL.Path == windowssetup.ReadAdminCapabilitiesPathV4 {
-		expected = windowssetup.ExpectedReadAdminV4(b.ManagerInstanceID, b.EnrollmentOrigin, b.AgentOrigin)
-	} else if r.URL.Path == windowssetup.ReadAdminCapabilitiesPathV3 {
-		expected = windowssetup.ExpectedReadAdminV3(b.ManagerInstanceID, b.EnrollmentOrigin, b.AgentOrigin)
-	} else if r.URL.Path == windowssetup.ReadAdminCapabilitiesPathV2 {
-		expected = windowssetup.ExpectedReadAdminV2(b.ManagerInstanceID, b.EnrollmentOrigin, b.AgentOrigin)
-	}
-	raw, err := json.Marshal(expected)
+	raw, err := json.Marshal(contract(b.ManagerInstanceID, b.EnrollmentOrigin, b.AgentOrigin))
 	if err != nil || len(raw) > 2048 {
 		fail(w, 503, "capabilities_unavailable", "Capabilities are unavailable.")
 		return

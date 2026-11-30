@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "0758d28c42ab9f94420d1309357ebdf459c88d2dda9957cee800c6109c2461d5",
+  "goSourceSha256": "3455f51c6da9d3b88da80b50e7965e0af48b8ccef09c9fd71eae6331ca7ce999",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -1477,6 +1477,7 @@
       "TestWindowsServiceReviewUnpinnedV1ApprovalStillExact",
       "TestWindowsSetupCapabilitiesAbsentOnDeveloper",
       "TestWindowsSetupCapabilitiesExactPublicGuardedTLSContract",
+      "TestWindowsSetupCapabilitiesUnadvertisedPathsFallThrough",
       "TestWindowsSoftwareHistoryAndExactQueriesAreReadOnlyAndStrict",
       "TestWindowsSoftwareJobAPIBodyReadDoesNotHoldSessionGate",
       "TestWindowsSoftwareJobAPICSRFOriginActorRevocation",
@@ -2525,6 +2526,7 @@
       "TestScheduledBackgroundFinalCommitRechecksSharedCaptureAfterBlockingChecks",
       "TestScheduledBackgroundOriginalCapCancellationAndPolicyRemainIrreversible",
       "TestScheduledMSIPairRequiresBackgroundAndIndependentWUAConsent",
+      "TestSchemaValidationProfileAndOptionalTables",
       "TestSelfClaimAtomicPendingAndRestart",
       "TestSelfClaimCannotAdoptInvitationOrOtherProfile",
       "TestSelfClaimFailureRollsBackCreation",
@@ -6377,6 +6379,7 @@
       "TestCompleteSignedHistoryFitsCapacity",
       "TestCoordinatedApprovalRequiresFreshIdleStatusWithoutConsuming",
       "TestCurrentLeafRenewalDoesNotExtendOriginalPreview",
+      "TestDetailAndHistoryShareExpiryButPreviewIsActorScoped",
       "TestDownloadCoexistenceConsentDoesNotPromoteManualV7",
       "TestDownloadCoexistencePurposeCannotEnterScheduler",
       "TestDownloadCoexistenceSchedulerScopesRemainIndependent",
@@ -6409,9 +6412,11 @@
       "TestLongInstallDoesNotBlockStatusOrOutboxAndCannotTakeSecondOwner",
       "TestOnlyOneLivePreviewAndUnsignedChecksDoNotConsumeCapacity",
       "TestPreparationWithExclusiveAuthorityReturnsBusyWithoutDeadlock",
+      "TestPublicSnapshotShapeAndScheduledPointers",
       "TestReadinessNeverPromotesObservationOrUnknown",
       "TestRejectedExpiryFloorSurvivesRestart",
       "TestReopenPreservesClaimAndApprovalBytes",
+      "TestReturnedDetailAndHistoryCannotChangeCompletedResult",
       "TestReusableExecutorFreshVersionStateAndOldBytes",
       "TestReusableManagerFortyIndependentJobsAcrossReopen",
       "TestReusableManagerOnlySettledSuccessCanRetire",
