@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "e6673724e14c4d44acec368eff1ae50475872078593fc630391a897d4ff11930",
+  "goSourceSha256": "35ce0fff31bf0716dee86c7b651a39d5af920d68ee4911b1f43ed7483dd5017e",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -1488,6 +1488,7 @@
       "TestWindowsSoftwarePackageBodyRejectsNestedAmbiguity",
       "TestWindowsStorageIOOperatorSessionAndResponseTimeExpiry",
       "TestWindowsStorageOperatorSessionAndResponseTimeExpiry",
+      "TestWindowsUpdateAPIRetiredReceiptAcrossRoles",
       "TestWindowsUpdateDownloadAPICommitGuardUsesExactCapability",
       "TestWindowsUpdateDownloadAPIFinalLiveSessionGuard",
       "TestWindowsUpdateDownloadAPIIndependentCapabilityAndPurpose",

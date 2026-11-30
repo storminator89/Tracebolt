@@ -21,6 +21,10 @@ func newDownloadAPIFixture(t *testing.T, caps ...operatorauth.Capability) update
 }
 func newDownloadAPIFixtureMode(t *testing.T, coexistence bool, caps ...operatorauth.Capability) updateAPIFixture {
 	t.Helper()
+	return newDownloadAPIFixtureAt(t, coexistence, time.Now, caps...)
+}
+func newDownloadAPIFixtureAt(t *testing.T, coexistence bool, now func() time.Time, caps ...operatorauth.Capability) updateAPIFixture {
+	t.Helper()
 	f := newUpdateAPIFixture(t, append([]operatorauth.Capability{operatorauth.Read}, caps...), false, true)
 	old, err := job.DecodeRecord(f.store["jobs.json"])
 	if err != nil {
@@ -37,7 +41,9 @@ func newDownloadAPIFixtureMode(t *testing.T, coexistence bool, caps ...operatora
 	consent.DownloadAcknowledged = true
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{62}, 32))
 	ek := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{61}, 32))
-	at := time.Now().UTC().Unix()
+	at := now().UTC().Unix()
+	consent.ExpiresAt = at + 3600
+	f.authority.current.LeafNotBefore, f.authority.current.LeafNotAfter = at-1, at+300
 	record, err := job.NewRecordWithExecutor(consent, key.Public().(ed25519.PublicKey), ek.Public().(ed25519.PublicKey), at)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +56,7 @@ func newDownloadAPIFixtureMode(t *testing.T, coexistence bool, caps ...operatora
 	f.store["started.json"] = raw
 	f.store["receipt.json"] = raw
 	r := job.Readiness{Purpose: job.DownloadPurpose, Selection: f.selection, CapturedAt: at, Software: job.Yes, Installed: job.No, Hidden: job.No, Downloaded: job.No, EULAAccepted: job.Yes, CanRequestUserInput: job.Unknown, CanRequireSource: job.Unknown, RequiresNetwork: job.Unknown, BundledCount: 0, InstallerBusy: job.Unknown, RebootRequiredBefore: job.Unknown, RebootBehavior: "unknown", OfflineVerified: job.Yes, DownloadMetadataKnown: true, DownloadOrigins: "https://updates.invalid", DownloadMinBytes: 1024, DownloadMaxBytes: 2048, DownloadSource: "default"}
-	m, err := job.Open(f.store, f.authority, updateAPIReadiness{r}, key, time.Now)
+	m, err := job.Open(f.store, f.authority, updateAPIReadiness{r}, key, now)
 	if err != nil {
 		t.Fatal(err)
 	}
