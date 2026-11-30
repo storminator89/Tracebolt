@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "3ec6b4118d5bd9db778feff5ba83e865e7a2bb05a5e323ba8912e1e310fa4925",
+  "goSourceSha256": "5ff1d66b1424ad689093df367c5abe7deed55b4a97cdb3be3fa2fccabbafef67",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -2278,6 +2278,7 @@
       "TestCachedUpdatesPreservesOldAuthorityJSON",
       "TestChangedLiveSchemaOrFilesystemFailsClosed",
       "TestCheckReadableIsReadOnlyAndFailsClosed",
+      "TestCommitBoundaryAfterDeferredChecks",
       "TestCompleteIncidentLeasePinsPresentAbsentAndCurrentLeaf",
       "TestCompleteIncidentLeaseRejectsTimeBasedSourceReturn",
       "TestCompleteInventoryAdmissionAndWALReservation",

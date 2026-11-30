@@ -818,24 +818,41 @@ func (s *Store) transact(ctx context.Context, action func(*transaction) error) e
 	if validateSystemRecords(t) != nil {
 		return ErrStorage
 	}
-	if s.checkPath() != nil {
-		return ErrStorage
-	}
-	if physicalInventoryProfile(s.config.Binding.CollectionProfile) && s.inventoryCapacityBeforeCommit(ctx, conn) != nil {
-		return storageError(ctx)
-	}
-	if err = ctx.Err(); err != nil {
+	if err = s.checkCommitBoundary(ctx, conn); err != nil {
 		return err
 	}
-	for _, check := range t.beforeCommit {
+	checks := t.beforeCommit
+	for _, check := range checks {
 		if err = check(); err != nil {
 			return err
+		}
+	}
+	if len(checks) != 0 {
+		// Deferred authority checks can also write rows. Reserve WAL space for
+		// the final page count, not just for the state before those writes.
+		// After the last live authority check, only this local storage recheck
+		// runs on the same connection. No callbacks or authority reads follow.
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		if s.checkCommitBoundary(ctx, conn) != nil {
+			return storageError(ctx)
 		}
 	}
 	if _, err = conn.ExecContext(ctx, "COMMIT"); err != nil {
 		return storageError(ctx)
 	}
 	return nil
+}
+
+func (s *Store) checkCommitBoundary(ctx context.Context, conn *sql.Conn) error {
+	if s.checkPath() != nil {
+		return ErrStorage
+	}
+	if physicalInventoryProfile(s.config.Binding.CollectionProfile) && s.inventoryCapacityBeforeCommit(ctx, conn) != nil {
+		return storageError(ctx)
+	}
+	return ctx.Err()
 }
 
 // preflightExisting must precede every mutable SQLite pragma. Closed WAL-mode
