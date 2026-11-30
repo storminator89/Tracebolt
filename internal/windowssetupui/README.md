@@ -105,6 +105,13 @@ grants consent or changes the selected scopes. Display IDs are
 dialog title is `Choose public bootstrap only (never the invitation)`. No hidden
 test command, preapproved control, invitation argument or bypass is provided.
 
+## Native wizard source map
+
+- [Window lifetime and message dispatch](ui_windows.go): owns the locked OS thread, window class, DPI setup and message pump.
+- [Public bootstrap selection](bootstrap_windows.go): selects a manual or adjacent file, checks local file handles and previews the selected bytes.
+- [Controls and rendering](controls_windows.go): creates the native pages, sets focus/tab order and shows confirmation dialogs.
+- [Commands and worker lifetime](actions_windows.go): routes input and coordinates confirmed operations, cancellation and progress. The portable [flow](ui.go) still owns consent and transition rules.
+
 Win32 structure/reference sources:
 
 - https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-wndclassexw
