@@ -235,6 +235,11 @@ func (r Record) Validate() error {
 			return ErrIntegrity
 		}
 		if len(j.Envelope) > 0 {
+			// Every signed envelope must match a preview, even in a terminal
+			// schedule state where the state switch does not require one.
+			if j.Preview == nil {
+				return ErrIntegrity
+			}
 			p, e := Verify(j.Envelope, r.PublicKey)
 			if e != nil || p.Preview != *j.Preview || p.Download() != j.Download() || p.Sequence <= seq || p.ApprovedAt != j.ApprovedAt || j.ApprovedAt > r.ClockFloor {
 				return ErrIntegrity
@@ -274,6 +279,12 @@ func EncodeRecord(r Record) ([]byte, error) {
 	if r.Validate() != nil {
 		return nil, ErrIntegrity
 	}
+	return marshalValidatedRecord(r)
+}
+
+// marshalValidatedRecord only serializes a record that the caller has just
+// validated. Never use it to ingest a record from storage or after mutation.
+func marshalValidatedRecord(r Record) ([]byte, error) {
 	raw, e := json.Marshal(r)
 	if e != nil || len(raw) > MaxBytes {
 		return nil, ErrIntegrity

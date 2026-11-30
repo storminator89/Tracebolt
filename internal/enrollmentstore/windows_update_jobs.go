@@ -539,8 +539,10 @@ func (s *Store) WindowsUpdateJobTransaction(ctx context.Context, binding windows
 		if err != nil {
 			return ErrStorage
 		}
-		r, err := windowsupdatejob.DecodeRecord(raw)
-		if err != nil {
+		// DecodeRecord has already verified these exact canonical bytes. Decode a
+		// separate working copy so nested job data cannot alias the before-image.
+		var r windowsupdatejob.Record
+		if err := json.Unmarshal(raw, &r); err != nil {
 			return ErrStorage
 		}
 		initial, err := windowsUpdateJobNow(ctx, now)
@@ -621,18 +623,17 @@ func (s *Store) WindowsUpdateJobTransaction(ctx context.Context, binding windows
 					}
 				}
 			}
+			// A business rejection writes only the observation floor. raw belongs
+			// to this transaction and was never exposed to the callback.
+			body := raw
 			if operationErr != nil {
-				r, err = windowsupdatejob.DecodeRecord(raw)
-				if err != nil {
-					return ErrStorage
-				}
 				rejected = observed
 			} else {
 				r.ClockFloor = fresh.Unix()
-			}
-			body, err := windowsupdatejob.EncodeRecord(r)
-			if err != nil {
-				return ErrStorage
+				body, err = windowsupdatejob.EncodeRecord(r)
+				if err != nil {
+					return ErrStorage
+				}
 			}
 			if s.checkPath() != nil {
 				return ErrStorage
@@ -655,7 +656,9 @@ func (s *Store) WindowsUpdateJobTransaction(ctx context.Context, binding windows
 				return ctx.Err()
 			}
 			now = time.Unix(observed, 0).UTC()
-			out = r
+			if operationErr == nil {
+				out = r
+			}
 			return nil
 		})
 		return nil
