@@ -2,8 +2,9 @@
 
 This is a **proposed integration design**, not an implemented capture/fence or
 restore feature. It follows the [manifest integrity contract](backup-manifest-contract.md).
-Implemented source increments are the shared pure `packagecontroller.ParseConfig`
-boundary used by `Load`/`Initialize`, and optional
+Implemented source increments are shared pure parsers used by the package
+controller, enrollment, alarm-delivery and application-check runtime loaders,
+and optional
 [same-directory manager runtime ownership](manager-writer-exclusion.md) with
 HTTP-drain-safe lifetime. No snapshot or complete cross-domain capture fence is
 implemented, and #143 remains open.
@@ -42,8 +43,8 @@ required descriptors or unsupported enabled domains stop planning; there is no
 | Domain / existing integration point | Required dependency inventory | State of pure boundary |
 | --- | --- | --- |
 | `lanconfig.Parse`, `cmd/lan-manager` CLI inputs | exact LAN/enrollment/alarm/application-check inputs; TLS/auth/trust files; manager state root; artifact/UI binding | LAN parser exists; complete graph pending |
-| `enrollmentconfig.Load` / mode preparation | exact selected Linux/Windows/macOS domains, issuer/root/bootstrap material, profile markers and each DB/sidecar | pending; do not invoke mode preparation |
-| `alarmdelivery.Load`, `applicationcheck.Load` | external config plus applicable bearer reference; saved settings/fences under state | pending |
+| `enrollmentconfig.Load` / mode preparation | exact selected Linux/Windows/macOS domains, issuer/root/bootstrap material, profile markers and each DB/sidecar | **shared `ParseConfig` integrated** for enrollment configuration and referenced material paths; domain and ledger inventory pending |
+| `alarmdelivery.Load`, `applicationcheck.Load` | external config plus applicable bearer reference; saved settings/fences under state | **shared parsers integrated**; alarm bearer references distinguish required from retained, and checks distinguish external from managed settings. Saved settings and fences remain to be inventoried |
 | `actionmanager.Load`, `windowsactionmanager.Load` | exact domain config/key plus associated enrollment-ledger binding | pending |
 | `windowsupdatemanager`, `windowssoftwaremanager` registries | every enabled registry/member config, key and setup receipt, version-specific retained state | pending |
 | `windowsmanagedmsimanager.LoadRegistry` | singleton/fleet/catalogue configs, receipts, keys, bounded slots/custody/artifact ledgers | pending; all supported versions must be covered explicitly |
@@ -136,9 +137,10 @@ current-authority anchor or quarantine-release command.
 
 ## Small, independently checkable implementation order
 
-1. **This step:** extract package-controller parsing and reuse it in both real
-   consumers. Inert tests accept valid config with absent key/state dependencies,
-   reject malformed/oversized config and preserve existing admission semantics.
+1. Extract shared parsers first. The package-controller, enrollment,
+   alarm-delivery and application-check increments validate selected
+   configuration without opening dependent credentials or state. Runtime
+   loaders still enforce file protection, binding and material checks.
 2. Extract the remaining domain parsers; add exact dependency fixtures for every
    supported profile/version, including external state and secret-containing
    settings. Unsupported/unknown domains must fail before any store/key read.

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "7010b996088f6f185c87be92aeb10ac1ac30abbd16749474f1529b31be2ad13b",
+  "goSourceSha256": "133d9116cfba76d46b7db2e0d7e97f7046726c778b86bb728762659376f580c5",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -933,6 +933,8 @@
       "TestManagedSettingsSaveRecordsLastMutationForStartupAudit",
       "TestManagedSettingsSlowAttemptLeavesMutationWindow",
       "TestManagedSettingsTestExplicitAndRevisionBound",
+      "TestParseConfigBoundsAndIdentity",
+      "TestParseConfigInventoryDoesNotLoadBearer",
       "TestWebhookAllDNSAnswersMustBePublic",
       "TestWebhookBoundedPayloadAndResponse",
       "TestWebhookClassificationAndNoHiddenRetry",
@@ -1575,6 +1577,8 @@
       "TestMonitorRejectsConcurrentRunAndCanRestartAfterCancellation",
       "TestMonitorSequentialCompletionBasedCadence",
       "TestMonitorSnapshotCopiesAllPointers",
+      "TestParseConfigBoundsBindingAndOmission",
+      "TestParseConfigExternalSchemasWithoutIO",
       "TestProbeCancellation",
       "TestProbeCancellationClearsPreviouslyVerifiedTLS",
       "TestProbeFailuresNeverDialFallback",
@@ -1589,6 +1593,7 @@
       "TestProbeSingleLabelNamePreservesAuthorityAndBlocksLoopback",
       "TestProbeTLSValidityIndependentOfHTTPStatus",
       "TestProbeTLSVerificationAndExpiry",
+      "TestProtectedLoadMatchesParseConfig",
       "TestReviewStatusBindsGenerationAndFreshSnapshot",
       "TestTCPProbeFailuresNeverRetryAndCloseReturnedConnection",
       "TestTCPProbeLiteralHostNeverResolves",
@@ -2140,6 +2145,7 @@
       "TestMacOSInventoryReadyFenceReopensAndNeverRecreatesMissingLedger",
       "TestMacOSReadyFenceReopensAndNeverRecreatesMissingLedger",
       "TestOptionalCollectionProfileAndExactModeBinding",
+      "TestParseConfigWithoutProtectedMaterial",
       "TestWindowsDatabaseFragmentsCannotBeAdoptedAsFreshOrManualState",
       "TestWindowsSidecarNeedsExplicitOptInAndPreservesPrimaryBinding"
     ],

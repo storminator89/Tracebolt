@@ -60,7 +60,7 @@ def version_block(key: str, value: bytes = b"", children: tuple[bytes, ...] = ()
 def version_resource(version: str, source: str, *, setup: bool) -> bytes:
     major, minor, patch, revision = version_parts(version)
     require(COMMIT.fullmatch(source) is not None, "Source revision must be a lowercase full Git SHA.")
-    flags = 2 if "-" in version else 0  # VS_FF_PRERELEASE
+    flags = 2 if "-" in version.partition("+")[0] else 0  # VS_FF_PRERELEASE excludes build metadata
     fixed = struct.pack("<13I", 0xFEEF04BD, 0x00010000, (major << 16) | minor,
                         (patch << 16) | revision, (major << 16) | minor,
                         (patch << 16) | revision, 0x3F, flags, 0x00040004, 1, 0, 0, 0)

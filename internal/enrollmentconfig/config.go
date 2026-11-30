@@ -26,6 +26,7 @@ import (
 
 const SchemaVersion = "tracebolt.enrollment-config.v2"
 const RenewableSchemaVersion = "tracebolt.enrollment-config.renewable.v1"
+const maxConfigBytes = 16 << 10
 
 var ErrConfiguration = errors.New("enrollment configuration or protected material is invalid")
 
@@ -115,35 +116,50 @@ func parseCertificate(raw []byte) (*x509.Certificate, error) {
 	}
 	return cert, nil
 }
-func Load(path string, lan lanconfig.Material, now time.Time) (Material, error) {
-	fail := func() (Material, error) { return Material{}, ErrConfiguration }
-	if lan.Config.Validate() != nil {
-		return fail()
-	}
-	raw, e := lanconfig.ReadProtected(path, false, 16384)
-	if e != nil {
-		return fail()
+
+// ParseConfig validates the exact enrollment document against the selected LAN
+// configuration without opening any referenced material or state. It reports
+// dependency paths, not whether credentials or stores are present or trusted.
+func ParseConfig(raw []byte, lan lanconfig.Config) (Config, error) {
+	if len(raw) > maxConfigBytes || lan.Validate() != nil {
+		return Config{}, ErrConfiguration
 	}
 	var c Config
-	if lanconfig.StrictObject(raw, &c, "schemaVersion", "profile", "instanceId", "issuerCertificateFile", "issuerPrivateKeyFile", "issuerRootFile", "expectedIssuerFingerprint", "bootstrapServerCAFile", "collectionProfile", "automaticRenewal") != nil || !validRenewalConfig(c, lan.Config) || c.Profile != lan.Config.Profile || !enrollmentcrypto.ValidID(c.InstanceID, "manager_") || !enrollmentcrypto.ValidHash(c.ExpectedIssuerFingerprint) {
-		return fail()
+	if lanconfig.StrictObject(raw, &c, "schemaVersion", "profile", "instanceId", "issuerCertificateFile", "issuerPrivateKeyFile", "issuerRootFile", "expectedIssuerFingerprint", "bootstrapServerCAFile", "collectionProfile", "automaticRenewal") != nil || !validRenewalConfig(c, lan) || c.Profile != lan.Profile || !enrollmentcrypto.ValidID(c.InstanceID, "manager_") || !enrollmentcrypto.ValidHash(c.ExpectedIssuerFingerprint) {
+		return Config{}, ErrConfiguration
 	}
 	if c.CollectionProfile == "" {
 		c.CollectionProfile = enrollmentcrypto.CollectionProfile
 	}
 	if !enrollmentcrypto.ValidCollectionProfile(c.CollectionProfile) || c.CollectionProfile == enrollmentcrypto.CollectionProfileWindowsInventory || c.CollectionProfile == enrollmentcrypto.CollectionProfileMacOSInventory {
-		return fail()
+		return Config{}, ErrConfiguration
 	}
 	for _, p := range []string{c.IssuerCertificateFile, c.IssuerPrivateKeyFile, c.IssuerRootFile} {
 		if !filepath.IsAbs(p) || filepath.Clean(p) != p {
-			return fail()
+			return Config{}, ErrConfiguration
 		}
 	}
 	if c.Profile == lanconfig.TLS {
 		if !filepath.IsAbs(c.BootstrapServerCAFile) || filepath.Clean(c.BootstrapServerCAFile) != c.BootstrapServerCAFile {
-			return fail()
+			return Config{}, ErrConfiguration
 		}
 	} else if c.BootstrapServerCAFile != "" {
+		return Config{}, ErrConfiguration
+	}
+	return c, nil
+}
+
+func Load(path string, lan lanconfig.Material, now time.Time) (Material, error) {
+	fail := func() (Material, error) { return Material{}, ErrConfiguration }
+	if lan.Config.Validate() != nil {
+		return fail()
+	}
+	raw, e := lanconfig.ReadProtected(path, false, maxConfigBytes)
+	if e != nil {
+		return fail()
+	}
+	c, e := ParseConfig(raw, lan.Config)
+	if e != nil {
 		return fail()
 	}
 	issuerPEM, e := lanconfig.ReadProtected(c.IssuerCertificateFile, false, 16384)

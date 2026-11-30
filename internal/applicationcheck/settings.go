@@ -129,7 +129,7 @@ func newSettings(stateDir, managerID, origin, profile string, external Config, n
 		s.incidentSink = sinks[0]
 	}
 	s.persist = s.write
-	if external.external {
+	if !external.UsesManagedSettings() {
 		if !external.Matches(managerID, origin, profile) {
 			return nil, ErrConfiguration
 		}

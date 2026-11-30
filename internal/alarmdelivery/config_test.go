@@ -227,3 +227,96 @@ func TestWebhookEndpointAndBearerGrammar(t *testing.T) {
 		}
 	}
 }
+
+func TestParseConfigInventoryDoesNotLoadBearer(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "alarm.json")
+	bearer := filepath.Join(dir, "private-bearer-marker")
+	for _, tc := range []struct {
+		name     string
+		enabled  bool
+		declared string
+		required bool
+	}{
+		{"enabled with bearer", true, bearer, true},
+		{"disabled with retained bearer", false, bearer, false},
+		{"enabled without bearer", true, "", false},
+		{"disabled without bearer", false, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := webhookConfigFixture()
+			f["enabled"] = tc.enabled
+			f["payloadSharingAcknowledged"] = tc.enabled
+			if tc.declared != "" {
+				f["bearerTokenFile"] = tc.declared
+			}
+			raw, err := json.Marshal(f)
+			if err != nil {
+				t.Fatal("marshal fixture")
+			}
+			// Neither file exists. In particular an active reference is inventory,
+			// not proof the runtime may use a bearer or send a webhook.
+			parsed, err := ParseConfig(raw, source, "manager-fixture", "tls")
+			if err != nil {
+				t.Fatal("inert parsing required a file or rejected valid bytes")
+			}
+			if path, required := parsed.BearerDependency(); path != tc.declared || required != tc.required {
+				t.Fatal("wrong external bearer dependency")
+			}
+			for _, v := range []any{parsed, &parsed} {
+				j, err := json.Marshal(v)
+				if err != nil || string(j) != `{"redacted":true}` {
+					t.Fatal("inventory JSON not redacted")
+				}
+				for _, format := range []string{"%v", "%+v", "%#v", "%q", "%x", "%d"} {
+					if got := fmt.Sprintf(format, v); got != "alarmdelivery.ParsedConfig{redacted}" {
+						t.Fatal("inventory diagnostic not redacted")
+					}
+				}
+			}
+			if runtime.GOOS == "linux" {
+				c, err := Load(writeWebhookConfig(t, f), "manager-fixture", "tls")
+				if tc.required {
+					if err != ErrConfiguration || c != (Config{}) {
+						t.Fatal("runtime accepted an unavailable required bearer")
+					}
+				} else if err != nil || c.Enabled() != tc.enabled || !c.external {
+					t.Fatal("runtime incorrectly required a bearer")
+				}
+			}
+		})
+	}
+}
+
+func TestParseConfigBoundsAndIdentity(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "alarm.json")
+	minimal := `{"schemaVersion":"tracebolt.alarm-delivery-config.v1","enabled":false}`
+	atLimit := minimal + strings.Repeat(" ", MaxConfigBytes-len(minimal))
+	p, err := ParseConfig([]byte(atLimit), source, "", "")
+	if err != nil || !p.config.external || p.config.Enabled() {
+		t.Fatal("maximum-size disabled external config rejected")
+	}
+	if path, required := p.BearerDependency(); path != "" || required {
+		t.Fatal("minimal configuration declares a dependency")
+	}
+	f := webhookConfigFixture()
+	f["bearerTokenFile"] = source
+	self, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal("marshal fixture")
+	}
+	for _, bad := range []struct{ raw, path string }{
+		{"", source},
+		{atLimit + " ", source},
+		{minimal + "{}", source},
+		{strings.Replace(minimal, `"enabled":false`, `"enabled":false,"enabled":true`, 1), source},
+		{strings.Replace(minimal, `"enabled"`, `"Enabled"`, 1), source},
+		{string(self), source},
+		{minimal, ""},
+		{minimal, "relative"},
+	} {
+		if got, err := ParseConfig([]byte(bad.raw), bad.path, "manager-fixture", "tls"); err != ErrConfiguration || got != (ParsedConfig{}) {
+			t.Fatal("invalid input returned inventory or a nonstatic error")
+		}
+	}
+}
