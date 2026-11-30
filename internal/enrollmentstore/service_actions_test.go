@@ -13,6 +13,7 @@ import (
 	"localrmm/internal/enrollmentstate"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -80,6 +81,92 @@ func actionRecordBytes(t *testing.T, s *Store, id string) []byte {
 	}
 	return b
 }
+func fixedClaimTime(at time.Time) func() time.Time { return func() time.Time { return at } }
+
+func TestServiceActionClaimChecksApproverAndTransactionalTime(t *testing.T) {
+	_, s, _, snap, key, at := actionFixture(t)
+	ctx := t.Context()
+	pub := key.Public().(ed25519.PublicKey)
+	j := actionApprove(t, s, snap, key, at)
+	invite, hash := snap.InvitationID, snap.Issuance.CertificateHash
+	profile := j.Preview.TransportProfile
+	before := actionRecordBytes(t, s, invite)
+
+	called := 0
+	clock := func() time.Time {
+		t.Helper()
+		called++
+		if s.db.Stats().InUse != 1 {
+			t.Fatal("claim clock ran before acquiring the store connection")
+		}
+		return at.Add(2 * time.Second)
+	}
+	differentApprover := "operator_" + strings.Repeat("c", 32)
+	policy := func(actor string) bool {
+		t.Helper()
+		if actor != j.Approval.ActorID {
+			t.Fatal("claim did not check the original approving actor")
+		}
+		return actor == differentApprover
+	}
+	g, err := s.ClaimServiceAction(ctx, pub, invite, hash, profile, j.Identity(), clock, policy)
+	if !errors.Is(err, actionjob.ErrUnavailable) || len(g.Envelope) != 0 || called != 1 {
+		t.Fatalf("changed operator grant: got error %v and %d clock reads", err, called)
+	}
+	if !bytes.Equal(before, actionRecordBytes(t, s, invite)) {
+		t.Fatal("denied claim changed durable state")
+	}
+
+	// Occupy the single store connection while the clock is still before the
+	// deadline. Advance it to the deadline only after the claim is queued.
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	waitCount := s.db.Stats().WaitCount
+	var expires atomic.Bool
+	done := make(chan error, 1)
+	go func() {
+		g, err := s.ClaimServiceAction(ctx, pub, invite, hash, profile, j.Identity(), func() time.Time {
+			if expires.Load() {
+				return j.Deadline()
+			}
+			return at.Add(2 * time.Second)
+		}, func(actor string) bool { return actor == j.Approval.ActorID })
+		if len(g.Envelope) != 0 {
+			done <- errors.New("expired claim returned an envelope")
+			return
+		}
+		done <- err
+	}()
+	for limit := time.Now().Add(5 * time.Second); s.db.Stats().WaitCount == waitCount; {
+		if time.Now().After(limit) {
+			t.Fatal("claim did not queue behind the store connection")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	expires.Store(true)
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, actionjob.ErrExpired) {
+			t.Fatalf("queued claim at the exact deadline: got error %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("queued claim did not finish")
+	}
+	state, err := s.ServiceActionView(ctx, pub, snap.Approval.DeviceID, j.Deadline())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !state.ClockFloor.Equal(j.Deadline()) || state.Jobs[0].ClaimedAt != nil {
+		t.Fatal("deadline was not persisted without consuming the grant")
+	}
+}
+
 func TestServiceActionsDurableClaimAndStatusAfterReopen(t *testing.T) {
 	f, s, path, snap, key, at := actionFixture(t)
 	ctx := context.Background()
@@ -91,11 +178,11 @@ func TestServiceActionsDurableClaimAndStatusAfterReopen(t *testing.T) {
 	if e != nil || d.Identity != j.Identity() {
 		t.Fatal(e)
 	}
-	g, e := other.ClaimServiceAction(ctx, pub, snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, d.Identity, at.Add(2*time.Second))
+	g, e := other.ClaimServiceAction(ctx, pub, snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, d.Identity, fixedClaimTime(at.Add(2*time.Second)), func(actor string) bool { return actor == j.Approval.ActorID })
 	if e != nil || len(g.Envelope) == 0 {
 		t.Fatal(e)
 	}
-	g, e = s.ClaimServiceAction(ctx, pub, snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, d.Identity, at.Add(3*time.Second))
+	g, e = s.ClaimServiceAction(ctx, pub, snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, d.Identity, fixedClaimTime(at.Add(3*time.Second)), func(actor string) bool { return actor == j.Approval.ActorID })
 	if !errors.Is(e, actionjob.ErrConsumed) || len(g.Envelope) != 0 {
 		t.Fatal("duplicate grant", e)
 	}
@@ -119,7 +206,7 @@ func TestServiceActionsConcurrentClaimSingleGrant(t *testing.T) {
 		wg.Add(1)
 		go func(store *Store) {
 			defer wg.Done()
-			g, _ := store.ClaimServiceAction(context.Background(), key.Public().(ed25519.PublicKey), snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, j.Identity(), at.Add(2*time.Second))
+			g, _ := store.ClaimServiceAction(context.Background(), key.Public().(ed25519.PublicKey), snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, j.Identity(), fixedClaimTime(at.Add(2*time.Second)), func(actor string) bool { return actor == j.Approval.ActorID })
 			grants <- g
 		}(store)
 	}
@@ -157,7 +244,7 @@ func TestServiceActionsLostIdentityNeverRecreated(t *testing.T) {
 	if _, e := s.ApproveServiceAction(ctx, pub, snap.Approval.DeviceID, j.Preview.ID, j.Preview.Digest, j.Preview.ActorID, j.Preview.TransportProfile, at.Add(2*time.Second), actionSigner(key)); e == nil {
 		t.Fatal("approval recreated identity")
 	}
-	if g, e := s.ClaimServiceAction(ctx, pub, snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, j.Identity(), at.Add(2*time.Second)); e == nil || len(g.Envelope) > 0 {
+	if g, e := s.ClaimServiceAction(ctx, pub, snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, j.Identity(), fixedClaimTime(at.Add(2*time.Second)), func(actor string) bool { return actor == j.Approval.ActorID }); e == nil || len(g.Envelope) > 0 {
 		t.Fatal("claim recreated identity")
 	}
 	var n int
@@ -184,11 +271,11 @@ func TestServiceActionObservedExpiryCannotRevive(t *testing.T) {
 					t.Fatal(e)
 				}
 			case "claim":
-				if _, e := s.ClaimServiceAction(ctx, pub, snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, j.Identity(), late); !errors.Is(e, actionjob.ErrExpired) {
+				if _, e := s.ClaimServiceAction(ctx, pub, snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, j.Identity(), fixedClaimTime(late), func(actor string) bool { return actor == j.Approval.ActorID }); !errors.Is(e, actionjob.ErrExpired) {
 					t.Fatal(e)
 				}
 			}
-			if g, e := s.ClaimServiceAction(ctx, pub, snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, j.Identity(), at.Add(2*time.Second)); e == nil || len(g.Envelope) != 0 {
+			if g, e := s.ClaimServiceAction(ctx, pub, snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, j.Identity(), fixedClaimTime(at.Add(2*time.Second)), func(actor string) bool { return actor == j.Approval.ActorID }); e == nil || len(g.Envelope) != 0 {
 				t.Fatal("expired grant revived")
 			}
 		})
@@ -247,7 +334,7 @@ func TestServiceActionRevocationKeepsJobHistoryAndDeniesGrant(t *testing.T) {
 		t.Fatal(e)
 	}
 	before := actionRecordBytes(t, s, snap.InvitationID)
-	if g, e := s.ClaimServiceAction(ctx, key.Public().(ed25519.PublicKey), snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, j.Identity(), at.Add(3*time.Second)); e == nil || len(g.Envelope) > 0 {
+	if g, e := s.ClaimServiceAction(ctx, key.Public().(ed25519.PublicKey), snap.InvitationID, snap.Issuance.CertificateHash, j.Preview.TransportProfile, j.Identity(), fixedClaimTime(at.Add(3*time.Second)), func(actor string) bool { return actor == j.Approval.ActorID }); e == nil || len(g.Envelope) > 0 {
 		t.Fatal("revoked grant released")
 	}
 	if !bytes.Equal(before, actionRecordBytes(t, s, snap.InvitationID)) {

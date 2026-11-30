@@ -85,12 +85,12 @@ func TestApprovalIsBoundAndSignsOnce(t *testing.T) {
 }
 func TestClaimIsConsumeOnceAndNeverReconstructsGrant(t *testing.T) {
 	r, j := approved(t)
-	g, e := r.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(2*time.Second))
+	g, e := r.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(2*time.Second), func(actor string) bool { return actor == j.Approval.ActorID })
 	if e != nil || len(g.Envelope) == 0 {
 		t.Fatal(e)
 	}
 	restored := copyRecord(r)
-	g, e = restored.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(3*time.Second))
+	g, e = restored.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(3*time.Second), func(actor string) bool { return actor == j.Approval.ActorID })
 	if !errors.Is(e, ErrConsumed) || len(g.Envelope) != 0 {
 		t.Fatal("regranted", e)
 	}
@@ -142,7 +142,7 @@ func TestChangedPolicyExpiryAndBadSignerFailClosed(t *testing.T) {
 }
 func TestResultTransitionsIdempotencyAndUnknownBlock(t *testing.T) {
 	r, j := approved(t)
-	r.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(2*time.Second))
+	r.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(2*time.Second), func(actor string) bool { return actor == j.Approval.ActorID })
 	x := actionhelper.Result{JobID: j.Preview.ID, Sequence: j.Preview.Sequence, EnvelopeDigest: j.Identity().EnvelopeDigest, Phase: actionstate.Admitted, ConsumedAt: at.Add(2 * time.Second).UnixMicro(), TransitionAt: at.Add(2 * time.Second).UnixMicro()}
 	if e := r.Accept(x, at.Add(3*time.Second)); e != nil {
 		t.Fatal(e)
@@ -182,7 +182,7 @@ func TestResultTransitionsIdempotencyAndUnknownBlock(t *testing.T) {
 }
 func TestInvalidResultBindingAndFutureClock(t *testing.T) {
 	r, j := approved(t)
-	r.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(2*time.Second))
+	r.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(2*time.Second), func(actor string) bool { return actor == j.Approval.ActorID })
 	base := actionhelper.Result{JobID: j.Preview.ID, Sequence: j.Preview.Sequence, EnvelopeDigest: j.Identity().EnvelopeDigest, Phase: actionstate.NotStarted, Reason: actionstate.ReasonInactive, ConsumedAt: at.Add(2 * time.Second).UnixMicro(), TransitionAt: at.Add(3 * time.Second).UnixMicro()}
 	for _, change := range []func(*actionhelper.Result){func(x *actionhelper.Result) { x.JobID = "action_" + strings.Repeat("8", 32) }, func(x *actionhelper.Result) { x.Sequence++ }, func(x *actionhelper.Result) { x.EnvelopeDigest = actionpermit.Digest(nil) }, func(x *actionhelper.Result) { x.TransitionAt = at.Add(time.Hour).UnixMicro() }, func(x *actionhelper.Result) { x.ConsumedAt = at.Add(-time.Minute).UnixMicro() }} {
 		c := copyRecord(r)
@@ -201,7 +201,7 @@ func TestInvalidResultBindingAndFutureClock(t *testing.T) {
 }
 func TestClaimBeforeDeadlineHelperExpiredAfterward(t *testing.T) {
 	r, j := approved(t)
-	if _, e := r.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(2*time.Second)); e != nil {
+	if _, e := r.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(2*time.Second), func(actor string) bool { return actor == j.Approval.ActorID }); e != nil {
 		t.Fatal(e)
 	}
 	x := actionhelper.Result{JobID: j.Preview.ID, Sequence: j.Preview.Sequence, EnvelopeDigest: j.Identity().EnvelopeDigest, Phase: actionstate.Expired, ConsumedAt: j.Deadline().Add(time.Second).UnixMicro(), TransitionAt: j.Deadline().Add(time.Second).UnixMicro()}
@@ -217,7 +217,7 @@ func TestClaimBeforeDeadlineHelperExpiredAfterward(t *testing.T) {
 }
 func TestImpossibleEarlyHelperExpiryDoesNotFreeJob(t *testing.T) {
 	r, j := approved(t)
-	r.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(2*time.Second))
+	r.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(2*time.Second), func(actor string) bool { return actor == j.Approval.ActorID })
 	x := actionhelper.Result{JobID: j.Preview.ID, Sequence: j.Preview.Sequence, EnvelopeDigest: j.Identity().EnvelopeDigest, Phase: actionstate.Expired, ConsumedAt: at.Add(3 * time.Second).UnixMicro(), TransitionAt: at.Add(3 * time.Second).UnixMicro()}
 	if e := r.Accept(x, at.Add(4*time.Second)); e == nil {
 		t.Fatal("early expiry accepted")
@@ -235,7 +235,7 @@ func TestSignerCannotExtendRequestedLocalDeadline(t *testing.T) {
 }
 func TestPolicyProfileChangeKeepsHistoryAndSequence(t *testing.T) {
 	r, j := approved(t)
-	r.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(2*time.Second))
+	r.Claim(j.Identity(), actionhelper.ProductionTLS, at.Add(2*time.Second), func(actor string) bool { return actor == j.Approval.ActorID })
 	x := actionhelper.Result{JobID: j.Preview.ID, Sequence: 1, EnvelopeDigest: j.Identity().EnvelopeDigest, Phase: actionstate.NotStarted, Reason: actionstate.ReasonInactive, ConsumedAt: at.Add(2 * time.Second).UnixMicro(), TransitionAt: at.Add(3 * time.Second).UnixMicro()}
 	if e := r.Accept(x, at.Add(4*time.Second)); e != nil {
 		t.Fatal(e)

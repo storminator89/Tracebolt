@@ -42,12 +42,13 @@ type signingKey struct {
 	closed bool
 }
 type Manager struct {
-	store  *enrollmentstore.Store
-	config Config
-	path   string
-	raw    []byte
-	key    *signingKey
-	now    func() time.Time
+	store      *enrollmentstore.Store
+	config     Config
+	path       string
+	raw        []byte
+	key        *signingKey
+	now        func() time.Time
+	canRestart func(string) bool
 }
 
 func (Manager) String() string               { return "actionmanager.Manager{secrets:redacted}" }
@@ -65,8 +66,10 @@ func Profile(profile string) string {
 func validConfig(c Config) bool {
 	return c.Version == ConfigVersion && c.Enabled && enrollmentcrypto.ValidID(c.ManagerID, "manager_") && filepath.IsAbs(c.PrivateKeyFile) && filepath.Clean(c.PrivateKeyFile) == c.PrivateKeyFile && ((c.TransportProfile == actionhelper.ProductionTLS && !c.HTTPTestAcknowledged) || (c.TransportProfile == actionhelper.DisposableHTTPTest && c.HTTPTestAcknowledged))
 }
-func Load(ctx context.Context, store *enrollmentstore.Store, path string, forbidden ...ed25519.PublicKey) (*Manager, error) {
-	if store == nil || path == "" || store.Config().Binding.CollectionProfile != enrollmentcrypto.CollectionProfileComplete {
+
+// Load binds the protected signer to the active named-operator policy.
+func Load(ctx context.Context, store *enrollmentstore.Store, path string, canRestart func(string) bool, forbidden ...ed25519.PublicKey) (*Manager, error) {
+	if store == nil || path == "" || canRestart == nil || store.Config().Binding.CollectionProfile != enrollmentcrypto.CollectionProfileComplete {
 		return nil, ErrConfiguration
 	}
 	raw, e := lanconfig.ReadProtected(path, true, 4096)
@@ -95,7 +98,7 @@ func Load(ctx context.Context, store *enrollmentstore.Store, path string, forbid
 	if e = store.OpenServiceActions(ctx, derived.Public().(ed25519.PublicKey)); e != nil {
 		return nil, e
 	}
-	return &Manager{store: store, config: c, path: path, raw: bytes.Clone(raw), key: &signingKey{bytes: bytes.Clone(key)}, now: func() time.Time { return time.Now().UTC() }}, nil
+	return &Manager{store: store, config: c, path: path, raw: bytes.Clone(raw), key: &signingKey{bytes: bytes.Clone(key)}, now: func() time.Time { return time.Now().UTC() }, canRestart: canRestart}, nil
 }
 func (m *Manager) Close() {
 	if m == nil || m.key == nil {
@@ -216,7 +219,7 @@ func (m *Manager) Claim(ctx context.Context, id, hash string, i actionjob.Identi
 	if e := m.live(); e != nil {
 		return actionjob.Grant{}, e
 	}
-	return m.store.ClaimServiceAction(ctx, m.keyPublic(), id, hash, m.config.TransportProfile, i, m.Now())
+	return m.store.ClaimServiceAction(ctx, m.keyPublic(), id, hash, m.config.TransportProfile, i, m.Now, m.canRestart)
 }
 func (m *Manager) Accept(ctx context.Context, id, hash string, result actionhelper.Result) error {
 	if m == nil {

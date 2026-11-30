@@ -80,7 +80,7 @@ func TestFixtureV2FramingImpactAndSingleFakeDispatch(t *testing.T) {
 			} else if record.Capabilities.Version != actionhelper.CapabilitiesVersion || len(record.Capabilities.Services[0].AffectedServices) != 0 {
 				t.Fatal("v1 broadened")
 			}
-			actor := "operator_00000000000000000000000000000001"
+			actor := fixtureActorID
 			record, err = f.manager.Preview(ctx, f.identity.Approval.DeviceID, actor, fixtureUnit)
 			if err != nil {
 				t.Fatal(err)

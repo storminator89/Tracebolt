@@ -37,7 +37,7 @@ func (f *fixture) prepareActions(dir string) {
 	must(e)
 	issuer, e := x509.ParseCertificate(f.issuer.IssuerDER())
 	must(e)
-	f.manager, e = actionmanager.Load(f.context, f.store, configPath, root.PublicKey.(ed25519.PublicKey), issuer.PublicKey.(ed25519.PublicKey))
+	f.manager, e = actionmanager.Load(f.context, f.store, configPath, func(actor string) bool { return actor == fixtureActorID }, root.PublicKey.(ed25519.PublicKey), issuer.PublicKey.(ed25519.PublicKey))
 	must(e)
 	target := actionhelper.Target{Unit: fixtureUnit, ReviewDigest: actionpermit.Digest([]byte("invented fixture review; no host inspection")), Units: []actionhelper.UnitPin{{Unit: fixtureUnit, ConfigurationDigest: actionpermit.Digest([]byte("invented fixture configuration"))}}, Inputs: []actionhelper.FilePin{{Path: "/usr/bin/systemctl", Digest: actionpermit.Digest([]byte("never read or executed in fixture"))}}}
 	policy := actionhelper.Policy{Version: actionhelper.PolicyVersion, Enabled: true, ManagerID: cfg.ManagerID, KeyID: actionpermit.Digest(pub), EndpointID: f.identity.Approval.DeviceID, IncarnationDigest: "sha256:" + f.identity.Issuance.CertificateHash, TransportProfile: cfg.TransportProfile, HTTPTestAcknowledged: true, AgentUID: 1001, AgentGID: 1001, MaxLifetimeSeconds: 60, MaxFutureSkewSeconds: 5, Targets: []actionhelper.Target{target}}

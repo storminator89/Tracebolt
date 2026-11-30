@@ -62,7 +62,9 @@ func (a *managerActions) configure(c lanconfig.Config, enrollment *enrollmentcon
 		if e != nil {
 			return actionmanager.ErrConfiguration
 		}
-		a.actions, e = actionmanager.Load(context.Background(), primary.store, c.ServiceActionsConfigFile, forbidden...)
+		a.actions, e = actionmanager.Load(context.Background(), primary.store, c.ServiceActionsConfigFile, func(actor string) bool {
+			return auth.ActorHasCapability(actor, operatorauth.RestartService)
+		}, forbidden...)
 		if e != nil {
 			return e
 		}
