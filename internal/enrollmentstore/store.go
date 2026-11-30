@@ -208,7 +208,11 @@ func openStore(path string, config enrollmentstate.Config, issuerDER []byte, pol
 	u := url.URL{Scheme: "file", Path: absolute}
 	q := u.Query()
 	q.Set("mode", "rw")
-	q.Set("_pragma", "busy_timeout(5000)")
+	// database/sql can replace a physical connection even with a pool of one.
+	// The driver applies these connection-local settings before handing it out.
+	for _, pragma := range []string{"busy_timeout(5000)", "foreign_keys(ON)", "trusted_schema(OFF)", "synchronous(FULL)"} {
+		q.Add("_pragma", pragma)
+	}
 	u.RawQuery = q.Encode()
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
@@ -217,7 +221,9 @@ func openStore(path string, config enrollmentstate.Config, issuerDER []byte, pol
 	db.SetMaxOpenConns(1)
 	s := &Store{&storeState{db: db, path: absolute, info: info, config: config, issuerDER: bytes.Clone(issuerDER), operationalReads: make(chan struct{}, 1), inventoryCalls: make(chan struct{}, 1), systemMetadataReads: make(chan struct{}, 1)}}
 	fail := func() (*Store, error) { db.Close(); return nil, ErrStorage }
-	pragmas := []string{"PRAGMA busy_timeout=5000", "PRAGMA journal_mode=WAL", "PRAGMA synchronous=FULL", "PRAGMA foreign_keys=ON", "PRAGMA trusted_schema=OFF", "PRAGMA max_page_count=49152"}
+	// WAL mode persists in the file; only initialize it after protected preflight.
+	// Inventory geometry is separately reapplied and verified per transaction.
+	pragmas := []string{"PRAGMA journal_mode=WAL", "PRAGMA max_page_count=49152"}
 	if physicalInventoryProfile(config.Binding.CollectionProfile) {
 		pragmas[len(pragmas)-1] = fmt.Sprintf("PRAGMA max_page_count=%d", databaseCap(config.Binding.CollectionProfile)/completeInventoryPageSize)
 		pragmas = append(pragmas, "PRAGMA cache_spill=OFF")
