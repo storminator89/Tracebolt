@@ -289,7 +289,7 @@ func NewSignedRequest(ctx context.Context, origin, path string, certificate tls.
 	if _, err := canonicalOrigin(origin); err != nil {
 		return nil, err
 	}
-	if !validPath(path) || len(body) == 0 || int64(len(body)) > BodyLimit(path) || sequence == 0 || len(certificate.Certificate) == 0 {
+	if !ValidPath(path) || len(body) == 0 || int64(len(body)) > BodyLimit(path) || sequence == 0 || len(certificate.Certificate) == 0 {
 		return nil, ErrRequest
 	}
 	cert, err := x509.ParseCertificate(certificate.Certificate[0])

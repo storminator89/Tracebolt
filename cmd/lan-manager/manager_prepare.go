@@ -462,6 +462,9 @@ func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material,
 	}
 	if windowsIngress != nil {
 		agent = withWindowsIngress(agent, windowsIngress)
+	} else {
+		// Reserve Windows-only namespaces even when no Windows authority exists.
+		agent = withWindowsIngress(agent, nil)
 	}
 	agent = withMacOSIngress(agent, macosIngress)
 	if macosInventoryIngress != nil {

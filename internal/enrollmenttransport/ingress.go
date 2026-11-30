@@ -40,17 +40,10 @@ import (
 	"localrmm/internal/systemwire"
 	"localrmm/internal/windowsactionmanager"
 	"localrmm/internal/windowseventcache"
-	"localrmm/internal/windowseventwire"
-	"localrmm/internal/windowsfullprocesseswire"
-	"localrmm/internal/windowsfullserviceswire"
-	"localrmm/internal/windowsfullsoftwarewire"
 	"localrmm/internal/windowshistorycache"
-	"localrmm/internal/windowshistorywire"
 	"localrmm/internal/windowsmanagedmsimanager"
-	"localrmm/internal/windowsnetworkcontextwire"
 	"localrmm/internal/windowssoftwarejob"
 	"localrmm/internal/windowsupdatejob"
-	"localrmm/internal/windowsusersoftwarewire"
 )
 
 const MaxInFlight = 2
@@ -113,7 +106,7 @@ func New(store *enrollmentstore.Store, issuerDER []byte, agentOrigin string, cac
 	roots.AddCert(issuer)
 	path := signedhttp.Path
 	if cfg.Binding.CollectionProfile == enrollmentcrypto.CollectionProfileWindowsInventory {
-		path = "/v1/windows/agent/telemetry"
+		path = windowsAgentTelemetryPath
 	}
 	if cfg.Platform == "darwin" && cfg.Binding.CollectionProfile == enrollmentcrypto.CollectionProfile {
 		path = "/v1/macos/telemetry"
@@ -168,7 +161,12 @@ func (h *Ingress) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusNotFound, "not_found")
 		return
 	}
-	if h.telemetryPath == "/v1/windows/agent/telemetry" && (r == nil || r.URL == nil || r.URL.Path != h.telemetryPath && !windowsEventPath(r.URL.Path) && !windowsHistoryPath(r.URL.Path) && !windowsfullserviceswire.ValidPath(r.URL.Path) && !windowsfullsoftwarewire.ValidPath(r.URL.Path) && !windowsusersoftwarewire.ValidPath(r.URL.Path) && !windowsfullprocesseswire.ValidPath(r.URL.Path) && !windowsnetworkcontextwire.ValidPath(r.URL.Path) && !strings.HasPrefix(r.URL.Path, "/v1/windows-service-actions/") && !strings.HasPrefix(r.URL.Path, windowsUpdateJobsPrefix) && !strings.HasPrefix(r.URL.Path, windowsSoftwareJobsPrefix) && !strings.HasPrefix(r.URL.Path, windowsManagedMSIPrefix)) {
+	var windowsRoute WindowsAgentRoute
+	if r != nil && r.URL != nil {
+		windowsRoute = ClassifyWindowsAgentRoute(r.URL.Path)
+	}
+	windowsProfile := h.telemetryPath == windowsAgentTelemetryPath
+	if windowsProfile && !windowsRoute.Known() || !windowsProfile && windowsRoute.Reserved() {
 		failure(w, http.StatusNotFound, "not_found")
 		return
 	}
@@ -186,47 +184,38 @@ func (h *Ingress) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.macOSInventory(w, r)
 		return
 	}
-	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.Path, windowsfullserviceswire.PathPrefix) {
+	switch windowsRoute {
+	case windowsRouteFullServices:
 		h.windowsFullServices(w, r)
 		return
-	}
-	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.Path, windowsusersoftwarewire.PathPrefix) {
+	case windowsRouteUserSoftware:
 		h.windowsUserSoftware(w, r)
 		return
-	}
-	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.Path, windowsfullsoftwarewire.PathPrefix) {
+	case windowsRouteFullSoftware:
 		h.windowsFullSoftware(w, r)
 		return
-	}
-	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.Path, windowsfullprocesseswire.PathPrefix) {
+	case windowsRouteFullProcesses:
 		h.windowsFullProcesses(w, r)
 		return
-	}
-	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.Path, windowsnetworkcontextwire.PathPrefix) {
+	case windowsRouteNetworkContext:
 		h.windowsNetworkContext(w, r)
 		return
-	}
-	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.Path, windowshistorywire.PathPrefix) {
+	case windowsRouteEventHistory:
 		h.windowsHistoryRequest(w, r)
 		return
-	}
-	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.Path, windowseventwire.PathPrefix) {
+	case windowsRouteEventContent:
 		h.windowsEventRequest(w, r)
 		return
-	}
-	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.Path, windowsUpdateJobsPrefix) {
+	case windowsRouteUpdateJobs:
 		h.windowsUpdateJobRequest(w, r)
 		return
-	}
-	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.Path, windowsManagedMSIPrefix) {
+	case windowsRouteManagedMSI:
 		h.windowsManagedMSIRequest(w, r)
 		return
-	}
-	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.Path, windowsSoftwareJobsPrefix) {
+	case windowsRouteSoftwareJobs:
 		h.windowsSoftwareJobRequest(w, r)
 		return
-	}
-	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.Path, "/v1/windows-service-actions/") {
+	case windowsRouteServiceActions:
 		h.windowsServiceActions(w, r)
 		return
 	}

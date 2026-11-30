@@ -22,14 +22,6 @@ func (h *Ingress) ConfigureWindowsEventContent(cache *windowseventcache.Cache) e
 	h.windowsEvents = cache
 	return nil
 }
-func windowsEventPath(path string) bool {
-	switch path {
-	case windowseventwire.CapabilityPath, windowseventwire.PeekPath, windowseventwire.ClaimPath, windowseventwire.ResultPath, windowseventwire.StatusPath:
-		return true
-	}
-	return false
-}
-
 func (h *Ingress) windowsEventRequest(w http.ResponseWriter, r *http.Request) {
 	if h.windowsEvents == nil || h.store.Config().Binding.CollectionProfile != enrollmentcrypto.CollectionProfileWindowsInventory || !h.windowsEvents.Matches(h.store) {
 		failure(w, 404, "windows_event_content_not_configured")

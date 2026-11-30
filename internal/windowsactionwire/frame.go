@@ -17,7 +17,8 @@ const MaxBodyBytes = 16 << 10
 
 var ErrContract = errors.New("action_wire_invalid")
 
-func validPath(path string) bool {
+// ValidPath reports whether path is an exact operation in this protocol.
+func ValidPath(path string) bool {
 	return path == CapabilitiesPath || path == PeekPath || path == ClaimPath || path == ResultPath
 }
 func BodyLimit(path string) int64 {
