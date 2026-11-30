@@ -103,6 +103,86 @@ func (f *fixtureState) prep(t *testing.T) packagehelper.Snapshot {
 	}
 	return s
 }
+func TestOwnedPackageSessionCloseOutcomeRetained(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		uncertain bool
+	}{
+		{name: "healthy"}, {name: "storage protection lost", uncertain: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := fixture(t)
+			f.m.owned = f.store
+			if tc.uncertain {
+				if err := os.Chmod(f.config.StateFile, 0640); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range 2 {
+				err := f.m.Close()
+				if tc.uncertain {
+					if !errors.Is(err, ErrSessionClose) || !errors.Is(err, packageupdate.ErrUncertain) {
+						t.Fatalf("uncertain close lost: %v", err)
+					}
+				} else if err != nil {
+					t.Fatal("healthy close failed", err)
+				}
+			}
+			if _, err := f.m.View(ctx, f.config.EndpointID, f.at); !errors.Is(err, packageupdate.ErrUnavailable) {
+				t.Fatal("closed controller still serves package state", err)
+			}
+			if !bytes.Equal(f.m.key, make([]byte, ed25519.PrivateKeySize)) {
+				t.Fatal("closed controller retained signing key")
+			}
+			if tc.uncertain {
+				if err := os.Chmod(f.config.StateFile, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			reopened, err := packageupdatestore.OpenExisting(ctx, f.config.StateFile, f.config.Binding())
+			if reopened != nil {
+				t.Cleanup(func() { _ = reopened.Close() })
+			}
+			if tc.uncertain && !errors.Is(err, packageupdate.ErrUncertain) || !tc.uncertain && err != nil {
+				t.Fatal("durable close outcome changed during reopen", err)
+			}
+		})
+	}
+}
+
+func TestPackageLoadRetainsPrimaryAndSessionCloseFailure(t *testing.T) {
+	f := fixture(t)
+	if err := f.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.config.PrivateKeyFile, f.key, 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(filepath.Dir(f.config.StateFile), "manager.json")
+	raw, err := json.Marshal(f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	denied := errors.New("synthetic authority changed during startup")
+	m, err := Load(ctx, path, func(context.Context, string, string, time.Time) error {
+		calls++
+		if calls == 1 {
+			return nil
+		}
+		if err := os.Chmod(f.config.StateFile, 0640); err != nil {
+			t.Fatal(err)
+		}
+		return denied
+	}, func(string, operatorauth.Capability) bool { return false })
+	if m != nil || calls != 2 || !errors.Is(err, denied) || !errors.Is(err, ErrSessionClose) || !errors.Is(err, packageupdate.ErrUncertain) {
+		t.Fatal("startup or cleanup failure lost", err)
+	}
+}
+
 func TestNativeSQLiteExactDispatchResultsAndReopen(t *testing.T) {
 	f := fixture(t)
 	s := f.prep(t)

@@ -182,7 +182,7 @@ func TestManagerReadinessSlowProbeRetainsRequestDrainOwnership(t *testing.T) {
 	cancel()
 	drain.Stop()
 	cleaned := make(chan struct{})
-	drain.CloseAfterDrain(func() { close(cleaned) })
+	_ = drain.CloseAfterDrain(func() error { close(cleaned); return nil })
 	select {
 	case <-cleaned:
 		t.Fatal("store closed while slow probe still used it")

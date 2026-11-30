@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "35ce0fff31bf0716dee86c7b651a39d5af920d68ee4911b1f43ed7483dd5017e",
+  "goSourceSha256": "4afcf443d1a3b865eb83862640621a73e1378efea7b4b920e32c8b5a1184f763",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -169,6 +169,7 @@
       "TestManagerReadinessSlowProbeRetainsRequestDrainOwnership",
       "TestManagerReadinessWorkerEvidenceIsRequired",
       "TestManagerRequestDrainCleanStopCleansSynchronously",
+      "TestManagerRequestDrainPropagatesSettlementError",
       "TestManagerRequestDrainSharedAdmissionAndPanic",
       "TestManagerRequestDrainTimeoutRetainsLeaseWithoutBlockingRun",
       "TestManagerWriterLeaseBlocksBeforeProfileOrDatabase",
@@ -4422,6 +4423,8 @@
       "TestNativeSQLiteExactDispatchResultsAndReopen",
       "TestNativeStaleCapabilitiesAndWrongExactApproval",
       "TestOfflinePreparationRetainsExpiredPreviewWithoutApproval",
+      "TestOwnedPackageSessionCloseOutcomeRetained",
+      "TestPackageLoadRetainsPrimaryAndSessionCloseFailure",
       "TestParsePackageConfigInventoriesWithoutOpeningDependencies"
     ],
     "localrmm/internal/packagehelper": [

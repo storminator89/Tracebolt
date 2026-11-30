@@ -77,6 +77,14 @@ restart. Existing run-owned worker joins remain unchanged; a blocked worker can
 still delay shutdown and retain the lease. No timeout/kill or host-service policy
 has been changed to hide that condition.
 
+A failed native package session close makes the CLI exit nonzero, even if the
+HTTP listeners and workers stopped normally. The message is fixed and contains
+no paths, package records or driver error text. Startup cleanup preserves both
+its primary failure and any package close failure. If cleanup was deferred while
+an admitted handler ran, the earlier shutdown already failed; any later cleanup
+failure is logged if the process is still alive. This reporting does not reset
+any durable guard, reconcile a job, retry a settlement or authorize restart.
+
 ## Verification and remaining gates
 
 Non-GUI source fixtures cover same-/independent-process conflict, isolated child
