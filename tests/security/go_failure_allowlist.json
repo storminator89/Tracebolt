@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "5ff1d66b1424ad689093df367c5abe7deed55b4a97cdb3be3fa2fccabbafef67",
+  "goSourceSha256": "f01d93f49894d27d8376f3a7571d2cced8decc593c15940fb4113d6e785c89e2",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -2509,6 +2509,7 @@
       "TestRejectExistingEmptyOrForeignDatabaseWithoutMutation",
       "TestReopenExactStatesAndIssuanceAtomicity",
       "TestReopenRejectsCorruptOrPartialCredentialsAndBinding",
+      "TestReplacementConnectionKeepsSQLitePolicy",
       "TestResourceHistoryAuthenticMinuteSamplesRetryRestartAndRevocation",
       "TestResourceHistoryCollectionRetentionClockSkewAndExpiry",
       "TestResourceHistoryEncodedViewLifetime",

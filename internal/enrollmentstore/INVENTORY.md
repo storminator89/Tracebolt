@@ -104,11 +104,11 @@ Quiescing all owners and protected SQLite checkpoint/reopen procedures require
 their own recovery test and deployment runbook.
 
 The actual transaction connection reapplies cache_spill=OFF and max_page_count,
-then verifies WAL, FULL synchronization and page geometry. This is not a claim
-that every startup safety pragma is reinstalled after pool replacement:
-foreign_keys and trusted_schema remain startup-only inherited store settings.
-A reconnect with changed synchronization or WAL geometry fails closed; broader
-connection-replacement acceptance is not established by the capacity sample.
+then verifies WAL, FULL synchronization and page geometry. The writable SQLite
+driver applies busy_timeout=5000, foreign_keys=ON, trusted_schema=OFF and
+synchronous=FULL to every physical connection, including pool replacements.
+WAL mode is initialized only at store open after protected preflight. Inventory
+transactions fail closed if synchronization or WAL geometry is unexpected.
 
 ## Synthetic evidence
 
