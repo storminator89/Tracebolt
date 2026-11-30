@@ -11,6 +11,7 @@ import (
 	"errors"
 	"localrmm/internal/lantrust"
 	"localrmm/internal/model"
+	"localrmm/internal/sqlitefile"
 	_ "modernc.org/sqlite"
 	"net/url"
 	"os"
@@ -69,22 +70,12 @@ func Open(path string) (*Store, error) {
 			return nil, err
 		}
 	}
-	if info, err := os.Lstat(absolute); err == nil {
-		if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-			return nil, ErrStorage
-		}
-	} else if os.IsNotExist(err) {
-		file, e := os.OpenFile(absolute, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
-		if e != nil {
-			return nil, ErrStorage
-		}
-		file.Close()
-	} else {
+	if _, err = sqlitefile.PrepareMain(absolute); err != nil {
 		return nil, ErrStorage
 	}
 	// These settings belong to the connection, not the database file. Apply
 	// them to replacement connections too, even with a single-slot pool.
-	u := url.URL{Scheme: "file", Path: absolute, RawQuery: "_busy_timeout=5000&_foreign_keys=on&_synchronous=FULL"}
+	u := url.URL{Scheme: "file", Path: absolute, RawQuery: "mode=rw&_busy_timeout=5000&_foreign_keys=on&_synchronous=FULL"}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, ErrStorage

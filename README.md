@@ -103,6 +103,9 @@ is not automatically present in an older package or an installed manager.
   [restore quarantine](docs/restore-quarantine.md) improve setup and failure handling.
   They do not provision trust, prove database integrity or provide accepted full
   backup/restore recovery.
+
+For a managed Windows rollout, use the [enterprise pilot acceptance checklist](docs/windows-enterprise-pilot.md).
+Green source builds and unsigned packages do not by themselves clear it.
 - **Accounts and enrollment:** [named-account boundaries](docs/named-administration-matrix.md)
   now cover scoped session management and explicit read-only customer access.
   Full named administration remains incomplete; [customer records](docs/customer-records.md)

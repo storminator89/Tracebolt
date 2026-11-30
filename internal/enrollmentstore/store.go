@@ -32,6 +32,7 @@ import (
 	"localrmm/internal/keyvalidation"
 	"localrmm/internal/lanstore"
 	"localrmm/internal/overviewledger"
+	"localrmm/internal/sqlitefile"
 	_ "modernc.org/sqlite"
 )
 
@@ -187,23 +188,10 @@ func openStore(path string, config enrollmentstate.Config, issuerDER []byte, pol
 	if err = checkFilesForProfile(absolute, config.Binding.CollectionProfile); err != nil {
 		return nil, err
 	}
-	// Creation-only cannot adopt any SQLite sidecar, even without a main file.
-	if policy == createOnly {
-		for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
-			if _, err := os.Lstat(absolute + suffix); err == nil || !os.IsNotExist(err) {
-				return nil, ErrStorage
-			}
-		}
-	}
 	created := false
 	if policy != existingOnly {
-		file, createErr := os.OpenFile(absolute, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
-		if createErr == nil {
-			created = true
-			if file.Close() != nil {
-				return nil, ErrStorage
-			}
-		} else if policy == createOnly || !os.IsExist(createErr) {
+		created, err = sqlitefile.PrepareMain(absolute)
+		if err != nil || (policy == createOnly && !created) {
 			return nil, ErrStorage
 		}
 	}

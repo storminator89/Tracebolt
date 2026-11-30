@@ -14,7 +14,6 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"localrmm/internal/enrollmentclient"
 	"localrmm/internal/lanclient"
 	"localrmm/internal/windowspackage"
 	"localrmm/internal/windowsservice"
@@ -44,7 +43,7 @@ func prepareSetupWizard() (windowssetupui.Config, windowssetupui.Hooks, error) {
 	if !valid {
 		return windowssetupui.Config{}, windowssetupui.Hooks{}, errLifecycle
 	}
-	config := windowssetupui.Config{InitialPublicBootstrap: publicBootstrap, AutomaticRenewalDisclosure: enrollmentclient.AutomaticRenewalPrivacy, Version: manifest.Version, SourceCommit: manifest.SourceCommit, PayloadSHA256: manifest.SHA256, Architecture: manifest.Architecture, Disclosure: setupWizardDisclosure(), HTTPDisclosure: setupWizardHTTPDisclosure(), ReadAdminDisclosure: setupWizardReadAdminDisclosure(false), ReadAdminHTTPDisclosure: setupWizardReadAdminDisclosure(true), ReadAdminSummary: setupWizardReadAdminSummary(), ReadAdminHTTPSummary: setupWizardReadAdminHTTPRiskSummary}
+	config := setupWizardUIConfig(manifest, publicBootstrap)
 	hooks := windowssetupui.Hooks{Preview: setupWizardPreview}
 	installProfile := func(ctx context.Context, raw []byte, insecureAcknowledged bool, readAdmin bool, renewalAcknowledged bool, progress func(string)) error {
 		acknowledgedBootstrap := setupWizardAcknowledgedBootstrap

@@ -25,11 +25,11 @@ beforeEach(() => { setLocale('en', false); vi.mocked(request).mockReset().mockRe
 afterEach(() => { cleanup(); abortProtectedRequests(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('localized startup mode in the existing Services table', () => {
-    it('adds one column and preserves name/display name/state/PID independently of configuration', () => {
+    it('adds one column without changing service identity, state or reported PID semantics', () => {
         render(<WindowsInventoryWorkspace resource={resource()}/>); selectServices();
         expect(screen.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Name', 'Display name', 'State', 'PID', 'Startup mode']);
         expect(cells('Service-001')).toEqual(['Service-001', 'Synthetic display 1', 'Running', '1', 'Automatic (delayed)']);
-        expect(cells('Service-002')).toEqual(['Service-002', 'Synthetic display 2', 'Stopped', '0', 'Automatic (not delayed)']);
+        expect(cells('Service-002')).toEqual(['Service-002', 'Synthetic display 2', 'Stopped', 'Not reported', 'Automatic (not delayed)']);
         expect(cells('Service-003')[4]).toBe('Manual'); expect(cells('Service-004')[4]).toBe('Disabled');
         expect(cells('Service-005')[4]).toBe('Access denied'); expect(cells('Service-006')[4]).toBe('Unavailable'); expect(cells('Service-007')[4]).toBe('Unknown');
         expect(cells('Service-008')[4]).toBe('Automatic · delayed status: Access denied (partial)');

@@ -1,6 +1,12 @@
 name: Rust Windows basic agent
 on:
   workflow_dispatch:
+    inputs:
+      publish_prerelease:
+        description: 'Publish a new unsigned Rust Windows test prerelease from this run'
+        type: boolean
+        required: true
+        default: false
   push:
     branches: ['main', 'codex/integrated-rust-test-candidate']
   pull_request:
@@ -44,7 +50,7 @@ jobs:
           go build -o "$RUNNER_TEMP/tracebolt-runtime-peer" ./tests/rustagent/cmd/nativefixture
           cd rust/windows-agent
           cargo run --locked --example runtime_stop_fixture -- "$RUNNER_TEMP/tracebolt-runtime-peer"
-      - run: python3 -B tests/rustagent/test_release_manifest.py
+      - run: python3 -I -B -m unittest discover -s tests/rustagent -p 'test_*.py'
   manager-package:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -96,14 +102,19 @@ jobs:
         with:
           name: tracebolt-rust-windows-native-evidence
           path: artifacts/windows-rust-native.json
-          if-no-files-found: warn
+          if-no-files-found: error
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: tracebolt-rust-windows-x64-unsigned
           path: artifacts/windows-rust.zip
           if-no-files-found: error
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'storminator89/Tracebolt' &&
+      github.run_attempt == '1' &&
+      inputs.publish_prerelease == true }}
     needs: [contracts, manager-package, windows-package]
     runs-on: ubuntu-24.04
     permissions:
@@ -120,6 +131,10 @@ jobs:
         with:
           name: tracebolt-matching-manager-linux-amd64
           path: release
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: tracebolt-rust-windows-native-evidence
+          path: native-evidence
       - name: Publish tested unsigned Windows prerelease
         env:
           GH_TOKEN: ${{ github.token }}
@@ -129,7 +144,7 @@ jobs:
           unzip -q release/windows-rust.zip -d release/package
           (cd release/package && sha256sum -c SHA256SUMS.txt)
           cp release/package/tracebolt-windows-agent.exe release/
-          python3 deploy/windows-rust/write-release-manifest.py release "$RELEASE_SHA" "$GITHUB_RUN_ID"
+          python3 deploy/windows-rust/write-release-manifest.py release "$RELEASE_SHA" "$GITHUB_RUN_ID" native-evidence/windows-rust-native.json
           (cd release && sha256sum windows-rust.zip manager-linux-amd64.tar.gz tracebolt-windows-agent.exe release-manifest.json > SHA256SUMS.txt)
           tag="v0.1.0-integrated-rust-test.${RELEASE_SHA:0:12}.${GITHUB_RUN_ID}"
           gh release create "$tag" \

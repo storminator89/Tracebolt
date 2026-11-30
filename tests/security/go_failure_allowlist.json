@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "0586b7e52b4b3bf1b14290d91a0b855997bc6a981b34fa4ddbf3fb441625f051",
+  "goSourceSha256": "7010b996088f6f185c87be92aeb10ac1ac30abbd16749474f1529b31be2ad13b",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -614,6 +614,7 @@
       "TestWinUIExchangeConcurrentInitIsNotReset",
       "TestWinUIExchangeDefaultGateNeverDispatchesPrivilegedCommands",
       "TestWinUIExchangeDispatchAndRedaction",
+      "TestWinUIExchangePublicReviewJourney",
       "TestWinUIExchangeRejectsAmbiguousCommands",
       "TestWinUIExchangeReturnsActionableSelectionErrorsWithoutPaths",
       "TestWindowsActionSetupRequiresExactLocalApproval",
@@ -2472,6 +2473,7 @@
       "TestNetworkContextReviewerFinalPageGuardCannotUseClockBeforeConnectionWait",
       "TestNetworkContextReviewerFinalRecheckCannotUseClockBeforeConnectionWait",
       "TestNoInvalidProofStaleCASOrCanceledMutation",
+      "TestOpenRejectsOrphanedSQLiteState",
       "TestOperationalAndPackageViewsShareBoundedAdmission",
       "TestOperationalProfileRetentionReplayExpiryAndReopen",
       "TestOperationalRejectsProfileMismatchAndNewSequenceOldCollection",
@@ -3816,6 +3818,7 @@
       "TestManagerWriterLeaseProcessHelper",
       "TestManagerWriterLeaseProtectedPathsAndQuarantine",
       "TestManagerWriterLeaseSubprocessConflictAndCrash",
+      "TestOpenRejectsOrphanedSQLiteState",
       "TestOriginalEnvelopeBoundaryIsDeterministic",
       "TestPackageFrameCanonicalOperationsReservationAndOlderLimit",
       "TestPackageFrameCanonicalReservationsAndAge",
@@ -4567,6 +4570,10 @@
       "TestTypedNamespacesAndPIDFDLivenessUseInjectedSyscalls",
       "TestUnexpectedSCMPIDFDIsClosedAndRejected"
     ],
+    "localrmm/internal/sqlitefile": [
+      "TestEmptyMainPreservesSidecars",
+      "TestFreshAndExistingMain"
+    ],
     "localrmm/internal/store": [
       "TestAlarmAtomicRollbackOnOutboxFailure",
       "TestAlarmBoundedBackoffRateAndExpiry",
@@ -4675,6 +4682,7 @@
       "TestLinuxProcessWatchRevisionReplayAndRestart",
       "TestLinuxProcessWatchTamperFailsClosed",
       "TestNoteLimit",
+      "TestOpenRejectsOrphanedSQLiteState",
       "TestPruneHealthAnalysesWorksWithoutProviderApproval",
       "TestReplacementConnectionKeepsSQLitePolicy",
       "TestScheduledHealthStoreAnalysisAdmissionUsesAdvancingTrustedClock",

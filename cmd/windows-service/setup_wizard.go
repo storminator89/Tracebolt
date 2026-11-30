@@ -12,6 +12,7 @@ import (
 	"localrmm/internal/enrollmentclient"
 	"localrmm/internal/enrollmentcrypto"
 	"localrmm/internal/lanclient"
+	"localrmm/internal/windowspackage"
 	"localrmm/internal/windowsservice"
 	"localrmm/internal/windowssetup"
 	"localrmm/internal/windowssetupui"
@@ -28,6 +29,20 @@ func (*setupWizardOutcomeError) Error() string {
 func (e *setupWizardOutcomeError) Unwrap() error { return e.cause }
 
 var errSetupRemovalPending = errors.New("service removal remains pending; files and private state are retained")
+
+// The legacy and WinUI presenters review the same public disclosures and
+// package identity. Building this value never registers a native hook.
+func setupWizardUIConfig(manifest windowspackage.Manifest, publicBootstrap []byte) windowssetupui.Config {
+	return windowssetupui.Config{
+		Version: manifest.Version, SourceCommit: manifest.SourceCommit,
+		PayloadSHA256: manifest.SHA256, Architecture: manifest.Architecture,
+		InitialPublicBootstrap: publicBootstrap,
+		Disclosure:             setupWizardDisclosure(), HTTPDisclosure: setupWizardHTTPDisclosure(),
+		ReadAdminDisclosure: setupWizardReadAdminDisclosure(false), ReadAdminHTTPDisclosure: setupWizardReadAdminDisclosure(true),
+		ReadAdminSummary: setupWizardReadAdminSummary(), ReadAdminHTTPSummary: setupWizardReadAdminHTTPRiskSummary,
+		AutomaticRenewalDisclosure: enrollmentclient.AutomaticRenewalPrivacy,
+	}
+}
 
 func setupWizardConsent() lanclient.WindowsCapabilityConsent {
 	return lanclient.WindowsCapabilityConsent{SchemaVersion: lanclient.WindowsCapabilityConsentVersionV3, CollectionProfile: enrollmentcrypto.CollectionProfileWindowsInventory, Scopes: readSetupScopes(), Acknowledged: true}

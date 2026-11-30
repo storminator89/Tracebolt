@@ -121,6 +121,14 @@ state must be inventoried from the actual selected profile; this list is not an
 exhaustive copy allowlist. Secrets remain separately protected under custodian
 control; a public report must not contain backup data or secret values.
 
+On ordinary startup, the manager refuses to initialize the LAN trust,
+enrollment or operator database when the main file is missing or empty and
+a SQLite sidecar remains. This can indicate an interrupted copy. Keep the
+entire file set intact and all writers stopped; inspect the separately retained
+backup offline rather than deleting the sidecars to make startup succeed.
+This per-database check is not a capture fence and cannot identify a missing
+database whose main file and sidecars are *all* gone.
+
 The [offline manifest integrity contract](backup-manifest-contract.md) now provides
 a bounded, read-only source verifier for independently expected inventories and
 streams. No production call site, inventory generator, atomic capture, protected
