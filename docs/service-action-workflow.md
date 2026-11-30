@@ -49,9 +49,13 @@ creating a replacement job. No reconcile/reset API is included.
    renumber a sequence or sign a second permit. No usable permit is returned on a
    failed or uncertain commit.
 5. Agent `peek` receives metadata only. The first successful `claim` transaction
-   durably consumes delivery and alone returns the saved signed envelope. A
-   duplicate claim never returns it. The agent submits that fresh grant once to
-   the helper, whose own independent durable ledger controls actual dispatch.
+   durably consumes delivery and alone returns the saved signed envelope. The
+   manager rechecks the original approver's named `restart_service` grant in the
+   active configuration and checks expiry using a timestamp taken after acquiring
+   the write transaction. Account configuration changes take effect after restart.
+   A denied or duplicate claim never returns the envelope. The agent submits a
+   fresh grant once to the helper, whose own independent durable ledger controls
+   actual dispatch.
 6. After any lost claim/submit/result response, or an agent restart, claimed-job
    polling permits only helper status reads. It never reconstructs submission
    authority or creates a new job. A lost claim before helper admission may remain

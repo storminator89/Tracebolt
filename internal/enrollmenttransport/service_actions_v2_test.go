@@ -18,7 +18,8 @@ func TestServiceActionV2TransportPreviewImpactBinding(t *testing.T) {
 		t.Run(profile, func(t *testing.T) {
 			f := newCollectionFixture(t, profile, enrollmentcrypto.CollectionProfileComplete, true)
 			h, server, client := f.listen(t, nil)
-			manager, helper, backend, peer := prepareActions(t, f, h)
+			auth := actionFixtureAuth(t, true)
+			manager, helper, backend, peer := prepareActions(t, f, h, auth)
 			caps, err := helper.Capabilities(context.Background(), peer)
 			if err != nil {
 				t.Fatal(err)
@@ -32,7 +33,7 @@ func TestServiceActionV2TransportPreviewImpactBinding(t *testing.T) {
 				t.Fatal(err)
 			}
 			response(t, client, f.actionRequest(t, server.URL, actionwire.CapabilitiesPathV2, 1, body), 200)
-			o := actionOperatorNew(t, f, manager, true)
+			o := actionOperatorNew(t, f, manager, auth)
 			path := "/api/devices/" + f.snapshot.Approval.DeviceID + "/service-actions"
 			w := o.call(t, "POST", path+"/preview", map[string]string{"unit": "fixture.service"}, nil)
 			if w.Code != 200 {

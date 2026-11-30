@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "f01d93f49894d27d8376f3a7571d2cced8decc593c15940fb4113d6e785c89e2",
+  "goSourceSha256": "bbf84b73b75c39ba5cb48c563128386d2738eb61ee0f22ff35c6f9a0cdb0a306",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -2535,6 +2535,7 @@
       "TestSelfClaimFailureRollsBackCreation",
       "TestSelfRegistrationPlatformFence",
       "TestServiceActionCanceledPersistenceReleasesNoApproval",
+      "TestServiceActionClaimChecksApproverAndTransactionalTime",
       "TestServiceActionObservedExpiryCannotRevive",
       "TestServiceActionPreviewExpiryCannotReviveAfterFailedApproval",
       "TestServiceActionRevocationKeepsJobHistoryAndDeniesGrant",

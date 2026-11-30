@@ -365,7 +365,7 @@ func (r *Record) Approve(id, previewDigest, actor, profile string, now time.Time
 	*r = copy
 	return j, nil
 }
-func (r *Record) Claim(id Identity, profile string, now time.Time) (Grant, error) {
+func (r *Record) Claim(id Identity, profile string, now time.Time, canRestart func(string) bool) (Grant, error) {
 	if Validate(*r) != nil || !ValidTime(now) || now.Before(r.ClockFloor) || !ValidIdentity(id) {
 		return Grant{}, ErrInvalid
 	}
@@ -383,6 +383,11 @@ func (r *Record) Claim(id Identity, profile string, now time.Time) (Grant, error
 		return Grant{}, ErrExpired
 	}
 	if r.Capabilities == nil || !r.Capabilities.Enabled || r.Capabilities.TransportProfile != profile || j.Preview.TransportProfile != profile || r.Capabilities.RootPolicyDigest != j.Preview.RootPolicyDigest || now.Sub(time.Unix(r.Capabilities.CapturedAt, 0)) >= Freshness {
+		return Grant{}, ErrUnavailable
+	}
+	// A persisted explicit approval is not a current role grant. Recheck
+	// the original approver, never the agent or a replacement operator.
+	if canRestart == nil || !canRestart(j.Approval.ActorID) {
 		return Grant{}, ErrUnavailable
 	}
 	j.ClaimedAt = &now

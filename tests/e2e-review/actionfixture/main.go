@@ -68,6 +68,8 @@ func id(prefix string) string {
 }
 func jsonBytes(v any) []byte { b, e := json.Marshal(v); must(e); return b }
 
+const fixtureActorID = "operator_00000000000000000000000000000001"
+
 type fixture struct {
 	lastCapabilitiesAt int64
 	serviceV2          bool
@@ -180,7 +182,7 @@ func (f *fixture) status() (map[string]any, error) {
 	if len(r.Jobs) > 0 {
 		state = r.Jobs[len(r.Jobs)-1].State(at)
 	}
-	return map[string]any{"ok": true, "deviceId": f.identity.Approval.DeviceID, "deviceName": fixtureName, "actorId": "operator_00000000000000000000000000000001", "recoveryPeekStatus": f.recoveryPeekStatus, "unit": fixtureUnit, "calls": f.backend.calls.Load(), "claims": f.claims.Load(), "jobs": len(r.Jobs), "jobState": state, "pending": f.dispatchStarted && state == "claimed"}, nil
+	return map[string]any{"ok": true, "deviceId": f.identity.Approval.DeviceID, "deviceName": fixtureName, "actorId": fixtureActorID, "recoveryPeekStatus": f.recoveryPeekStatus, "unit": fixtureUnit, "calls": f.backend.calls.Load(), "claims": f.claims.Load(), "jobs": len(r.Jobs), "jobState": state, "pending": f.dispatchStarted && state == "claimed"}, nil
 }
 func server(handler http.Handler) *http.Server {
 	return &http.Server{Handler: handler, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16384, ErrorLog: log.New(io.Discard, "", 0)}
@@ -247,7 +249,7 @@ func run() {
 	salt := []byte("action-browser-fixture-salt")
 	hash := argon2.IDKey([]byte(fixturePassword), salt, 2, 65536, 1, 32)
 	passwordHash := "$argon2id$v=19$m=65536,t=2,p=1$" + base64.RawStdEncoding.EncodeToString(salt) + "$" + base64.RawStdEncoding.EncodeToString(hash)
-	auth, e := operatorauth.New(operatorauth.Config{Operators: []operatorauth.Operator{{ID: "operator_00000000000000000000000000000001", Username: "maintainer", PasswordHash: passwordHash, Capabilities: []operatorauth.Capability{operatorauth.Read, operatorauth.RestartService}}}, TTL: time.Hour})
+	auth, e := operatorauth.New(operatorauth.Config{Operators: []operatorauth.Operator{{ID: fixtureActorID, Username: "maintainer", PasswordHash: passwordHash, Capabilities: []operatorauth.Capability{operatorauth.Read, operatorauth.RestartService}}}, TTL: time.Hour})
 	must(e)
 	issuerPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: issuer.IssuerDER()}))
 	rootPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: issuer.RootDER()}))

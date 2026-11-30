@@ -243,9 +243,16 @@ func saveServiceAction(ctx context.Context, t *transaction, id string, r actionj
 }
 
 func (s *Store) serviceActionTransaction(ctx context.Context, key ed25519.PublicKey, device, id, hash string, now time.Time, change bool, fn func(*actionjob.Record) error) (actionjob.Record, error) {
+	return s.serviceActionTransactionWithClock(ctx, key, device, id, hash, func() time.Time { return now }, change, func(r *actionjob.Record, _ time.Time) error { return fn(r) })
+}
+
+func (s *Store) serviceActionTransactionWithClock(ctx context.Context, key ed25519.PublicKey, device, id, hash string, clock func() time.Time, change bool, fn func(*actionjob.Record, time.Time) error) (actionjob.Record, error) {
 	var out actionjob.Record
 	var operationErr error
 	e := s.transact(ctx, func(t *transaction) error {
+		// Sample only once the write transaction has been acquired; its wait
+		// time must not extend credential validity or an action deadline.
+		now := clock()
 		var snap enrollmentstate.Snapshot
 		var e error
 		if device != "" {
@@ -263,7 +270,7 @@ func (s *Store) serviceActionTransaction(ctx context.Context, key ed25519.Public
 		if e != nil {
 			return e
 		}
-		operationErr = fn(&r)
+		operationErr = fn(&r, now)
 		if operationErr != nil && !errors.Is(operationErr, actionjob.ErrExpired) {
 			return operationErr
 		}
@@ -313,9 +320,19 @@ func (s *Store) PeekServiceAction(ctx context.Context, key ed25519.PublicKey, id
 	}
 	return actionjob.Delivery{Identity: j.Identity(), State: state, StartDeadline: j.Deadline()}, nil
 }
-func (s *Store) ClaimServiceAction(ctx context.Context, key ed25519.PublicKey, id, hash, profile string, identity actionjob.Identity, now time.Time) (actionjob.Grant, error) {
+
+// ClaimServiceAction takes a trusted clock and a nonblocking current-policy
+// check; both run inside the write transaction, after SQLite admission.
+func (s *Store) ClaimServiceAction(ctx context.Context, key ed25519.PublicKey, id, hash, profile string, identity actionjob.Identity, clock func() time.Time, canRestart func(string) bool) (actionjob.Grant, error) {
+	if clock == nil || canRestart == nil {
+		return actionjob.Grant{}, actionjob.ErrUnavailable
+	}
 	var grant actionjob.Grant
-	_, e := s.serviceActionTransaction(ctx, key, "", id, hash, now, true, func(r *actionjob.Record) error { var e error; grant, e = r.Claim(identity, profile, now); return e })
+	_, e := s.serviceActionTransactionWithClock(ctx, key, "", id, hash, clock, true, func(r *actionjob.Record, now time.Time) error {
+		var e error
+		grant, e = r.Claim(identity, profile, now, canRestart)
+		return e
+	})
 	if e != nil {
 		return actionjob.Grant{}, e
 	}

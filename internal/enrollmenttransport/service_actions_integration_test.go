@@ -39,7 +39,7 @@ func (f *actionFakeBackend) TryRestart(context.Context, string) error { f.calls.
 func (*actionFakeBackend) Observe(context.Context, string) (actionhelper.Observation, error) {
 	return actionhelper.Active, nil
 }
-func prepareActions(t *testing.T, f *fixture, h *Ingress) (*actionmanager.Manager, *actionhelper.Server, *actionFakeBackend, actionhelper.Peer) {
+func prepareActions(t *testing.T, f *fixture, h *Ingress, auth *operatorauth.Manager) (*actionmanager.Manager, *actionhelper.Server, *actionFakeBackend, actionhelper.Peer) {
 	t.Helper()
 	ctx := context.Background()
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{87}, 32))
@@ -57,7 +57,9 @@ func prepareActions(t *testing.T, f *fixture, h *Ingress) (*actionmanager.Manage
 	b, _ := json.Marshal(cfg)
 	cp := filepath.Join(dir, "actions.json")
 	os.WriteFile(cp, b, 0600)
-	manager, e := actionmanager.Load(ctx, f.store, cp)
+	manager, e := actionmanager.Load(ctx, f.store, cp, func(actor string) bool {
+		return auth.ActorHasCapability(actor, operatorauth.RestartService)
+	})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -111,7 +113,20 @@ type actionOperator struct {
 	origin, profile string
 }
 
-func actionOperatorNew(t *testing.T, f *fixture, manager *actionmanager.Manager, grant bool) *actionOperator {
+func actionFixtureAuth(t *testing.T, grant bool) *operatorauth.Manager {
+	t.Helper()
+	capabilities := []operatorauth.Capability{operatorauth.Read}
+	if grant {
+		capabilities = append(capabilities, operatorauth.RestartService)
+	}
+	auth, e := operatorauth.New(operatorauth.Config{Operators: []operatorauth.Operator{{ID: id("operator", 17), Username: "maintainer", PasswordHash: journalFixturePasswordHash(), Capabilities: capabilities}}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	return auth
+}
+
+func actionOperatorNew(t *testing.T, f *fixture, manager *actionmanager.Manager, auth *operatorauth.Manager) *actionOperator {
 	t.Helper()
 	ctx := context.Background()
 	service, e := enrollmentservice.New(f.store, f.issuer, nil)
@@ -124,14 +139,6 @@ func actionOperatorNew(t *testing.T, f *fixture, manager *actionmanager.Manager,
 	}
 	t.Cleanup(func() { db.Close() })
 	app, e := api.New(db, 8787, t.TempDir(), model.Device{})
-	if e != nil {
-		t.Fatal(e)
-	}
-	capabilities := []operatorauth.Capability{operatorauth.Read}
-	if grant {
-		capabilities = append(capabilities, operatorauth.RestartService)
-	}
-	auth, e := operatorauth.New(operatorauth.Config{Operators: []operatorauth.Operator{{ID: id("operator", 17), Username: "maintainer", PasswordHash: journalFixturePasswordHash(), Capabilities: capabilities}}})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -186,8 +193,9 @@ func TestServiceActionApprovedTransportToFakeHelperAndDurableResult(t *testing.T
 		t.Run(profile, func(t *testing.T) {
 			f := newCollectionFixture(t, profile, enrollmentcrypto.CollectionProfileComplete, true)
 			h, server, client := f.listen(t, nil)
-			manager, helper, backend, peer := prepareActions(t, f, h)
-			o := actionOperatorNew(t, f, manager, true)
+			auth := actionFixtureAuth(t, true)
+			manager, helper, backend, peer := prepareActions(t, f, h, auth)
+			o := actionOperatorNew(t, f, manager, auth)
 			path := "/api/devices/" + f.snapshot.Approval.DeviceID + "/service-actions"
 			caps, e := helper.Capabilities(context.Background(), peer)
 			if e != nil {
@@ -203,7 +211,7 @@ func TestServiceActionApprovedTransportToFakeHelperAndDurableResult(t *testing.T
 			if injected.Code != 400 {
 				t.Fatal("request actor accepted", injected.Code)
 			}
-			readOnly := actionOperatorNew(t, f, manager, false)
+			readOnly := actionOperatorNew(t, f, manager, actionFixtureAuth(t, false))
 			if w := readOnly.call(t, "POST", path+"/preview", map[string]string{"unit": "fixture.service"}, nil); w.Code != 403 {
 				t.Fatal("read account mutation", w.Code)
 			}
