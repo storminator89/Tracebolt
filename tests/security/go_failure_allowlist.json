@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "133d9116cfba76d46b7db2e0d7e97f7046726c778b86bb728762659376f580c5",
+  "goSourceSha256": "0758d28c42ab9f94420d1309357ebdf459c88d2dda9957cee800c6109c2461d5",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -89,6 +89,7 @@
     ],
     "localrmm/cmd/lan-manager": [
       "TestAISettingsPreparedKeylessSetupAndOrdinaryRestart",
+      "TestActionControllerSelectionRequiresItsOwnDomain",
       "TestActualLANRuntimeProfiles",
       "TestAlarmManagerCompleteProfileManagedSetupIsInertAndPersists",
       "TestAlarmManagerOmittedConfigurationIsDisabled",
@@ -3400,6 +3401,7 @@
       "TestWindowsContextCooperativeSourcesPreserveSendReserve",
       "TestWindowsContextFairnessRetentionRetryAndAuthority",
       "TestWindowsContextFairnessRotatesFullBudgetPastSlowSibling",
+      "TestWindowsContextPrefetchGuardOrderAndCache",
       "TestWindowsContextReadersRecheckAuthorityAfterCapture",
       "TestWindowsContextReadersRequireCurrentAuthorityBeforeReceipt",
       "TestWindowsContextReadersSuppressPendingRetryAfterAuthorityChange",
