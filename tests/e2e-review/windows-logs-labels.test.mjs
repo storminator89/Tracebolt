@@ -38,11 +38,21 @@ for(const locale of ['en','de'])test(`production Logs selects resolve through un
  try{
   for(const [label,value] of [[locale==='de'?'Kanal':'Channel','System'],[locale==='de'?'Stufe':'Level','2']]){
    const matches=exact(dom,label);assert.equal(matches.length,1,`exact ${label} must identify one control`);const select=matches[0];assert.equal(select.tagName,'SELECT');assert.equal(select.disabled,false);assert.ok([...select.options].some(option=>option.value===value));
-   assert.equal(select.labels.length,1);assert.equal(select.labels[0].htmlFor,select.id);assert.equal(select.labels[0].contains(select),false);assert.equal(select.labels[0].textContent,label);
+   assert.equal(select.getAttribute('aria-label'),label);
   }
  }finally{await view.close();}
 });
-test('multiple rendered Logs panels receive unique explicit control IDs',async()=>{
+test('multiple rendered Logs panels describe each filter group independently',async()=>{
  const view=await rendered('en',2),{dom}=view;
- try{const ids=[...dom.window.document.querySelectorAll('.windows-logs-filter select')].map(select=>select.id);assert.equal(ids.length,4);assert.ok(ids.every(Boolean));assert.equal(new Set(ids).size,4);}finally{await view.close();}
+ try{
+  const groups=[...dom.window.document.querySelectorAll('fieldset.windows-logs-filters')];
+  assert.equal(groups.length,2);
+  const ids=groups.map(group=>{
+   assert.equal(group.querySelectorAll('select').length,2);
+   const id=group.getAttribute('aria-describedby');
+   assert.ok(id);assert.match(dom.window.document.getElementById(id)?.textContent??'',/Event ID: exact value/);
+   return id;
+  });
+  assert.equal(new Set(ids).size,2);
+ }finally{await view.close();}
 });
