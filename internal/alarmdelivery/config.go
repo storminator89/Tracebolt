@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"localrmm/internal/lanconfig"
 	"net/netip"
 	"net/url"
@@ -13,6 +15,7 @@ import (
 )
 
 const ConfigSchemaVersion = "tracebolt.alarm-delivery-config.v1"
+const MaxConfigBytes = 16384
 
 // ErrConfiguration deliberately contains neither a destination nor a file path.
 var ErrConfiguration = errors.New("alarm_delivery_configuration_invalid")
@@ -45,6 +48,62 @@ type configFile struct {
 	BearerTokenFile            string `json:"bearerTokenFile"`
 }
 
+// ParsedConfig describes an external configuration, not a ready-to-send Config.
+// A validated endpoint may itself contain a secret. Keep it and credential
+// paths private; offline inventory must not create a sender from this value.
+type ParsedConfig struct {
+	config     Config
+	bearerFile string
+}
+
+func (ParsedConfig) MarshalJSON() ([]byte, error) { return []byte(`{"redacted":true}`), nil }
+func (ParsedConfig) Format(s fmt.State, _ rune) {
+	_, _ = io.WriteString(s, "alarmdelivery.ParsedConfig{redacted}")
+}
+
+// BearerDependency returns the explicitly declared protected file and whether
+// startup requires it. A disabled destination retains its declared reference
+// for inventory but Load must not read it. No reference returns ("", false).
+// The returned path is private inventory metadata; do not publish or log it.
+func (p ParsedConfig) BearerDependency() (path string, required bool) {
+	return p.bearerFile, p.config.enabled && p.bearerFile != ""
+}
+
+// ParseConfig validates bounded external configuration bytes against the same
+// manager/profile and source path as Load. It does not open or resolve paths,
+// load credentials, or contact a destination. Success is not runtime admission.
+// Omitted external configuration is a distinct Load mode, not an empty document.
+func ParseConfig(raw []byte, path, managerID, profile string) (ParsedConfig, error) {
+	if len(raw) == 0 || len(raw) > MaxConfigBytes || !filepath.IsAbs(path) ||
+		filepath.Clean(path) != path || strings.ContainsRune(path, 0) || filepath.Dir(path) == path {
+		return ParsedConfig{}, ErrConfiguration
+	}
+	var f configFile
+	if lanconfig.StrictObject(raw, &f, "schemaVersion", "enabled", "payloadSharingAcknowledged", "managerInstanceId", "profile", "destinationId", "generation", "endpoint", "bearerTokenFile") != nil || f.SchemaVersion != ConfigSchemaVersion || f.Enabled == nil {
+		return ParsedConfig{}, ErrConfiguration
+	}
+	if f.BearerTokenFile != "" && (!filepath.IsAbs(f.BearerTokenFile) || filepath.Clean(f.BearerTokenFile) != f.BearerTokenFile || f.BearerTokenFile == path || strings.ContainsAny(f.BearerTokenFile, "\x00\r\n\ufffd")) {
+		return ParsedConfig{}, ErrConfiguration
+	}
+	// A minimal disabled file is valid. Partially supplied destinations are not.
+	if !*f.Enabled && f.ManagerInstanceID == "" && f.Profile == "" && f.DestinationID == "" && f.Generation == "" && f.Endpoint == "" && f.BearerTokenFile == "" {
+		return ParsedConfig{config: Config{external: true}}, nil
+	}
+	if f.ManagerInstanceID != managerID || f.Profile != profile || (*f.Enabled && !f.PayloadSharingAcknowledged) {
+		return ParsedConfig{}, ErrConfiguration
+	}
+	if _, err := parseWebhookEndpoint(f.Endpoint); err != nil {
+		return ParsedConfig{}, ErrConfiguration
+	}
+	b := Binding{ManagerInstanceID: f.ManagerInstanceID, Profile: f.Profile, DestinationID: f.DestinationID, Generation: f.Generation}
+	b.Fingerprint = destinationFingerprint(b, f.Endpoint)
+	if !b.Valid() {
+		return ParsedConfig{}, ErrConfiguration
+	}
+	c := Config{external: true, enabled: *f.Enabled, binding: b, endpoint: f.Endpoint}
+	return ParsedConfig{config: c, bearerFile: f.BearerTokenFile}, nil
+}
+
 // Load reads only an explicitly supplied protected file. An omitted path is off
 // without any filesystem access. A disabled file never reads bearer material.
 // Files and their replaceable ancestors follow the existing LAN safe-file rules.
@@ -52,38 +111,21 @@ func Load(path, managerID, profile string) (Config, error) {
 	if path == "" {
 		return Config{}, nil
 	}
-	raw, err := lanconfig.ReadProtected(path, true, 16384)
+	raw, err := lanconfig.ReadProtected(path, true, MaxConfigBytes)
 	if err != nil {
 		return Config{}, ErrConfiguration
 	}
 	defer clear(raw)
-	var f configFile
-	if lanconfig.StrictObject(raw, &f, "schemaVersion", "enabled", "payloadSharingAcknowledged", "managerInstanceId", "profile", "destinationId", "generation", "endpoint", "bearerTokenFile") != nil || f.SchemaVersion != ConfigSchemaVersion || f.Enabled == nil {
-		return Config{}, ErrConfiguration
+	parsed, err := ParseConfig(raw, path, managerID, profile)
+	if err != nil {
+		return Config{}, err
 	}
-	if f.BearerTokenFile != "" && (!filepath.IsAbs(f.BearerTokenFile) || filepath.Clean(f.BearerTokenFile) != f.BearerTokenFile || f.BearerTokenFile == path || strings.ContainsAny(f.BearerTokenFile, "\x00\r\n\ufffd")) {
-		return Config{}, ErrConfiguration
-	}
-	// A minimal disabled file is valid. Partially supplied destinations are not.
-	if !*f.Enabled && f.ManagerInstanceID == "" && f.Profile == "" && f.DestinationID == "" && f.Generation == "" && f.Endpoint == "" && f.BearerTokenFile == "" {
-		return Config{external: true}, nil
-	}
-	if f.ManagerInstanceID != managerID || f.Profile != profile || (*f.Enabled && !f.PayloadSharingAcknowledged) {
-		return Config{}, ErrConfiguration
-	}
-	if _, err := parseWebhookEndpoint(f.Endpoint); err != nil {
-		return Config{}, ErrConfiguration
-	}
-	b := Binding{ManagerInstanceID: f.ManagerInstanceID, Profile: f.Profile, DestinationID: f.DestinationID, Generation: f.Generation}
-	b.Fingerprint = destinationFingerprint(b, f.Endpoint)
-	if !b.Valid() {
-		return Config{}, ErrConfiguration
-	}
-	c := Config{external: true, enabled: *f.Enabled, binding: b, endpoint: f.Endpoint}
-	if !c.enabled || f.BearerTokenFile == "" {
+	c := parsed.config
+	bearerFile, required := parsed.BearerDependency()
+	if !required {
 		return c, nil
 	}
-	token, err := lanconfig.ReadProtected(f.BearerTokenFile, true, 4098)
+	token, err := lanconfig.ReadProtected(bearerFile, true, 4098)
 	if err != nil {
 		return Config{}, ErrConfiguration
 	}

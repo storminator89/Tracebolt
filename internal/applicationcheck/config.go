@@ -20,6 +20,7 @@ const ConfigSchemaVersionV2 = "tracebolt.application-checks-config.v2"
 const kindHTTP = "http"
 const kindDNS = "dns"
 const kindTCP = "tcp"
+const MaxConfigBytes = 32 << 10
 const MaxTargets = 8
 const MaxAddresses = 16
 const CheckTimeout = 5 * time.Second
@@ -52,6 +53,12 @@ type Config struct {
 }
 
 func (c Config) Enabled() bool { return c.enabled }
+
+// UsesManagedSettings reports whether startup selects SettingsFile in the
+// manager state directory. A supplied external config, even a disabled one,
+// does not activate that file. False does not mean no retained file exists.
+func (c Config) UsesManagedSettings() bool { return !c.external }
+
 func (c Config) Matches(managerID, origin, profile string) bool {
 	return !c.enabled || c.managerID == managerID && c.origin == origin && c.profile == profile
 }
@@ -102,11 +109,22 @@ func Load(path, managerID, origin, profile string) (Config, error) {
 	if path == "" {
 		return Config{}, nil
 	}
-	raw, e := lanconfig.ReadProtected(path, true, 32768)
+	raw, e := lanconfig.ReadProtected(path, true, MaxConfigBytes)
 	if e != nil {
 		return Config{}, ErrConfiguration
 	}
 	defer clear(raw)
+	return ParseConfig(raw, managerID, origin, profile)
+}
+
+// ParseConfig validates one explicit external configuration for the selected
+// manager binding, without reading files, resolving names or starting checks.
+// Neither schema references additional files. Empty input is not an omitted
+// option: only Load with no path selects managed settings at startup.
+func ParseConfig(raw []byte, managerID, origin, profile string) (Config, error) {
+	if len(raw) == 0 || len(raw) > MaxConfigBytes {
+		return Config{}, ErrConfiguration
+	}
 	f, e := object(raw, "schemaVersion", "enabled", "managerInstanceId", "operatorOrigin", "profile", "intervalSeconds", "checksFromManagerAcknowledged", "targets")
 	var schema string
 	var enabled bool

@@ -61,6 +61,23 @@ class ResourceTests(unittest.TestCase):
                     self.assertEqual(metadata["authenticode"], "unsigned")
                     self.assertIn(SOURCE.encode("utf-16le"), image)
 
+    def test_file_prerelease_flag_ignores_build_metadata(self):
+        # Decode the actual fixed file info, not a value reported by verify_pe:
+        # the verifier and the writer intentionally share the resource generator.
+        for version, expected in [("v1.2.3", 0), ("v1.2.3+build-42", 0),
+                                  ("v1.2.3-rc.1", 2), ("v1.2.3-rc.1+build-42", 2)]:
+            for setup in (False, True):
+                with self.subTest(version=version, setup=setup):
+                    image = fixture_pe(r.coff_resources(version, SOURCE, "amd64", setup=setup), setup)
+                    info = r.inspect_pe(image)["resources"][(16, 1, 0x0409)]
+                    # VS_VERSION_INFO: three WORDs, UTF-16 key + NUL, DWORD alignment.
+                    start = (6 + len("VS_VERSION_INFO\0".encode("utf-16le")) + 3) & ~3
+                    fixed = struct.unpack_from("<13I", info, start)
+                    self.assertEqual(fixed[0], 0xFEEF04BD)
+                    mask, flags = fixed[6:8]
+                    self.assertEqual(mask & 2, 2)
+                    self.assertEqual(flags & 2, expected)
+
     def test_resource_tree_and_coff_relocations(self):
         obj = r.coff_resources(VERSION, SOURCE, "arm64", setup=True)
         header = struct.unpack_from("<HHIIIHH", obj)
