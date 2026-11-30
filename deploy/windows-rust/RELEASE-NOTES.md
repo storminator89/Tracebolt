@@ -29,9 +29,15 @@ send telemetry. This release does not automatically deploy or reconfigure a mana
 
 For automatic/invitation enrollment the installer validates public origins/configuration and the CA and reads the bounded HTTPS Rust-basic manager capability before creating a service, directory or key. Incompatible managers fail with `MANAGER_PROTOCOL_UNSUPPORTED`; TLS, network and temporary server failures use `MANAGER_PREFLIGHT_UNAVAILABLE`. `init` rechecks before opening enrollment state. The advanced preprovided mode retains its distinct legacy destination semantics and is outside this new preflight. This establishes protocol support at the check, not enrollment, approval, continued network availability or accepted telemetry. The manifest records the separate manager/frontend/agent source commits, Rust-basic profile and required protocol contract; it does not confer Go Read admin capabilities.
 
-Publication from main is gated by the matching Linux manager/frontend build, Rust tests, Go enrollment/protocol/API tests, and a
-disposable Windows Server 2025 installation/onboarding/reporting test using
-the Go protocol/crypto fixture. That fixture does not establish real shared
+Publication requires an explicit opt-in on a fresh manual run of the Rust
+Windows workflow on main. Pushes and PR checks do not publish new prereleases.
+Publication also requires the matching Linux manager/frontend build, Rust tests,
+Go enrollment/protocol/API tests, and a disposable Windows Server 2025
+installation/onboarding/reporting test using
+the Go protocol/crypto fixture. The publisher requires the same run's passing native
+report for the exact ZIP and standalone EXE hashes and source commit. Its digest
+and Actions artifact name are recorded in `release-manifest.json`; this is a
+consistency check, not an Authenticode signature. That fixture does not establish real shared
 Linux-manager/dashboard interoperability. Windows 10/11 and reboot persistence
 remain unverified. Packages are unsigned; normal Windows protections remain enabled.
 

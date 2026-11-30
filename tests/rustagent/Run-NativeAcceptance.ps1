@@ -25,6 +25,10 @@ $fixtureExe = Join-Path $temporary 'nativefixture.exe'
 $fixture = $null
 $stagingAuthorized = $false
 $result = @{schemaVersion='tracebolt.rust-native-acceptance.v1'; status='failed'; platform='windows'; packagedArtifact=$false; install=$false; activated=$false; mutualTLS=$false; nativeMetrics=$false; localReceipt=$false; boundedStop=$false; stopMilliseconds=$null; restart=$false; removal=$false; rebootTested=$false; productionLinuxManager=$false}
+# Only public artifact and workflow identifiers; local developer runs have no CI identity.
+$result.sourceCommit = $env:GITHUB_SHA
+$result.workflowRunId = $env:GITHUB_RUN_ID
+$result.packageSHA256 = $null; $result.executableSHA256 = $null
 $result.localDiagnosticState = 'not-observed'; $result.localAttemptResult = 'not-observed'
 $result.localReceiptPresent = $false; $result.localReceiptAtLeastPeerSequence = $false; $result.localAttemptAccepted = $false
 $result.healthLockFile = 'not-probed'; $result.healthSnapshotFile = 'not-probed'; $result.healthTemporaryFile = 'not-probed'
@@ -141,6 +145,8 @@ try {
         $Executable = Join-Path $packageDirectory 'tracebolt-windows-agent.exe'
         $installer = Join-Path $packageDirectory 'Install-Tracebolt.ps1'
         $uninstaller = Join-Path $packageDirectory 'Uninstall-Tracebolt.ps1'
+        $result.packageSHA256 = (Get-FileHash -LiteralPath $PackageArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+        $result.executableSHA256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
         $result.packagedArtifact = $true
     }
     Push-Location $repo

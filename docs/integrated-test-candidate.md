@@ -10,9 +10,15 @@ Choose a published **integrated Rust test** prerelease from the
 [release list](https://github.com/storminator89/Tracebolt/releases). The
 **Rust Windows basic agent** workflow builds its Windows x64 ZIP/EXE and Linux
 amd64 manager from the same source commit. Use that candidate's manifest and
-SHA256SUMS to select and verify both components. Main publication uses a new
-immutable candidate tag per commit; older preview assets are not overwritten.
-Do not combine the Rust preview with an arbitrary older main manager.
+SHA256SUMS to select and verify both components. Do not combine the Rust
+preview with an arbitrary older main manager.
+
+Pushes and pull requests produce CI artifacts only. Publishing a new public
+unsigned test prerelease requires the first attempt of a manual **Rust Windows
+basic agent** run on `main` in the official repository with
+`publish_prerelease` explicitly enabled (unchecked by default). This uses the
+same run's build and native acceptance evidence. New prereleases use tags tied
+to the commit and run ID; the workflow does not overwrite older preview assets.
 
 Set up the Linux manager using [the installation runbook](installation.md), with
 Windows guided enrollment enabled, TLS and the protected client-auth issuer.

@@ -358,7 +358,13 @@ class AcceptedSourceCompatibilityTests(FixtureCase):
         self.assertEqual(self.api.mutations, [])
 
     def test_all_typed_removal_reasons_remain_failures_and_never_cross_cases(self):
-        self.assertEqual(len(gate.REMOVAL_FAILURE_REASONS), 1097)
+        # service_inspect_close/failed is a typed failure too: it has the
+        # same eight terminal causes as the other service-removal pairs.
+        new_reasons = {"service:service_inspect_close:failed:" + cause for cause in (
+            "failed", "canceled", "deadline", "access_denied", "cannot_accept_control",
+            "not_active", "dependent_services", "delete_pending")}
+        self.assertTrue(new_reasons <= gate.REMOVAL_FAILURE_REASONS)
+        self.assertEqual(len(gate.REMOVAL_FAILURE_REASONS - new_reasons), 1097)
         stage = "uninstall-failure-stop"
         for reason in sorted(gate.REMOVAL_FAILURE_REASONS):
             for case, original_raw in self.api.reports.items():

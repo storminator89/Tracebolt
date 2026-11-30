@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"localrmm/internal/model"
+	"localrmm/internal/sqlitefile"
 	_ "modernc.org/sqlite"
 	"net/url"
 	"os"
@@ -41,19 +42,20 @@ func Open(path string) (*Store, error) {
 	if err = os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
 		return nil, err
 	}
-	if fi, e := os.Lstat(absolute); e == nil {
-		if !fi.Mode().IsRegular() {
-			return nil, fmt.Errorf("database path must be a regular file")
-		}
-	} else if !os.IsNotExist(e) {
-		return nil, e
+	if _, err = sqlitefile.PrepareMain(absolute); err != nil {
+		return nil, err
 	}
-	f, err := os.OpenFile(absolute, os.O_CREATE|os.O_RDWR, 0600)
+	// Do not repair a file we could not open read/write to begin with, or
+	// recreate one that disappeared since preparation.
+	f, err := os.OpenFile(absolute, os.O_RDWR, 0)
 	if err != nil {
 		return nil, err
 	}
-	f.Close()
-	if err = os.Chmod(absolute, 0600); err != nil {
+	if err = f.Chmod(0600); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	if err = f.Close(); err != nil {
 		return nil, err
 	}
 	// SQLite expects URI path separators even on Windows. A drive-letter path
@@ -64,7 +66,7 @@ func Open(path string) (*Store, error) {
 	}
 	// These settings belong to the connection, not the database file. Apply
 	// them to replacement connections too, even with a single-slot pool.
-	u := url.URL{Scheme: "file", Path: uriPath, RawQuery: "_busy_timeout=5000&_foreign_keys=on&_synchronous=FULL"}
+	u := url.URL{Scheme: "file", Path: uriPath, RawQuery: "mode=rw&_busy_timeout=5000&_foreign_keys=on&_synchronous=FULL"}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, err

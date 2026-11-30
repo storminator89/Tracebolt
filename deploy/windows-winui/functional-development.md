@@ -9,7 +9,9 @@ not replace the existing Windows Setup distribution.
 
 The [WinUI integration workflow](../../.github/workflows/windows-winui-installer-dev.yml)
 builds the self-contained Windows UI and its Go review core from the same commit.
-It runs on relevant pull requests, WinUI changes on `main`, and manual dispatch.
+Relevant changes to the UI, setup builder, service or shared core trigger both
+pull-request and `main` builds. For a merged fix, use the run for the **merge
+commit on main**, not the pull-request build. Manual dispatch is also available.
 The final development artifacts are
 `tracebolt-winui-dev-win-x64-unsigned-attempt-N` and
 `tracebolt-winui-dev-win-arm64-unsigned-attempt-N`. The separate
@@ -32,6 +34,15 @@ intermediate Go core artifact is a CI input, not a download for end users.
    supply an invitation secret or publish screenshots containing real trust data.
 4. Check that Install and Remove stay unavailable. This developer build reviews
    public data only. It does not contact the manager or modify Windows services.
+
+Before packaging, a Linux source check exercises the actual review protocol with
+synthetic TLS, renewable TLS and HTTP-test profiles. It checks the public values,
+Back, failed file replacement and recovery, and rejection of install/removal
+even with all approvals supplied. It uses no manager or Windows service:
+
+```sh
+go test -mod=readonly -count=1 -run '^TestWinUIExchange' ./cmd/windows-service
+```
 
 A successful build and assembly verify file identity, architecture and the
 contents of the delivered folder. They do not prove the app launched, rendered

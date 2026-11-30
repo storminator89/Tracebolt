@@ -56,3 +56,30 @@ func TestMacOSStoreOpenPoliciesNeverAdoptOrRecreate(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenRejectsOrphanedSQLiteState(t *testing.T) {
+	f := newFixture(t)
+	for _, suffix := range []string{"-journal", "-shm", "-wal"} {
+		t.Run(suffix, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "private")
+			if err := os.Mkdir(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, "enrollment.db")
+			const retained = "partial restore fixture"
+			if err := os.WriteFile(path+suffix, []byte(retained), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if s, err := Open(path, f.config, f.issuerDER); err == nil {
+				s.Close()
+				t.Fatal("treated partial restore as a fresh ledger")
+			}
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				t.Fatal("created a main database")
+			}
+			if b, err := os.ReadFile(path + suffix); err != nil || string(b) != retained {
+				t.Fatal("changed retained state")
+			}
+		})
+	}
+}

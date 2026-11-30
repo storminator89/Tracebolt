@@ -67,3 +67,26 @@ func TestNoteLimit(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestOpenRejectsOrphanedSQLiteState(t *testing.T) {
+
+	dir := filepath.Join(t.TempDir(), "private")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "state.db")
+	const retained = "partial restore fixture"
+	if err := os.WriteFile(path+"-wal", []byte(retained), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := Open(path); err == nil {
+		s.Close()
+		t.Fatal("treated partial restore as a fresh database")
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatal("created a main database")
+	}
+	if b, err := os.ReadFile(path + "-wal"); err != nil || string(b) != retained {
+		t.Fatal("changed retained state")
+	}
+}
