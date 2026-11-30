@@ -30,7 +30,9 @@ administrator PowerShell:
 
 `ManagerOrigin` is the **operator/enrollment HTTPS origin**, not the mTLS agent
 port. For a private server CA add `-ServerCAFile 'C:\Protected\manager-ca.pem'`.
-Without this option the client uses its bundled public WebPKI roots. It never
+An explicitly selected CA file must exist and contain a CA certificate. An empty
+`server-ca.pem` is invalid, not a way to select the built-in roots.
+With no configured CA file the client uses its bundled public WebPKI roots. It never
 turns off TLS verification or imports trust into Windows. `-AgentOrigin` can
 optionally pin the expected telemetry origin; otherwise it comes from the
 TLS-authenticated manager bootstrap.

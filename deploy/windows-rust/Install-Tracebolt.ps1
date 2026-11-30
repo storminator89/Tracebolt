@@ -17,6 +17,9 @@ $ErrorActionPreference = 'Stop'
 if (!$AcknowledgeBasicMetrics) {
     throw 'Review CPU/RAM/system-volume/uptime transmission and supply -AcknowledgeBasicMetrics. Default onboarding generates a new local key automatically and awaits manager approval; no token is required.'
 }
+if ($PSBoundParameters.ContainsKey('ServerCAFile') -and [string]::IsNullOrWhiteSpace($ServerCAFile)) {
+    throw 'Select a server CA PEM file, or omit -ServerCAFile to use the default trust selection.'
+}
 $mode = 'auto'
 $required = @($Executable)
 if ($CredentialDirectory) {

@@ -396,3 +396,65 @@ fn public_preflight_never_creates_installation_or_identity_state() {
     assert!(!result.status.success());
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
 }
+
+#[test]
+fn installer_distinguishes_an_omitted_ca_from_an_empty_explicit_ca() {
+    let directory = tempfile::tempdir().unwrap();
+    let origin = "https://must-not-contact.invalid";
+    let run = |path: Option<&Path>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_tracebolt-windows-agent"));
+        command.args(["validate-config", "--manager-origin", origin]);
+        if let Some(path) = path {
+            command.arg("--server-ca-file").arg(path);
+        }
+        command.current_dir(directory.path()).output().unwrap()
+    };
+    let ca = directory.path().join("input-ca.pem");
+    // Omission still permits built-in roots. Even a missing explicitly selected
+    // file must not be interpreted as omission.
+    assert!(run(None).status.success());
+    assert!(!run(Some(&ca)).status.success());
+    assert!(snapshot(directory.path()).is_empty());
+
+    fs::write(&ca, []).unwrap();
+    let before = snapshot(directory.path());
+    assert!(!run(Some(&ca)).status.success());
+    assert!(run(None).status.success());
+    assert_eq!(snapshot(directory.path()), before);
+
+    fs::write(&ca, bootstrap(origin).server_ca_pem).unwrap();
+    let before = snapshot(directory.path());
+    assert!(run(Some(&ca)).status.success());
+    assert_eq!(snapshot(directory.path()), before);
+}
+
+#[test]
+fn installed_empty_ca_is_rejected_before_initialization() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let manager = Manager::compatible();
+    let config = config(&manager.origin, EnrollmentMode::Auto);
+    fs::write(
+        root.join("config.json"),
+        serde_json::to_vec(&config).unwrap(),
+    )
+    .unwrap();
+
+    assert!(
+        tracebolt_windows_agent::config::read_ca(root)
+            .unwrap()
+            .is_empty()
+    );
+    fs::write(root.join("server-ca.pem"), []).unwrap();
+    assert!(tracebolt_windows_agent::config::read_ca(root).is_err());
+    let before = snapshot(root);
+
+    let result = Command::new(env!("CARGO_BIN_EXE_tracebolt-windows-agent"))
+        .args(["init", "--directory"])
+        .arg(root)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(manager.requests().is_empty());
+    assert_eq!(snapshot(root), before);
+}
