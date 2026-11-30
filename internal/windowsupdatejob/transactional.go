@@ -86,7 +86,7 @@ func (m *Manager) enrollmentTransaction(ctx context.Context, fn func(Current, in
 		if r.Validate() != nil || r.Consent.Binding != m.binding || !bytes.Equal(r.PublicKey, m.key.Public().(ed25519.PublicKey)) {
 			return ErrIntegrity
 		}
-		raw, err := EncodeRecord(*r)
+		raw, err := marshalValidatedRecord(*r)
 		if err != nil {
 			return err
 		}
@@ -95,7 +95,12 @@ func (m *Manager) enrollmentTransaction(ctx context.Context, fn func(Current, in
 			return err
 		}
 		m.raw = raw
-		original, _ = DecodeRecord(raw)
+		// DecodeRecord has just checked the canonical encoding and all signatures
+		// of these exact, privately marshaled bytes. Keep an independent before-
+		// image for the final fence; never take pointers from the working copy.
+		if err = canonical(raw, &original, MaxBytes); err != nil {
+			return ErrIntegrity
+		}
 		if err = m.current(c, at.Unix()); err != nil {
 			return err
 		}
@@ -120,7 +125,7 @@ func (m *Manager) enrollmentTransaction(ctx context.Context, fn func(Current, in
 		m.failed = true
 		return ErrIntegrity
 	}
-	raw, err := EncodeRecord(record)
+	raw, err := marshalValidatedRecord(record)
 	if err != nil {
 		m.failed = true
 		return ErrIntegrity

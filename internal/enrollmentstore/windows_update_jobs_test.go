@@ -463,6 +463,48 @@ func TestWindowsUpdateJobFinalClaimExpiryPreservesExactApproval(t *testing.T) {
 	}
 }
 
+func TestWindowsUpdateJobTransactionPreservesSignedBeforeImage(t *testing.T) {
+	f := newWindowsUpdateStoreFixture(t, true)
+	m, _ := windowsUpdateStoreApproved(t, f)
+	defer m.Close()
+	before, _, _ := f.record(t)
+	at := f.at.Add(time.Second)
+	out, _, err := f.transaction(context.Background(), at, func(r *windowsupdatejob.Record, _ windowsupdatejob.Current, _ time.Time) error {
+		// The edited record is internally valid; only comparison against the
+		// independent before-image detects the lost historical timestamp.
+		if len(r.Jobs) != 1 || r.Jobs[0].ReadinessClaimedAt == 0 {
+			t.Fatal("expected a signed job with a readiness claim")
+		}
+		r.Jobs[0].ReadinessClaimedAt = 0
+		if err := r.Validate(); err != nil {
+			t.Fatal("test requires a structurally valid candidate", err)
+		}
+		return nil
+	})
+	if !errors.Is(err, windowsupdatejob.ErrConflict) || out.Version != "" {
+		t.Fatal("rewritten job history accepted or returned", err)
+	}
+	after, _, floor := f.record(t)
+	if !bytes.Equal(before, after) || floor != at.Unix() {
+		t.Fatal("rejection did not preserve the exact body and new floor")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	out, _, err = f.transaction(ctx, at.Add(time.Second), func(r *windowsupdatejob.Record, _ windowsupdatejob.Current, _ time.Time) error {
+		r.Jobs[0].Envelope[0] = 0
+		cancel()
+		return windowsupdatejob.ErrConflict
+	})
+	if !errors.Is(err, context.Canceled) || out.Version != "" {
+		t.Fatal("cancellation did not abort the transaction", err)
+	}
+	after, _, cancelledFloor := f.record(t)
+	if !bytes.Equal(before, after) || cancelledFloor != floor {
+		t.Fatal("canceled transaction changed the body or rejection floor")
+	}
+}
+
 func TestWindowsUpdateJobRevocationOnlyAdvancesRejectionFloor(t *testing.T) {
 	f := newWindowsUpdateStoreFixture(t, true)
 	before, _, _ := f.record(t)

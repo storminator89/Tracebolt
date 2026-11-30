@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "3455f51c6da9d3b88da80b50e7965e0af48b8ccef09c9fd71eae6331ca7ce999",
+  "goSourceSha256": "45bae8ebb8f393f9c9d1a83bcd1d079d51104e3931786fea6b937d0e5fb73fe4",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -2755,6 +2755,7 @@
       "TestWindowsUpdateJobSetupRejectsImplicitConsentAndKeyReuse",
       "TestWindowsUpdateJobSignedLifecycleConsumeOnceAndHistoryPreserved",
       "TestWindowsUpdateJobSuccessfulFinalClockAndConsentStayFixed",
+      "TestWindowsUpdateJobTransactionPreservesSignedBeforeImage",
       "TestWindowsUpdateScheduleCancelVersusClaimSerializes",
       "TestWindowsUpdateScheduleEnrollmentRoundTrip",
       "TestWindowsUpdateScheduleFinalIssuanceExpiryKeepsOnlyRejectionFloor",
@@ -6403,6 +6404,7 @@
       "TestExecutorSignedSourceRoundTripAndExactOutbox",
       "TestExecutorStatusAndOutboxRequireCurrentAuthority",
       "TestExecutorUncertaintyAndCrashNeverRetry",
+      "TestFinalClaimFenceUsesIndependentBeforeImage",
       "TestFreshLocalConsentAndLiveAuthorityFailClosed",
       "TestFreshStartBoundsCannotBeExtendedByOriginalLeafOrClock",
       "TestHistoryRetainsLifetimeBoundAndExactOutcomes",
@@ -6439,6 +6441,7 @@
       "TestSignedExecutorReadinessAndResultRelay",
       "TestSourceErrorCannotReturnUsableReadiness",
       "TestStartCurrentnessIsRecheckedAndTimeResampled",
+      "TestStatusSnapshotIndependentlyChecksEntryAndReturn",
       "TestStoreUncertaintyAndMissingUsedStateNeverRetry",
       "TestUpdateDomainRejectsServiceActionAndCanonicalTampering",
       "TestWorkflowExactApprovalClaimAndResult"
