@@ -316,22 +316,18 @@ func (h *operatorHandler) writeWindowsUpdateJobs(w http.ResponseWriter, r *http.
 	if !can && !canDownload {
 		v.Reason = "operator_capability_required"
 	}
-	if v.Job != nil && (v.Job.Purpose == "download" && !canDownload || v.Job.Purpose != "download" && !can) {
-		v.Job.Preview = nil
-		if v.Job.Retirement != nil {
-			v.Job.Retirement.State = "blocked"
-		}
-	}
 	if h.insecureHTTPTest {
 		v.DownloadAvailable = false
 		v.SchedulingAvailable = false
 		v.Available = false
 		v.Reason = "tls_required"
-		if v.Job != nil {
-			v.Job.Preview = nil
-			if v.Job.Retirement != nil {
-				v.Job.Retirement.State = "blocked"
-			}
+	}
+	if v.Job != nil && (h.insecureHTTPTest || v.Job.Purpose == "download" && !canDownload || v.Job.Purpose != "download" && !can) {
+		v.Job.Preview = nil
+		// Withhold actionable retirement, not the receipt of one already
+		// completed. A retired occurrence is at or below the saved floor.
+		if retirement := v.Job.Retirement; retirement != nil && retirement.State != "retired" {
+			retirement.State = "blocked"
 		}
 	}
 	if operatorStillActive(w, r) {

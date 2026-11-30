@@ -1,0 +1,175 @@
+{
+  "actorId": "operator_0123456789abcdef0123456789abcdef",
+  "archived": {
+    "available": true,
+    "backgroundExecutor": true,
+    "coordinated": true,
+    "deviceId": "agent_0123456789abcdef0123456789abcdef",
+    "downloadEnabled": true,
+    "executorAvailability": "verified_recent",
+    "executorObservedAt": 1791712800,
+    "grantExpiresAt": 1791716400,
+    "job": {
+      "id": "update_66666666666666666666666666666666",
+      "occurrence": "1",
+      "preview": null,
+      "purpose": "download",
+      "reason": "ready",
+      "result": {
+        "aggregateHresultKnown": true,
+        "aggregateOperationResult": 2,
+        "aggregateResultKnown": true,
+        "attempted": true,
+        "cleanupSucceeded": true,
+        "completedAt": 1791712801,
+        "downloadedAfter": "yes",
+        "envelopeDigest": "sha256:2299d37aff05d7ac8c6fd7cd336e8b3f47dc273d4f73ab3ec06d22323b0329a6",
+        "hresult": 0,
+        "jobId": "update_66666666666666666666666666666666",
+        "nativeReturned": true,
+        "operationResult": 2,
+        "outcome": "succeeded",
+        "purpose": "download",
+        "rebootRequired": "unknown",
+        "updateHresultKnown": true,
+        "updateResultKnown": true
+      },
+      "resultDigest": "sha256:693d54752256ddbb0295e74c03905d2b403ec570a53afa8170d004345a1b46ad",
+      "retirement": {
+        "retiredAt": 1791712803,
+        "state": "retired"
+      },
+      "selection": {
+        "revision": 3,
+        "updateId": "11111111-2222-3333-4444-555555555555"
+      },
+      "state": "complete"
+    },
+    "mutation": {
+      "active": true,
+      "blocked": false,
+      "phase": "idle",
+      "retained": 0,
+      "revision": "1"
+    },
+    "mutationCapturedAt": 1791712800,
+    "reason": "ready",
+    "retiredFloor": "1",
+    "reusableJobs": true,
+    "serverNow": 1791712803,
+    "version": "tracebolt.windows-selected-update-job.v1"
+  },
+  "history": {
+    "available": true,
+    "deviceId": "agent_0123456789abcdef0123456789abcdef",
+    "grantExpiresAt": 1791716400,
+    "jobs": [
+      {
+        "approvedAt": 1791712800,
+        "claimedAt": 1791712800,
+        "id": "update_66666666666666666666666666666666",
+        "occurrence": "1",
+        "purpose": "download",
+        "reason": "ready",
+        "requestedAt": 1791712800,
+        "result": {
+          "aggregateHresultKnown": true,
+          "aggregateOperationResult": 2,
+          "aggregateResultKnown": true,
+          "attempted": true,
+          "cleanupSucceeded": true,
+          "completedAt": 1791712801,
+          "downloadedAfter": "yes",
+          "envelopeDigest": "sha256:2299d37aff05d7ac8c6fd7cd336e8b3f47dc273d4f73ab3ec06d22323b0329a6",
+          "hresult": 0,
+          "jobId": "update_66666666666666666666666666666666",
+          "nativeReturned": true,
+          "operationResult": 2,
+          "outcome": "succeeded",
+          "purpose": "download",
+          "rebootRequired": "unknown",
+          "updateHresultKnown": true,
+          "updateResultKnown": true
+        },
+        "retirement": {
+          "claimedAt": 1791712802,
+          "requestedAt": 1791712802,
+          "retiredAt": 1791712803,
+          "state": "retired"
+        },
+        "selection": {
+          "revision": 3,
+          "updateId": "11111111-2222-3333-4444-555555555555"
+        },
+        "state": "complete"
+      }
+    ],
+    "reason": "ready",
+    "remainingCapacity": 1,
+    "retiredFloor": "1",
+    "reusableJobs": true,
+    "serverNow": 1791712803,
+    "version": "tracebolt.windows-selected-update-history.v1"
+  },
+  "latest": {
+    "available": true,
+    "backgroundExecutor": true,
+    "coordinated": true,
+    "deviceId": "agent_0123456789abcdef0123456789abcdef",
+    "downloadEnabled": true,
+    "executorAvailability": "verified_recent",
+    "executorObservedAt": 1791712800,
+    "grantExpiresAt": 1791716400,
+    "job": {
+      "id": "update_66666666666666666666666666666666",
+      "occurrence": "1",
+      "preview": null,
+      "purpose": "download",
+      "reason": "ready",
+      "result": {
+        "aggregateHresultKnown": true,
+        "aggregateOperationResult": 2,
+        "aggregateResultKnown": true,
+        "attempted": true,
+        "cleanupSucceeded": true,
+        "completedAt": 1791712801,
+        "downloadedAfter": "yes",
+        "envelopeDigest": "sha256:2299d37aff05d7ac8c6fd7cd336e8b3f47dc273d4f73ab3ec06d22323b0329a6",
+        "hresult": 0,
+        "jobId": "update_66666666666666666666666666666666",
+        "nativeReturned": true,
+        "operationResult": 2,
+        "outcome": "succeeded",
+        "purpose": "download",
+        "rebootRequired": "unknown",
+        "updateHresultKnown": true,
+        "updateResultKnown": true
+      },
+      "resultDigest": "sha256:693d54752256ddbb0295e74c03905d2b403ec570a53afa8170d004345a1b46ad",
+      "retirement": {
+        "claimedAt": 1791712802,
+        "requestedAt": 1791712802,
+        "retiredAt": 1791712803,
+        "state": "retired"
+      },
+      "selection": {
+        "revision": 3,
+        "updateId": "11111111-2222-3333-4444-555555555555"
+      },
+      "state": "complete"
+    },
+    "mutation": {
+      "active": true,
+      "blocked": false,
+      "phase": "idle",
+      "retained": 0,
+      "revision": "1"
+    },
+    "mutationCapturedAt": 1791712800,
+    "reason": "ready",
+    "retiredFloor": "1",
+    "reusableJobs": true,
+    "serverNow": 1791712803,
+    "version": "tracebolt.windows-selected-update-job.v1"
+  }
+}

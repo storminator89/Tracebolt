@@ -5,6 +5,7 @@ import { WindowsUpdateJobSession } from './windows-update-jobs';
 import { validUpdateJobHistory, validUpdateJobView, type UpdateJobHistory, type UpdateJobSummary, type UpdateJobView } from './windows-update-jobs-types';
 import { canReviewUpdateRetirement, readUpdateRetirementIntent, saveUpdateRetirementIntent, updateRetirementIntent } from './windows-update-retirement-resource';
 import { setLocale } from './i18n';
+import retiredRoleFixture from './windows-update-retired-role-go-fixture.json';
 vi.mock('./api',async original=>({...await original<typeof import('./api')>(),request:vi.fn(),mutateRaw:vi.fn()}));
 const now='2026-10-11T10:00:00Z',until='2026-10-11T11:00:00Z',at=Date.parse(now)/1000;
 const device=`agent_${'1'.repeat(32)}`,jobId=`update_${'2'.repeat(32)}`,digest=(n:string)=>`sha256:${n.repeat(64)}`;
@@ -87,4 +88,34 @@ it('rejects an oversized real retirement response and keeps the write GET-only',
 it('accepts compact retired scheduled history with original approval before later readiness, without changing legacy ordering',()=>{
  const h=history();h.jobs[0].approvedAt=at-20;h.jobs[0].requestedAt=at-10;h.jobs[0].retirement={state:'retired',retiredAt:at};expect(validUpdateJobHistory(h,device,actor)).toBe(true);
  const legacy:Record<string,unknown>={...h,remainingCapacity:31};delete legacy.reusableJobs;delete legacy.grantExpiresAt;delete legacy.retiredFloor;const item={...h.jobs[0]};delete item.occurrence;delete item.retirement;legacy.jobs=[item];expect(validUpdateJobHistory(legacy,device,actor)).toBe(false);
+});
+
+it('keeps the next install selectable after another role closed a download, using real Go API response fixtures', async () => {
+ const {actorId,latest,archived,history}=retiredRoleFixture;
+ const fixtureDevice=latest.deviceId, fixturePath=`/devices/${fixtureDevice}/windows-update-jobs`;
+ const jobId=latest.job.id, fixtureNow=new Date(latest.serverNow*1000);
+ vi.setSystemTime(fixtureNow);
+ session.actorId=actorId;
+ session.serverNow=fixtureNow.toISOString();
+ expect(validUpdateJobView(latest,fixtureDevice,actorId)).toBe(true);
+ expect(validUpdateJobView(archived,fixtureDevice,actorId)).toBe(true);
+ expect(validUpdateJobHistory(history,fixtureDevice,actorId)).toBe(true);
+ vi.mocked(request).mockImplementation(async path=>structuredClone(path==='/auth/session'?session:path===`${fixturePath}?history=1`?history:path===`${fixturePath}?jobId=${jobId}`?archived:latest) as never);
+ render(<WindowsUpdateJobSession device={fixtureDevice} actor={actorId} sessionKey={until} rows={[{...selection,title:'Synthetic cached update',downloaded:true}]}/>);
+ await flush();
+ expect(screen.getByText('Job closed; no next job started.')).toBeVisible();
+ fireEvent.change(screen.getByRole('combobox',{name:'Choose an exact cached update'}),{target:{value:`${selection.updateId}:${selection.revision}`}});
+ expect(screen.getByRole('button',{name:'Check readiness'})).toBeEnabled();
+ expect(screen.queryByRole('button',{name:'Review download'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Review completed job'})).toBeNull();
+ fireEvent.click(screen.getByText('Saved update jobs',{selector:'summary'}));
+ fireEvent.click(screen.getByRole('button',{name:'Read saved jobs'}));
+ await flush();
+ fireEvent.click(screen.getByRole('button',{name:`Open saved job · ${jobId}`}));
+ await flush();
+ expect(request).toHaveBeenLastCalledWith(`${fixturePath}?jobId=${jobId}`,expect.anything(),16384);
+ expect(screen.getByRole('heading',{name:'Download succeeded; content cached'})).toBeVisible();
+ expect(screen.queryByRole('alert')).toBeNull();
+ expect(screen.queryByRole('checkbox')).toBeNull();
+ expect(mutateRaw).not.toHaveBeenCalled();
 });
