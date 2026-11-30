@@ -84,7 +84,7 @@ func seedServiceHistory(t *testing.T, count int, lastState string) *serviceHisto
 			f.record.ObserveExpiry(f.at)
 			continue
 		}
-		if _, err = f.record.Claim(j.Identity(), p.TransportProfile, now.Add(2*time.Second)); err != nil {
+		if _, err = f.record.Claim(j.Identity(), p.TransportProfile, now.Add(2*time.Second), func(actor string) bool { return actor == namedActorID }); err != nil {
 			t.Fatal(err)
 		}
 		if state == actionjob.Claimed {
