@@ -17,16 +17,19 @@ func fixtureRequest() Request {
 }
 
 type sourceFixture struct {
-	calls   []string
-	total   int32
-	after   int32
-	count   int32
-	online  bool
-	upgrade bool
-	denied  bool
-	bad     bool
-	totals  int
-	closed  bool
+	calls    []string
+	total    int32
+	after    int32
+	count    int32
+	online   bool
+	upgrade  bool
+	denied   bool
+	bad      bool
+	totals   int
+	afterErr error
+	queryErr error
+	countErr error
+	closed   bool
 }
 
 func (s *sourceFixture) SetOnline(context.Context, bool) error {
@@ -48,6 +51,9 @@ func (s *sourceFixture) RebootRequired(context.Context) (bool, error) {
 }
 func (s *sourceFixture) Total(context.Context) (int32, error) {
 	s.totals++
+	if s.totals > 1 && s.afterErr != nil {
+		return 0, s.afterErr
+	}
 	if s.totals > 1 && s.after >= 0 {
 		return s.after, nil
 	}
@@ -55,12 +61,15 @@ func (s *sourceFixture) Total(context.Context) (int32, error) {
 }
 func (s *sourceFixture) Query(_ context.Context, n int32) (HistoryRows, error) {
 	s.calls = append(s.calls, "history")
+	if s.queryErr != nil {
+		return nil, s.queryErr
+	}
 	if n > MaxRows || n < 1 {
 		return nil, ErrBounds
 	}
 	return s, nil
 }
-func (s *sourceFixture) Count(context.Context) (int32, error) { return s.count, nil }
+func (s *sourceFixture) Count(context.Context) (int32, error) { return s.count, s.countErr }
 func (s *sourceFixture) Item(_ context.Context, i int32) (Entry, error) {
 	if s.bad && i == 1 {
 		return Entry{}, errors.New("private native error")
@@ -182,5 +191,35 @@ func TestPatchContextCanonicalFixture(t *testing.T) {
 	encoded, e := Encode(s)
 	if e != nil || !bytes.Equal(raw, encoded) {
 		t.Fatal("fixture differs from canonical Go wire", e)
+	}
+}
+
+func TestHistoryCountNeedsPageEvidenceAndStableTotal(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		source  sourceFixture
+		quality string
+		exact   bool
+		count   uint32
+		totals  int
+		query   bool
+	}{
+		{"stable empty", sourceFixture{}, "observed", true, 0, 2, false},
+		{"new event after empty count", sourceFixture{after: 1}, "partial", false, 0, 2, false},
+		{"empty recheck failed", sourceFixture{afterErr: ErrUnavailable}, "partial", false, 0, 2, false},
+		{"query failed", sourceFixture{total: 7, queryErr: ErrDenied}, "partial", false, 0, 1, true},
+		{"page count failed", sourceFixture{total: 7, countErr: ErrUnavailable}, "partial", false, 0, 1, true},
+		{"invalid page count", sourceFixture{total: 7, count: 8}, "partial", false, 0, 1, true},
+		{"short page even with stable total", sourceFixture{total: 7, count: 2, after: 7}, "partial", false, 2, 2, true},
+		{"row unreadable but counts stable", sourceFixture{total: 7, count: 7, after: 7, bad: true}, "partial", true, 7, 2, true},
+		{"recheck failed after bounded page", sourceFixture{total: 500, count: MaxRows, afterErr: ErrUnavailable}, "partial", false, MaxRows, 2, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &tc.source
+			h := collectFixture(t, s).History
+			if h.Quality != tc.quality || h.CountExact != tc.exact || h.TotalCount != tc.count || s.totals != tc.totals || strings.Contains(strings.Join(s.calls, ","), "history") != tc.query {
+				t.Fatalf("quality=%s exact=%t total=%d native counts=%d calls=%v", h.Quality, h.CountExact, h.TotalCount, s.totals, s.calls)
+			}
+		})
 	}
 }

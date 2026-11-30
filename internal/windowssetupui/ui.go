@@ -333,14 +333,18 @@ func validTrust(t TrustPreview) bool {
 
 const publicFileLocation = "Use a regular file up to 64 KiB on a fixed or removable local drive. Copy from CD/DVD or a network share first; links and reparse points are not accepted. Wrong Downloads folder after UAC? Enter the full local path to the public JSON."
 
-var errPublicFileBusy = errors.New("public bootstrap file in use")
+// Public file selection errors never include original paths or profile bytes.
+var (
+	ErrPublicFileBusy       = errors.New("public bootstrap file in use")
+	ErrInvalidPublicProfile = errors.New("invalid public setup profile")
+)
 
 // Strip raw file errors (including user names and paths) at the read boundary.
 // The selected file is public, but its path and the elevated account are not.
 func publicFileError(err error) error {
 	switch {
-	case errors.Is(err, errPublicFileBusy) || isPublicFileBusy(err):
-		return errPublicFileBusy
+	case errors.Is(err, ErrPublicFileBusy) || isPublicFileBusy(err):
+		return ErrPublicFileBusy
 	case errors.Is(err, fs.ErrPermission):
 		return fs.ErrPermission
 	case errors.Is(err, fs.ErrNotExist):
@@ -352,7 +356,7 @@ func publicFileError(err error) error {
 
 func publicFileHint(err error) string {
 	switch err {
-	case errPublicFileBusy:
+	case ErrPublicFileBusy:
 		return "The public JSON or its folder is in use. Choose it again when it is available."
 	case fs.ErrPermission:
 		return "Windows denied access to the public JSON. Choose it from a local folder the setup account can already read. Do not change permissions or copy the secret invitation."

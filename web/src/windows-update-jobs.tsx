@@ -180,7 +180,9 @@ export function WindowsUpdateJobSession({device,actor,sessionKey,rows,initialJob
    <header className="windows-update-job-summary">
     <div>
      <h4>{job.result?(download?dc[job.result.outcome]:c[job.result.outcome]):download&&job.state==='claimed'?dc.claimed:stateLabel(job.state)}</h4>
-     {jobRow&&<p>{jobRow.title} · {c.revision} {job.selection.revision}</p>}
+     {jobRow?.title
+      ? <p>{jobRow.title} · {c.revision} {job.selection.revision}</p>
+      : <p className="windows-update-job-identity"><code>{job.selection.updateId}</code> · {c.revision} {job.selection.revision}</p>}
     </div>
     {job.result&&<p className="windows-update-job-time">{sc.completedAt} <time dateTime={new Date(job.result.completedAt*1000).toISOString()}>{localTime(job.result.completedAt)}</time></p>}
    </header>

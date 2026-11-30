@@ -40,9 +40,10 @@ WUA uses fixed local in-process COM activation behind the existing locked-thread
 High/System-integrity and no-impersonation guard. Both `Online=false` and
 `CanAutomaticallyUpgradeService=false` must be set and read back. No `Search`
 call occurs. `GetTotalHistoryCount` and exactly one `QueryHistory(0, min(count,64))`
-read the latest retained installation/uninstallation events. The count is checked
-again; a changed/failed count or short collection is partial with only the returned
-collection count as a lower bound. Invalid rows are omitted with partial quality.
+read the latest retained installation/uninstallation events. An initially zero count is checked again without calling
+`QueryHistory(0, 0)`. A changed/failed closing count, unreadable page or short
+collection is partial: the initial count alone is never exact. Only the returned
+collection count is a lower bound (zero if no page count was available). Invalid rows are omitted with partial quality.
 No history paging loop or recapture occurs.
 
 At most 64 rows and 24 KiB are retained: capture-local index, update GUID/revision,

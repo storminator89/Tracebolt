@@ -62,17 +62,18 @@ func Open(path string) (*Store, error) {
 	if filepath.VolumeName(absolute) != "" && !strings.HasPrefix(uriPath, "/") {
 		uriPath = "/" + uriPath
 	}
-	u := url.URL{Scheme: "file", Path: uriPath}
+	// These settings belong to the connection, not the database file. Apply
+	// them to replacement connections too, even with a single-slot pool.
+	u := url.URL{Scheme: "file", Path: uriPath, RawQuery: "_busy_timeout=5000&_foreign_keys=on&_synchronous=FULL"}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
 	fail := func(e error) (*Store, error) { db.Close(); return nil, e }
-	for _, q := range []string{"PRAGMA busy_timeout=5000", "PRAGMA journal_mode=WAL", "PRAGMA synchronous=FULL", "PRAGMA foreign_keys=ON"} {
-		if _, err = db.Exec(q); err != nil {
-			return fail(err)
-		}
+	// WAL is persistent database state and only needs to be selected at startup.
+	if _, err = db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+		return fail(err)
 	}
 	var version int
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {

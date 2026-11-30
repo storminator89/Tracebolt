@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"strings"
 	"sync"
 	"testing"
@@ -131,6 +132,34 @@ func TestWinUIExchangeDispatchAndRedaction(t *testing.T) {
 	if strings.Join(fake.trace, ",") != "select,select,review,back,install,cancel,sessionEnd,remove" ||
 		fake.approvals != (windowssetupui.Approvals{Scope: true, Service: true, Identity: true, Compared: true, Renewal: true}) || !fake.confirmed {
 		t.Fatalf("wrong typed dispatch: %+v", fake)
+	}
+}
+
+// The raw filesystem error can contain the Windows account name and file path.
+func TestWinUIExchangeReturnsActionableSelectionErrorsWithoutPaths(t *testing.T) {
+	const path = "sensitive-fixture"
+	for _, tc := range []struct {
+		name string
+		err  error
+		code string
+	}{
+		{"missing", fs.ErrNotExist, "file_missing"},
+		{"unreadable", fs.ErrPermission, "file_permission"},
+		{"busy", windowssetupui.ErrPublicFileBusy, "file_busy"},
+		{"invalid profile data", windowssetupui.ErrInvalidPublicProfile, "profile_invalid"},
+		{"unsupported path", windowssetupui.ErrConfiguration, "selection_rejected"},
+		{"unrecognized", errors.New("sensitive unknown failure"), "selection_rejected"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeWinUISession{selectErr: &fs.PathError{Op: "open", Path: path, Err: tc.err}}
+			backend := winUIBackend{session: fake}
+			raw := backend.exchange([]byte(`{"op":"select","path":"sensitive-fixture"}`))
+			var r winUIResponse
+			if json.Unmarshal(raw, &r) != nil || r.OK || r.Code != tc.code || r.State == nil ||
+				r.State.Selected || r.MutationEnabled || strings.Contains(string(raw), "sensitive") {
+				t.Fatalf("unexpected public response for %s", tc.name)
+			}
+		})
 	}
 }
 

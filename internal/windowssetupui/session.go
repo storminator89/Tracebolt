@@ -82,7 +82,7 @@ func (s *Session) SelectFile(path string) error {
 	}
 	preview, err := s.hooks.Preview(append([]byte(nil), raw...))
 	if err != nil || !previewAllowed(s.config, preview) || s.flow.selectBootstrap(raw, preview) != nil {
-		return ErrConfiguration
+		return ErrInvalidPublicProfile
 	}
 	s.source = "file"
 	return nil
