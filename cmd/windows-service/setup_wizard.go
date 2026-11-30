@@ -260,7 +260,8 @@ func setupWizardUninstall(ctx context.Context, s setupWizardRemovalSteps, progre
 		return err
 	}
 	step = "state"
-	if snap.State != windowsservice.Running && snap.State != windowsservice.Stopped {
+	sawStopPending := snap.State == windowsservice.StopPending
+	if snap.State != windowsservice.Running && snap.State != windowsservice.Stopped && !sawStopPending {
 		return errSetupRemovalPending
 	}
 	if snap.State == windowsservice.Running {
@@ -269,6 +270,10 @@ func setupWizardUninstall(ctx context.Context, s setupWizardRemovalSteps, progre
 		if _, err = s.stop(ctx, r); err != nil {
 			return err
 		}
+	} else if sawStopPending {
+		progress("Waiting for the service to finish stopping.")
+	}
+	if snap.State != windowsservice.Stopped {
 		for {
 			step = "stop-observe"
 			snap, err = s.inspectOwned(ctx, r)
@@ -279,7 +284,11 @@ func setupWizardUninstall(ctx context.Context, s setupWizardRemovalSteps, progre
 				break
 			}
 			step = "stop-state"
-			if snap.State != windowsservice.Running && snap.State != windowsservice.StopPending {
+			// SCM may still report Running just after a new stop request. Once
+			// StopPending is observed, a return to Running is not that stop.
+			if snap.State == windowsservice.StopPending {
+				sawStopPending = true
+			} else if snap.State != windowsservice.Running || sawStopPending {
 				return errSetupRemovalPending
 			}
 			step = "stop-wait"

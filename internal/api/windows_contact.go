@@ -92,7 +92,8 @@ func (m *windowsContactMonitor) evaluate(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	if _, err = windowsContactAuthority(inputs, now); err != nil {
+	reported, err := windowsContactAuthority(inputs, now)
+	if err != nil {
 		return err
 	}
 	if !contactReadTime(now, m.source.Now().UTC()) {
@@ -111,6 +112,18 @@ func (m *windowsContactMonitor) evaluate(ctx context.Context) (err error) {
 			continue
 		}
 		if _, err = m.store.EvaluateWindowsContact(ctx, in, now, m.epoch); err != nil {
+			return err
+		}
+	}
+	// Absence from a successful source snapshot is a gap for this device,
+	// even if it returns before MaxGap. Keep its original binding and history;
+	// do not carry its pending opening/recovery timer over the missing tick.
+	for id, state := range states {
+		if _, present := reported[id]; present || state.Status == "unknown" {
+			continue
+		}
+		missing := windowscontact.Input{DeviceID: id, InvitationID: state.InvitationID, CertificateHash: state.CertificateHash}
+		if _, err = m.store.EvaluateWindowsContact(ctx, missing, now, m.epoch); err != nil {
 			return err
 		}
 	}

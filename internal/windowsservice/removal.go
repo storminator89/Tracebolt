@@ -97,7 +97,7 @@ func inspectRemoval(ctx context.Context, b backend, r Receipt) (result Snapshot,
 	if contextErr := ctx.Err(); contextErr != nil {
 		return Snapshot{}, setupStageError("service_removal_context", "interrupted", contextErr)
 	}
-	if removalOpenAbsent(err) && s == nil {
+	if soleServiceAbsence(err) && s == nil {
 		return Snapshot{}, nil
 	}
 	if err != nil {
@@ -135,7 +135,7 @@ func inspectRemoval(ctx context.Context, b backend, r Receipt) (result Snapshot,
 // Absence must be the sole cause returned by Open. An errors.Is match from a
 // multi-error or custom matcher can hide another failure and is not proof that
 // SCM reported the service missing. Bound malformed/cyclic unwrap chains.
-func removalOpenAbsent(err error) (absent bool) {
+func soleServiceAbsence(err error) (absent bool) {
 	defer func() {
 		if recover() != nil {
 			absent = false

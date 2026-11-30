@@ -117,6 +117,11 @@ func (s *Sampler) sample(ctx context.Context, pids []uint32, generation, grant s
 	}
 	reset := !s.captured.IsZero() && !inventoryAt.After(s.captured)
 	sampleAt := s.now().UTC()
+	// Both ends of the wire reject metrics older than their inventory. A wall
+	// clock step must not turn unsendable readings into a future CPU baseline.
+	if sampleAt.Before(inventoryAt) || sampleAt.Year() > 9999 {
+		return Snapshot{}, ErrInvalid
+	}
 	out := Snapshot{SchemaVersion: SchemaVersion, Scope: Scope, GrantID: grant, GenerationID: generation, CollectedAt: sampleAt, ObservedCount: uint32(len(ids)), Rows: []Process{}}
 	next := map[uint32]baseline{}
 	bounded, cancel := context.WithTimeout(ctx, collectionBudget)

@@ -52,11 +52,14 @@ export function capturedInventoryTableRows(snapshot: WindowsInventorySnapshot, k
     const rows: Row[] = kind === 'services' ? snapshot.services.rows.map((row, index) => {
         const captured = startupRows.get(index), startupText = serviceStartupCell(captured, startup, locale);
         const startupMode = captured?.startupQuality === 'observed' && captured.startupMode ? serviceStartupCopy[locale][captured.startupMode] : '';
+        // Legacy captures may contain an undefined SCM PID while a service starts or stops.
+        const hasPID = row.state === 'running' || row.state === 'paused' || row.state === 'continue_pending' || row.state === 'pause_pending';
+        const pid = hasPID ? row.pid : '', pidText = String(pid);
         return {
-            cells: [row.name, unknown(row.displayName), c[row.state], String(row.pid), startupText],
-            order: sort.startsWith('pid-') ? row.pid : sort.startsWith('state-') ? c[row.state] : sort.startsWith('startup-') ? startupMode : row.name,
-            tie: JSON.stringify([row.name, row.displayName, row.state, row.pid]), index,
-            search: [row.name, row.displayName, row.state, c[row.state], String(row.pid), startupText, captured?.startupMode ?? '', captured?.startupQuality ?? '', captured?.delayedAutoQuality ?? ''],
+            cells: [row.name, unknown(row.displayName), c[row.state], unknown(pidText), startupText],
+            order: sort.startsWith('pid-') ? pid : sort.startsWith('state-') ? c[row.state] : sort.startsWith('startup-') ? startupMode : row.name,
+            tie: JSON.stringify([row.name, row.displayName, row.state, pid]), index,
+            search: [row.name, row.displayName, row.state, c[row.state], pidText, startupText, captured?.startupMode ?? '', captured?.startupQuality ?? '', captured?.delayedAutoQuality ?? ''],
         };
     }) : snapshot.software.rows.map((row, index) => ({
         cells: [row.name, unknown(row.version), unknown(row.publisher), `${row.registryView}-bit`],

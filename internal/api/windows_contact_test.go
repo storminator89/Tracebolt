@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"localrmm/internal/store"
 	"localrmm/internal/windowscontact"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -261,5 +263,75 @@ func TestWindowsContactMonitorRejectsDuplicateIDsBeforeWrites(t *testing.T) {
 	states, err := o.app.store.WindowsContactStates(context.Background())
 	if err != nil || len(states) != 0 {
 		t.Fatal("invalid source partially wrote state", err)
+	}
+}
+
+func TestWindowsContactMonitorOmissionBreaksConfirmation(t *testing.T) {
+	for _, phase := range []string{"opening", "recovery"} {
+		t.Run(phase, func(t *testing.T) {
+			db, err := store.Open(filepath.Join(t.TempDir(), "operator.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			ctx := context.Background()
+			start := time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
+			input := contactFixtureInput(start)
+			peer := input
+			peer.DeviceID = "agent_" + strings.Repeat("d", 32)
+			f := &fixtureWindowsContactSource{}
+			m, err := newWindowsContactMonitor(db, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tick := func(sec int, available bool) {
+				f.now = start.Add(time.Duration(sec) * time.Second)
+				f.inputs = []windowscontact.Input{peer}
+				if available {
+					f.inputs = append(f.inputs, input)
+				}
+				if err := m.evaluate(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			state := func(id string) windowscontact.State {
+				t.Helper()
+				got, err := db.WindowsContactState(ctx, id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return got
+			}
+			for sec := 0; sec <= 150; sec += 30 {
+				tick(sec, true)
+			}
+			since := 150
+			if phase == "recovery" {
+				tick(180, true)
+				tick(210, true)
+				since = 240
+				input.ReceivedAt = start.Add(time.Duration(since) * time.Second)
+				input.Sequence++
+				peer.ReceivedAt, peer.Sequence = input.ReceivedAt, input.Sequence
+				tick(since, true)
+			}
+
+			tick(since+30, false)
+			tick(since+60, true)
+			s, p := state(input.DeviceID), state(peer.DeviceID)
+			if phase == "opening" {
+				if len(s.Incidents) != 0 || len(p.Incidents) != 1 {
+					t.Fatalf("omitted device opened too soon or peer was reset: %d/%d", len(s.Incidents), len(p.Incidents))
+				}
+			} else if len(s.Incidents) != 1 || s.Incidents[0].ResolvedAt != nil || len(p.Incidents) != 1 || p.Incidents[0].ResolvedAt == nil {
+				t.Fatal("missing authority counted as continuous recovery, or peer lost its own recovery")
+			}
+			tick(since+90, true)
+			tick(since+120, true)
+			s = state(input.DeviceID)
+			if len(s.Incidents) != 1 || (s.Incidents[0].ResolvedAt != nil) != (phase == "recovery") {
+				t.Fatal("did not confirm after a new full minute of continuous evidence")
+			}
+		})
 	}
 }

@@ -53,8 +53,15 @@ describe('bounded captured service/software rows', () => {
         snapshot.services.rows[0] = { name: '<img src=x onerror=alert(1)>', displayName: 'Special [a].*', state: 'start_pending', pid: 9123 };
         snapshot.software.rows[0] = { name: 'Thing[.*]', version: '12.7', publisher: 'A&B', registryView: '32' };
         const search = (kind: WindowsInventoryTableKind, query: string, locale: 'en' | 'de' = 'en') => capturedInventoryTableRows(snapshot, kind, query, 'name-asc', locale);
-        for (const query of ['SPECIAL [a].*', '  9123 ', 'start_pending', 'Starting']) expect(search('services', query)).toHaveLength(1);
+        for (const query of ['SPECIAL [a].*', 'start_pending', 'Starting']) expect(search('services', query)).toHaveLength(1);
         expect(search('services', 'wird gestartet', 'de')).toHaveLength(1);
+        for (const state of ['stopped', 'start_pending', 'stop_pending'] as const) {
+            snapshot.services.rows[0].state = state;
+            expect(search('services', '9123')).toHaveLength(0);
+            for (const sort of ['pid-asc', 'pid-desc'] as const) {
+                expect(capturedInventoryTableRows(snapshot, 'services', '', sort, 'de').map(row => row.cells[3])).toEqual(['2', 'Nicht gemeldet']);
+            }
+        }
         expect(search('services', '[a-z]+')).toHaveLength(0);
         for (const query of ['[.*]', '12.7', 'a&b', '32', '32-bit']) expect(search('software', query)).toHaveLength(1);
         snapshot.software.rows[1].publisher = '';

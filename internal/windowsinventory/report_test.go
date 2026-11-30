@@ -178,3 +178,33 @@ func TestNilContextRejected(t *testing.T) {
 		t.Fatal("nil context accepted")
 	}
 }
+
+type servicePIDFixture struct {
+	fixture
+	rows []Service
+}
+
+func (p *servicePIDFixture) services(context.Context) result[Service] {
+	return result[Service]{rows: p.rows, complete: true}
+}
+
+func TestServiceInventoryUsesPIDOnlyInDocumentedStates(t *testing.T) {
+	fixture := &servicePIDFixture{}
+	for _, state := range []string{"start_pending", "stopped", "stop_pending", "running", "paused", "pause_pending", "continue_pending"} {
+		fixture.rows = append(fixture.rows, Service{Name: state, State: state, PID: 9123})
+	}
+	r, err := collect(context.Background(), fixture, noWait)
+	if err != nil || !r.Services.Complete || len(r.Services.Rows) != len(fixture.rows) {
+		t.Fatal("lost service rows", err)
+	}
+	for _, row := range r.Services.Rows {
+		want := uint32(9123)
+		switch row.State {
+		case "start_pending", "stopped", "stop_pending":
+			want = 0
+		}
+		if row.PID != want {
+			t.Errorf("%s: PID %d, want %d", row.State, row.PID, want)
+		}
+	}
+}

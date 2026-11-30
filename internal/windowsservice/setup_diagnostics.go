@@ -32,6 +32,7 @@ var setupDiagnosticPairs = [...][2]string{
 	{"service_create_service", "failed"},
 	{"service_create_sid", "failed"},
 	{"service_create_start_type", "invalid"},
+	{"service_inspect_close", "failed"},
 	{"service_inspect_context", "interrupted"},
 	{"service_inspect_open", "failed"},
 	{"service_inspect_snapshot", "failed"},

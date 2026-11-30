@@ -576,3 +576,59 @@ func TestAlarmWorkerShutdownPersistsUncertaintyBeforeReturn(t *testing.T) {
 		t.Fatal("shutdown returned before durable uncertainty", x)
 	}
 }
+
+// The worker samples the trusted clock again after selecting work in the
+// serialized SQLite transaction. Selection time is not dispatch time.
+func TestAlarmClaimUsesCandidateClock(t *testing.T) {
+	clock := func(first, later time.Time) context.Context {
+		calls := 0
+		return health.WithMaintenanceClock(context.Background(), func() time.Time {
+			calls++
+			if calls == 1 {
+				return first
+			}
+			return later
+		})
+	}
+
+	t.Run("expires while selecting", func(t *testing.T) {
+		s, _ := alarmStore(t)
+		configureAlarm(t, s, &alarmBinding)
+		_, err := s.EnqueueAlarmTest(context.Background(), alarmBinding, strings.Repeat("a", 32), "shared-administrator", alarmEpoch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expiry := alarmEpoch.Add(alarmdelivery.MaxQueueAge)
+		initial := expiry.Add(-time.Second)
+		a, err := s.ClaimAlarm(clock(initial, expiry), alarmBinding, initial)
+		if err != nil || a != nil {
+			t.Fatalf("expired event claimed: %v, %v", a != nil, err)
+		}
+		if x := alarmStatus(t, s); x.Failed != 1 || x.InFlight != 0 || x.Queued != 0 {
+			t.Fatalf("expired event should be terminal: %+v", x)
+		}
+	})
+
+	t.Run("shared send interval starts at claim", func(t *testing.T) {
+		s, _ := alarmStore(t)
+		configureAlarm(t, s, &alarmBinding)
+		alarmOpen(t, s, "agent_a", 0)
+		alarmOpen(t, s, "agent_b", 0)
+		initial := alarmEpoch.Add(120 * time.Second)
+		at := initial.Add(time.Second)
+		first, err := s.ClaimAlarm(clock(initial, at), alarmBinding, initial)
+		if err != nil || first == nil {
+			t.Fatal("first claim failed", err)
+		}
+		alarmComplete(t, s, first, alarmdelivery.Result{Outcome: alarmdelivery.Accepted, Code: "provider_accepted"}, 121)
+		next := at.Add(alarmdelivery.SendInterval)
+		a, err := s.ClaimAlarm(context.Background(), alarmBinding, next.Add(-time.Millisecond))
+		if err != nil || a != nil {
+			t.Fatalf("second event inside global send interval: %v, %v", a != nil, err)
+		}
+		a, err = s.ClaimAlarm(context.Background(), alarmBinding, next)
+		if err != nil || a == nil || a.Payload.EventID == first.Payload.EventID {
+			t.Fatal("second event not available at the interval boundary", err)
+		}
+	})
+}

@@ -118,6 +118,7 @@ public sealed partial class MainWindow : Window
         if (_bridge is null || _selecting || _state.Attempted)
             return;
         _selecting = true;
+        bool selected = false;
         RefreshActions();
         try
         {
@@ -125,7 +126,7 @@ public sealed partial class MainWindow : Window
             picker.FileTypeFilter.Add(".json");
             var picked = await picker.PickSingleFileAsync();
             if (!_closed && picked is not null)
-                await SelectPath(picked.Path);
+                selected = await SelectPath(picked.Path);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
         {
@@ -134,9 +135,7 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
-            _selecting = false;
-            if (!_closed)
-                RefreshActions();
+            FinishSelection(selected, BrowseButton);
         }
     }
 
@@ -150,28 +149,43 @@ public sealed partial class MainWindow : Window
             return;
         _selecting = true;
         RefreshActions();
-        try { await SelectPath(path); }
-        finally
-        {
-            _selecting = false;
-            if (!_closed)
-                RefreshActions();
-        }
+        bool selected = false;
+        try { selected = await SelectPath(path); }
+        finally { FinishSelection(selected, FullPathBox); }
     }
 
-    private async Task SelectPath(string path)
+    private void FinishSelection(bool selected, Control retryControl)
+    {
+        _selecting = false;
+        if (_closed)
+            return;
+        // Render after releasing the busy guard. Disabled controls cannot take
+        // keyboard focus, and the picker may have been cancelled or rejected.
+        Render(View.Input, moveFocus: false);
+        Control next = selected && ReviewButton.IsEnabled ? ReviewButton : retryControl;
+        if (!next.Focus(FocusState.Programmatic))
+            BrowseButton.Focus(FocusState.Programmatic);
+    }
+
+    private async Task<bool> SelectPath(string path)
     {
         var bridge = _bridge;
         if (bridge is null)
-            return;
+            return false;
         var reply = await Task.Run(() => bridge.Exchange(new { op = "select", path }));
         if (_closed)
-            return;
+            return false;
         Update(reply);
+        bool selected = reply.Ok && reply.State?.Selected == true;
         SelectionStatus.IsOpen = false;
-        if (!reply.Ok)
+        if (!selected)
+        {
+            // A rejected or missing bridge response cannot confirm the old
+            // profile as the user's new selection. Require a fresh selection.
+            _state = new SetupState();
             ShowStatus(SelectionStatus, "Profile not selected", Explain(reply.Code), InfoBarSeverity.Error);
-        Render(View.Input);
+        }
+        return selected;
     }
 
     private void Review_Click(object sender, RoutedEventArgs e)
