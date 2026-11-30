@@ -75,10 +75,16 @@ func (windowsBackend) Open(a access) (result service, err error) {
 	}
 	defer func() {
 		closeErr := windows.CloseServiceHandle(scm)
-		// Restart owns any returned service even with an error, and closes it
-		// before releasing its lease. Keep legacy Open error semantics intact.
+		// Restart owns any returned service even with an error. Read-only
+		// callers expect no live handle on a failed Open: finish it here.
 		if a == restartAccess {
 			err = errors.Join(err, closeErr)
+		} else if a == readAccess && closeErr != nil {
+			err = errors.Join(setupStageError("service_inspect_close", "failed", closeErr), err)
+			if result != nil {
+				err = errors.Join(err, setupStageError("service_inspect_close", "failed", result.Close()))
+				result = nil
+			}
 		}
 	}()
 	name := windows.StringToUTF16Ptr(Name)

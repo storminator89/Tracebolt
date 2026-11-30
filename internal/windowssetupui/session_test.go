@@ -110,6 +110,34 @@ func TestSetupSessionReviewedBytesAndConsent(t *testing.T) {
 	}
 }
 
+func TestRejectedProfileContentClearsPreviousSelection(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows runner temp paths may not satisfy the protected local file reader")
+	}
+	c, h := sessionFixture()
+	c.InitialPublicBootstrap = []byte("valid embedded fixture")
+	h.Preview = func(raw []byte) (TrustPreview, error) {
+		if string(raw) == "invalid replacement" {
+			return TrustPreview{}, errors.New("internal preview detail")
+		}
+		return fixtureTrust(), nil
+	}
+	s, err := NewSession(c, h)
+	if err != nil || !s.Snapshot().Selected {
+		t.Fatal("expected initial selection")
+	}
+	path := filepath.Join(t.TempDir(), "replacement.json")
+	if err := os.WriteFile(path, []byte("invalid replacement"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SelectFile(path); err != ErrInvalidPublicProfile {
+		t.Fatal("invalid replacement should return only the public content category")
+	}
+	if state := s.Snapshot(); state.Selected || state.Trust != nil || state.SelectedSource != "" || s.Review() {
+		t.Fatal("the rejected replacement retained a reviewable previous selection")
+	}
+}
+
 func TestSetupSessionApprovalModes(t *testing.T) {
 	for _, http := range []bool{false, true} {
 		t.Run(map[bool]string{false: "renewal", true: "http-test"}[http], func(t *testing.T) {

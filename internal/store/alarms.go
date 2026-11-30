@@ -231,6 +231,7 @@ func (s *Store) ClaimAlarm(ctx context.Context, b alarmdelivery.Binding, now tim
 		if e != nil {
 			return nil, e
 		}
+		ms := now.UnixMilli()
 		if r.rule != alarmdelivery.TestRule {
 			var raw []byte
 			if e = tx.QueryRowContext(ctx, `SELECT body FROM health_devices WHERE id=?`, r.device).Scan(&raw); e != nil {
@@ -316,6 +317,19 @@ func (s *Store) ClaimAlarm(ctx context.Context, b alarmdelivery.Binding, now tim
 		}
 		if r.rule == alarmdelivery.TestRule && !alarmdelivery.IsTestPayload(p) {
 			return nil, alarmdelivery.ErrInvalid
+		}
+		// Selection and health evaluation can cross the queue deadline. Charge
+		// the shared send interval and per-rule cooldown at claim, not selection.
+		now, e = health.MaintenanceNow(ctx, now)
+		if e != nil {
+			return nil, e
+		}
+		ms = now.UnixMilli()
+		if r.created <= now.Add(-alarmdelivery.MaxQueueAge).UnixMilli() {
+			if _, e = tx.ExecContext(ctx, `UPDATE alarm_outbox SET state='failed',code='queue_expired',finished=? WHERE id=?`, ms, r.id); e != nil {
+				return nil, e
+			}
+			continue
 		}
 		if _, e = tx.ExecContext(ctx, `UPDATE alarm_outbox SET state='in_flight',attempts=attempts+1,last_attempt=? WHERE id=?`, ms, r.id); e != nil {
 			return nil, e

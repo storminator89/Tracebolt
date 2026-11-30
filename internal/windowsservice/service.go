@@ -174,12 +174,12 @@ func Inspect(ctx context.Context) (Snapshot, error) { return inspect(ctx, native
 func InspectOwned(ctx context.Context, r Receipt) (Snapshot, error) {
 	return inspectOwned(ctx, nativeBackend(), r)
 }
-func inspectOwned(ctx context.Context, b backend, r Receipt) (Snapshot, error) {
+func inspectOwned(ctx context.Context, b backend, r Receipt) (result Snapshot, err error) {
 	s, snapshot, err := openOwned(ctx, b, r, readAccess, true)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	defer s.Close()
+	defer finishInspection(ctx, s, &result, &err)
 	return snapshot, nil
 }
 func ApplyInstall(ctx context.Context, p InstallPlan) (Receipt, error) {
@@ -195,19 +195,40 @@ func ApplyUninstall(ctx context.Context, r Receipt) (ApplyResult, error) {
 	return apply(ctx, nativeBackend(), r, deleteAccess)
 }
 
-func inspect(ctx context.Context, b backend) (Snapshot, error) {
+// No result from an interrupted or unclean read may authorize the next
+// setup step, even if SCM already returned a plausible snapshot.
+func finishInspection(ctx context.Context, s service, result *Snapshot, err *error) {
+	if s != nil {
+		if cause := s.Close(); cause != nil {
+			*err = errors.Join(*err, setupStageError("service_inspect_close", "failed", cause))
+		}
+	}
+	if cause := ctx.Err(); cause != nil {
+		*err = errors.Join(*err, setupStageError("service_inspect_context", "interrupted", cause))
+	}
+	if *err != nil {
+		*result = Snapshot{}
+	}
+}
+func inspect(ctx context.Context, b backend) (result Snapshot, err error) {
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, setupStageError("service_inspect_context", "interrupted", err)
 	}
 	s, err := b.Open(readAccess)
-	if errors.Is(err, ErrNotInstalled) {
+	defer finishInspection(ctx, s, &result, &err)
+	if s == nil && soleServiceAbsence(err) {
 		return Snapshot{}, nil
 	}
 	if err != nil {
 		return Snapshot{}, setupStageError("service_inspect_open", "failed", err)
 	}
-	defer s.Close()
+	if s == nil {
+		return Snapshot{}, setupStageError("service_inspect_open", "failed", ErrMismatch)
+	}
 	snapshot, err := s.Inspect()
+	if err == nil && !snapshot.Exists {
+		err = ErrMismatch
+	}
 	return snapshot, setupStageError("service_inspect_snapshot", "failed", err)
 }
 func plan(ctx context.Context, b backend) (InstallPlan, error) {

@@ -21,8 +21,8 @@ func TestNativePublicBootstrapFileErrorClassification(t *testing.T) {
 		{windows.ERROR_ACCESS_DENIED, fs.ErrPermission},
 		{windows.ERROR_FILE_NOT_FOUND, fs.ErrNotExist},
 		{windows.ERROR_PATH_NOT_FOUND, fs.ErrNotExist},
-		{windows.ERROR_SHARING_VIOLATION, errPublicFileBusy},
-		{windows.ERROR_LOCK_VIOLATION, errPublicFileBusy},
+		{windows.ERROR_SHARING_VIOLATION, ErrPublicFileBusy},
+		{windows.ERROR_LOCK_VIOLATION, ErrPublicFileBusy},
 	} {
 		if got := publicFileError(tc.cause); got != tc.want {
 			t.Errorf("%v classified as %v, want %v", tc.cause, got, tc.want)

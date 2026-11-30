@@ -152,13 +152,26 @@ func readHistory(outer, ctx context.Context, at time.Time, open OpenSource, onRe
 	if total < 0 {
 		return finish(ErrMetadata)
 	}
-	history = History{Quality: "observed", CountExact: true, TotalCount: uint32(total), Rows: []Entry{}}
-	if total == 0 {
+	// Total and Query are separate WUA calls. Until the bounded page and
+	// the closing count agree, only the returned collection is evidence.
+	history = History{Quality: "observed", Rows: []Entry{}}
+	limit := min(total, int32(MaxRows))
+	confirmTotal := func(returned int32) (History, error) {
+		after, err := source.Total(ctx)
+		if err != nil || after != total || returned != limit {
+			history.Quality = "partial"
+			if history.Reason == "" {
+				history.Reason = ErrPartial.Error()
+			}
+		} else {
+			history.CountExact = true
+			history.TotalCount = uint32(total)
+		}
 		return finish(nil)
 	}
-	limit := total
-	if limit > MaxRows {
-		limit = MaxRows
+	if total == 0 {
+		// WUA rejects QueryHistory(0, 0); recheck without issuing a query.
+		return confirmTotal(0)
 	}
 	rows, e := source.Query(ctx, limit)
 	if rows != nil {
@@ -177,12 +190,7 @@ func readHistory(outer, ctx context.Context, at time.Time, open OpenSource, onRe
 	if count < 0 || count > limit {
 		return finish(ErrMetadata)
 	}
-	if count != limit {
-		history.Quality = "partial"
-		history.Reason = ErrPartial.Error()
-		history.CountExact = false
-		history.TotalCount = uint32(count)
-	}
+	history.TotalCount = uint32(count)
 	for i := int32(0); i < count; i++ {
 		if e = ctx.Err(); e != nil {
 			return finish(e)
@@ -202,14 +210,7 @@ func readHistory(outer, ctx context.Context, at time.Time, open OpenSource, onRe
 		}
 		history.Rows = append(history.Rows, row)
 	}
-	after, e := source.Total(ctx)
-	if e != nil || after != total {
-		history.Quality = "partial"
-		history.Reason = ErrPartial.Error()
-		history.CountExact = false
-		history.TotalCount = uint32(count)
-	}
-	return finish(nil)
+	return confirmTotal(count)
 }
 func SafeReason(e error) string {
 	switch {

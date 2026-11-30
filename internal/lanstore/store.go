@@ -82,17 +82,18 @@ func Open(path string) (*Store, error) {
 	} else {
 		return nil, ErrStorage
 	}
-	u := url.URL{Scheme: "file", Path: absolute}
+	// These settings belong to the connection, not the database file. Apply
+	// them to replacement connections too, even with a single-slot pool.
+	u := url.URL{Scheme: "file", Path: absolute, RawQuery: "_busy_timeout=5000&_foreign_keys=on&_synchronous=FULL"}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, ErrStorage
 	}
 	db.SetMaxOpenConns(1)
 	fail := func() (*Store, error) { db.Close(); return nil, ErrStorage }
-	for _, query := range []string{"PRAGMA busy_timeout=5000", "PRAGMA journal_mode=WAL", "PRAGMA synchronous=FULL", "PRAGMA foreign_keys=ON"} {
-		if _, err = db.Exec(query); err != nil {
-			return fail()
-		}
+	// WAL is persistent database state and only needs to be selected at startup.
+	if _, err = db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+		return fail()
 	}
 	tx, err := db.Begin()
 	if err != nil {

@@ -418,7 +418,7 @@ func (removalFalseMissingError) Is(error) bool { panic("must not match") }
 
 func TestRemovalOpenAbsenceRejectsAmbiguousAndMalformedChains(t *testing.T) {
 	for _, err := range []error{ErrNotInstalled, fmt.Errorf("open: %w", ErrNotInstalled), setupStageError("service_open_service", "missing", ErrNotInstalled)} {
-		if !removalOpenAbsent(err) {
+		if !soleServiceAbsence(err) {
 			t.Fatal("unambiguous open absence rejected")
 		}
 	}
@@ -430,7 +430,7 @@ func TestRemovalOpenAbsenceRejectsAmbiguousAndMalformedChains(t *testing.T) {
 		fmt.Errorf("open: %w", errors.Join(ErrNotInstalled, syscall.Errno(1072))), removalFalseMissingError{},
 		&hostileUnwrapper{}, &cyclicDiagnosticCause{}, deep,
 	} {
-		if removalOpenAbsent(err) {
+		if soleServiceAbsence(err) {
 			t.Fatal("ambiguous, matching-only, malformed or cyclic error proved absence")
 		}
 	}

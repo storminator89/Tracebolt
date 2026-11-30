@@ -76,7 +76,7 @@ test('actual TargetForm preserves exact role names where Playwright label text i
  const compiled=transformSync(`import {useId} from 'react';\n${form}\nexport default TargetForm;`,{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
  const module={exports:{}};new Function('require','module','exports',compiled)(require,module,module.exports);
  const TargetForm=module.exports.default;
- const labels={target:'Target',id:'Target ID',kind:'Type',url:'URL',dnsHost:'Hostname',tcpHost:'Hostname or IP address',port:'Port',ips:'Allowed IP addresses',ipsHelp:'Exact invented IPs',privateAck:'Approve private LAN',httpAck:'Approve plaintext HTTP',remove:'Remove target'};
+ const labels={target:'Target',id:'Target ID',kind:'Type',webKind:'Web (HTTP or HTTPS)',dnsKind:'DNS lookup',tcpKind:'TCP connection',url:'URL',dnsHost:'Hostname',tcpHost:'Hostname or IP address',port:'Port',ips:'Allowed IP addresses',ipsHelp:'Exact invented IPs',privateAck:'Approve private LAN',httpAck:'Approve plaintext HTTP',remove:'Remove target'};
  const draft={kind:'http',id:'fixture',url:'https://fixture-check.invalid/health',host:'',port:'',ips:'',privateAck:false,httpAck:false};
  const target=(index,ips)=>React.createElement(TargetForm,{draft:{...draft,ips},index,count:2,labels,change:()=>{},remove:()=>{}});
  const html=renderToStaticMarkup(React.createElement('form',null,target(0,'10.20.30.40'),target(1,'')));

@@ -22,6 +22,18 @@ const review=async()=>{fireEvent.change(screen.getByRole('combobox'),{target:{va
 beforeEach(()=>{actor=`operator_${crypto.randomUUID().replaceAll('-','')}`;session.actorId=actor;vi.useFakeTimers();vi.setSystemTime(now);setLocale('en',false);vi.mocked(useOperator).mockReturnValue({...session,mode:'lan',theme:'light',logout:vi.fn(),setTheme:vi.fn(),capabilities:['read','windows_update_install'],loginMode:'named'});vi.mocked(request).mockReset().mockImplementation(async path=>structuredClone(path==='/auth/session'?session:view()) as never);vi.mocked(mutateRaw).mockReset().mockImplementation(async(path,body,_headers,_signal,_cap,beforeSend)=>{if(beforeSend&&!beforeSend())throw new Error('Canceled before send');const input=JSON.parse(body);return structuredClone(path.endsWith('/request')?previewView(input.requestId):approved(input.previewId)) as never})});
 afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks()});
 describe('selected cached Windows update jobs',()=>{
+ it('identifies a saved result when its exact revision is no longer in the inventory',async()=>{
+  const id=`update_${'7'.repeat(32)}`,job=approved(id).job!;
+  const saved:UpdateJobView={...approved(id),job:{...job,state:'complete',result:{jobId:id,envelopeDigest:digest,attempted:true,outcome:'succeeded',operationResult:2,hresult:0,rebootRequired:'no',completedAt:seconds}}};
+  vi.mocked(request).mockImplementation(async path=>structuredClone(path==='/auth/session'?session:saved) as never);
+  const refreshed={...resource,updates:{...resource.updates!,rows:[{...resource.updates!.rows[0],revision:4,title:'Different revision'}]}};
+  render(<WindowsUpdateJobs resource={refreshed}/>);await flush();
+  const summary=screen.getByRole('heading',{name:'WUA reported success'}).closest('header')!;
+  expect(summary).toHaveTextContent(`${selection.updateId} · Revision 3`);
+  expect(summary).not.toHaveTextContent('Different revision');
+  expect(screen.getByText('Job details',{selector:'summary'}).closest('details')).not.toHaveAttribute('open');
+  expect(mutateRaw).not.toHaveBeenCalled();
+ });
  it('reviews exact GUID/revision and requires unchecked one-time approval',async()=>{await open();await review();const approve=screen.getByRole('button',{name:'Approve this update once'});expect(approve).toBeDisabled();expect(screen.getByRole('checkbox')).not.toBeChecked();fireEvent.click(screen.getByRole('checkbox'));fireEvent.click(approve);fireEvent.click(approve);await flush();expect(mutateRaw).toHaveBeenCalledTimes(2);const req=JSON.parse(vi.mocked(mutateRaw).mock.calls[0][1]);expect(req).toMatchObject(selection);expect(req.requestId).toMatch(/^update_[a-f0-9]{32}$/);expect(JSON.parse(vi.mocked(mutateRaw).mock.calls[1][1])).toEqual({previewId:req.requestId,previewDigest:digest,acknowledged:true});expect(screen.getByRole('status')).toHaveTextContent('awaiting one-time claim');expect(screen.queryByRole('checkbox')).toBeNull()});
  it.each(['en','de'] as const)('distinguishes readiness from setup without obscuring consent in %s',async locale=>{
   setLocale(locale,false);const de=locale==='de';await open();

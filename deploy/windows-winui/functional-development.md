@@ -21,7 +21,12 @@ intermediate Go core artifact is a CI input, not a download for end users.
 2. Check the source commit and architecture in the package manifest. Start
    `Tracebolt.Installer.Dev.exe` as your current standard user, **not** as
    administrator. Keep the current production installer and its state untouched.
-3. Cancel the picker once, then select a regular public Tracebolt JSON profile.
+3. Check keyboard navigation without installing anything: cancel the file picker
+   and confirm focus returns to **Browse**. Select a valid public JSON through
+   the picker and through the full-path field: both should focus **Review**.
+   Replace it with a missing file through the full-path field: the error should
+   leave **Review** disabled and focus the field, not **Close**. Select a valid
+   file again to continue.
    Review both manager origins and every full fingerprint. Repeat with the full
    local path, then go back and verify the acknowledgements are reset. Do not
    supply an invitation secret or publish screenshots containing real trust data.

@@ -56,7 +56,11 @@ test('Health chevrons reserve room for every intermediate rotation angle',()=>{
  const css=readFileSync(new URL('../../web/src/health.css',import.meta.url),'utf8');
  const rule=css.match(/\.health-disclosure > summary > svg \{([^}]+)\}/)?.[1];
  assert.ok(rule);
- const clearance=Number(rule.match(/margin-inline:\s*(\d+)px/)?.[1]);
+ const margin=rule.match(/margin-inline:\s*([^;]+);/)?.[1];
+ const token=margin?.match(/^var\((--[a-z0-9-]+)\)$/)?.[1];
+ const tokens=readFileSync(new URL('../../web/src/tokens.css',import.meta.url),'utf8');
+ const resolved=token?tokens.match(new RegExp(`(?:^|[\\s;])${token}:\\s*([^;]+);`))?.[1]:margin;
+ const clearance=Number(resolved?.trim().match(/^(\d+(?:\.\d+)?)px$/)?.[1]);
  assert.ok(clearance>=(16*Math.SQRT2-16)/2,'16px rotating square needs clearance on each side');
  assert.match(rule,/transition: transform \.15s/);
  const view=readFileSync(new URL('../../web/src/health.tsx',import.meta.url),'utf8');

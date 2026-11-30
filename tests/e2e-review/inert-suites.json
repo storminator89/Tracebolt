@@ -5,6 +5,7 @@
     "public-command-contract.test.mjs",
     "devices-workspace-browser.test.mjs",
     "pr-browser-smoke.test.mjs",
+    "v3-browser-coordinates.test.mjs",
     "endpoint-child-shutdown.test.mjs",
     "windows-inventory-fixtures.test.mjs",
     "resource-history-fixtures.test.mjs",

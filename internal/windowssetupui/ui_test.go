@@ -479,7 +479,7 @@ func TestPublicBootstrapReadHintsAreSpecificAndPathFree(t *testing.T) {
 	}{
 		{"access denied", fs.ErrPermission, fs.ErrPermission, "can already read"},
 		{"no longer available", fs.ErrNotExist, fs.ErrNotExist, "full local path"},
-		{"in use", errPublicFileBusy, errPublicFileBusy, "in use"},
+		{"in use", ErrPublicFileBusy, ErrPublicFileBusy, "in use"},
 		{"other IO failure", errors.New(privatePath), ErrConfiguration, "regular public JSON"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

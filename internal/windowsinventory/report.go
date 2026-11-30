@@ -192,6 +192,16 @@ func collect(ctx context.Context, p provider, wait func(context.Context) error) 
 	r.Services = section("advapi32.OpenSCManagerW/EnumServicesStatusExW; SC_MANAGER_ENUMERATE_SERVICE", "Caller-visible Win32 service names/status/PID only; services without QUERY_STATUS rights may be silently omitted; no drivers or service control", p.services(ctx), MaxServices, func(v Service) bool {
 		return textOK(v.Name, true) && textOK(v.DisplayName, false) && validServiceState(v.State)
 	})
+	// SCM only guarantees the process ID for running, paused, pausing or
+	// continuing services. Keep the v1 numeric field, using zero for no PID.
+	// https://learn.microsoft.com/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex
+	for i, service := range r.Services.Rows {
+		switch service.State {
+		case "running", "paused", "pause_pending", "continue_pending":
+		default:
+			r.Services.Rows[i].PID = 0
+		}
+	}
 	r.Software = section("advapi32 registry read; HKLM uninstall keys in 64-bit and 32-bit views", "Bounded machine uninstall registrations; excludes per-user, Store, portable and unregistered software; not a complete installed-software or update catalog", p.software(ctx), MaxSoftware, func(v Software) bool {
 		return textOK(v.Name, true) && textOK(v.Version, false) && textOK(v.Publisher, false) && (v.RegistryView == "64" || v.RegistryView == "32")
 	})

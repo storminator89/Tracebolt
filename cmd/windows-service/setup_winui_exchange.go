@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"strings"
 	"sync"
 	"unicode"
@@ -181,8 +183,19 @@ func (b *winUIBackend) dispatch(req winUIRequest) string {
 	accepted := false
 	switch req.op {
 	case "select":
-		if b.session.SelectFile(req.path) != nil {
-			return "selection_rejected"
+		if err := b.session.SelectFile(req.path); err != nil {
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+				return "file_missing"
+			case errors.Is(err, fs.ErrPermission):
+				return "file_permission"
+			case errors.Is(err, windowssetupui.ErrPublicFileBusy):
+				return "file_busy"
+			case errors.Is(err, windowssetupui.ErrInvalidPublicProfile):
+				return "profile_invalid"
+			default:
+				return "selection_rejected"
+			}
 		}
 		accepted = true
 	case "review":

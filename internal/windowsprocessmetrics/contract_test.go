@@ -110,11 +110,12 @@ func TestAttributionAndStateDropped(t *testing.T) {
 	if e != nil || v.Rows[0].CPUQuality != "first-sample" {
 		t.Fatal(v, e)
 	}
-	_, e = s.Sample(context.Background(), nil, generation, grant, at.Add(time.Second))
+	at = at.Add(time.Second)
+	_, e = s.Sample(context.Background(), nil, generation, grant, at)
 	if e != nil {
 		t.Fatal(e)
 	}
-	at = at.Add(2 * time.Second)
+	at = at.Add(time.Second)
 	v, e = s.Sample(context.Background(), []uint32{1}, generation, grant, at)
 	if e != nil || v.Rows[0].CPUQuality != "first-sample" {
 		t.Fatal(v, e)
@@ -215,4 +216,28 @@ func TestResetDropsBaselineWithoutReads(t *testing.T) {
 	}
 	var absent *Sampler
 	absent.Reset()
+}
+
+func TestClockRollbackBeforeInventoryDoesNotReadOrCommitBaseline(t *testing.T) {
+	at := epoch
+	calls := 0
+	n := Reading{Creation: 1, Memory: 4}
+	s := NewSamplerWithReader(func(context.Context, uint32) Reading { calls++; return n }, func() time.Time { return at }, 2)
+	if _, err := s.Sample(context.Background(), []uint32{42}, generation, grant, epoch); err != nil {
+		t.Fatal(err)
+	}
+	at = epoch.Add(time.Second)
+	n.User = 40_000_000 // The rejected sample must not become the next baseline.
+	if _, err := s.Sample(context.Background(), []uint32{42}, generation, grant, at.Add(time.Nanosecond)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("capture predating inventory accepted: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("unusable capture queried process counters: %d total reads", calls)
+	}
+	at = epoch.Add(2 * time.Second)
+	n.User = 20_000_000
+	v, err := s.Sample(context.Background(), []uint32{42}, generation, grant, at)
+	if err != nil || len(v.Rows) != 1 || v.Rows[0].CPUPercent == nil || *v.Rows[0].CPUPercent != 100 {
+		t.Fatalf("next capture lost last valid baseline: %+v %v", v, err)
+	}
 }
