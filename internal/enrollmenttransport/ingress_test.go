@@ -166,6 +166,41 @@ func TestTLSConfigAcceptsOnlyDedicatedIssuerAndNormalServerVerification(t *testi
 	}
 }
 
+func TestLinuxIngressWindowsRouteRejections(t *testing.T) {
+	for _, profile := range []string{"tls", "http-test"} {
+		t.Run(profile, func(t *testing.T) {
+			f := newFixture(t, profile, false)
+			h, err := New(f.store, f.issuer.IssuerDER(), f.config.Binding.Origin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range []struct {
+				path, code string
+				status     int
+			}{
+				{signedhttp.WindowsPath, "invalid_request", http.StatusBadRequest},
+				{signedhttp.WindowsPath + "/", "not_found", http.StatusNotFound},
+				{"/v1/windows-update-jobs/poll", "not_found", http.StatusNotFound},
+				{"/v1/windows-software-jobs/poll", "not_found", http.StatusNotFound},
+				{"/v1/windows-managed-msi/poll", "not_found", http.StatusNotFound},
+				{"/v1/windows/agent/unknown", "not_found", http.StatusNotFound},
+			} {
+				t.Run(c.path, func(t *testing.T) {
+					body := strings.NewReader("{}")
+					r := httptest.NewRequest(http.MethodPost, h.origin+c.path, body)
+					r.RequestURI = c.path
+					r.Header.Set("Content-Type", "application/json")
+					w := httptest.NewRecorder()
+					h.ServeHTTP(w, r)
+					if w.Code != c.status || !bytes.Contains(w.Body.Bytes(), []byte(`"code":"`+c.code+`"`)) || body.Len() != len("{}") {
+						t.Fatalf("wrong rejection or body read: status %d, response %s, body remaining %d", w.Code, w.Body, body.Len())
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestRequestContractGuards(t *testing.T) {
 	f := newFixture(t, "tls", true)
 	h, _, _ := f.listen(t, nil)

@@ -22,14 +22,6 @@ func (h *Ingress) ConfigureWindowsHistory(cache *windowshistorycache.Cache) erro
 	h.windowsHistory = cache
 	return nil
 }
-func windowsHistoryPath(path string) bool {
-	switch path {
-	case windowshistorywire.CapabilityPath, windowshistorywire.PeekPath, windowshistorywire.ClaimPath, windowshistorywire.ResultPath, windowshistorywire.StatusPath:
-		return true
-	}
-	return false
-}
-
 func (h *Ingress) windowsHistoryRequest(w http.ResponseWriter, r *http.Request) {
 	if h.windowsHistory == nil || h.store.Config().Binding.CollectionProfile != enrollmentcrypto.CollectionProfileWindowsInventory || !h.windowsHistory.Matches(h.store) {
 		failure(w, 404, "windows_history_not_configured")

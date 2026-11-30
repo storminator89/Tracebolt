@@ -242,7 +242,7 @@ func TestOriginAndTLSShapeFailClosed(t *testing.T) {
 	if ValidateShape(r, "manager.test", "unknown") == nil {
 		t.Fatal("unknown profile accepted")
 	}
-	if !validPath(CapabilityPath) || BodyLimit(ResultPath) != MaxBodyBytes || BodyLimit(CapabilityPath) != MaxMetadataBytes {
+	if !ValidPath(CapabilityPath) || BodyLimit(ResultPath) != MaxBodyBytes || BodyLimit(CapabilityPath) != MaxMetadataBytes {
 		t.Fatal("route budget mismatch")
 	}
 }

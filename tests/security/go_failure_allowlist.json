@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "45bae8ebb8f393f9c9d1a83bcd1d079d51104e3931786fea6b937d0e5fb73fe4",
+  "goSourceSha256": "3ec6b4118d5bd9db778feff5ba83e865e7a2bb05a5e323ba8912e1e310fa4925",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -185,6 +185,7 @@
       "TestPackageThreeBinaryEnrollmentAndForeground",
       "TestPackageUbuntu2404PositiveNative",
       "TestPreparedNamedOperatorProfilesAndRestartRevocation",
+      "TestPreparedWindowsRelayRoutesKeepWindowsAuthority",
       "TestProfileStateIsolation",
       "TestReadAdminARM64SourceFixtureContract",
       "TestReadAdminFixtureOwner",
@@ -208,11 +209,11 @@
       "TestRestoreQuarantineStopsEveryPreparationBeforeStateOrAuthority",
       "TestRestoreQuarantineStopsStartupBeforeCredentialLoading",
       "TestSystemdDiagnosticStageAllowlist",
+      "TestWindowsAgentOuterMuxExactNamespaceIsolation",
       "TestWindowsEventMaintenanceBoundsAndWarningThrottle",
       "TestWindowsEventMaintenanceCancellationAndInvalidConfiguration",
       "TestWindowsEventMaintenanceDoesNotObserveParentCancellation",
       "TestWindowsEventMaintenanceObservesEveryCompletion",
-      "TestWindowsEventOuterMuxExactNamespaceIsolation",
       "TestWindowsEventPreparedRuntimeRequiresIndependentScopeAndAuthentication",
       "TestWindowsInventoryCannotReplacePrimaryEnrollmentBinding",
       "TestWindowsManagerExplicitSidecarProfileAndOperatorConsent"
@@ -2808,6 +2809,7 @@
       "TestJournalRealTransportPurposeAndTerminalExpiry",
       "TestJournalRealTransportResultSearchRetryAndRevocation",
       "TestJournalRealTransportRevocationDuringClaimBody",
+      "TestLinuxIngressWindowsRouteRejections",
       "TestMacOSClosedIngressPlatformCredentialAndRouteFences",
       "TestMacOSInventoryIngressDedicatedCanonicalTLSAndLargeReport",
       "TestMacOSInventoryIngressFinalClockAndRevocation",
