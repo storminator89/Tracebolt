@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "e88313e7feb04e1be6a4eaa81ffe71eea453a7362563580e0799a1d586427ebb",
+  "goSourceSha256": "3ec6b4118d5bd9db778feff5ba83e865e7a2bb05a5e323ba8912e1e310fa4925",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -2809,6 +2809,7 @@
       "TestJournalRealTransportPurposeAndTerminalExpiry",
       "TestJournalRealTransportResultSearchRetryAndRevocation",
       "TestJournalRealTransportRevocationDuringClaimBody",
+      "TestLinuxIngressWindowsRouteRejections",
       "TestMacOSClosedIngressPlatformCredentialAndRouteFences",
       "TestMacOSInventoryIngressDedicatedCanonicalTLSAndLargeReport",
       "TestMacOSInventoryIngressFinalClockAndRevocation",

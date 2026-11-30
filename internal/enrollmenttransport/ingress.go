@@ -167,6 +167,12 @@ func (h *Ingress) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	windowsProfile := h.telemetryPath == windowsAgentTelemetryPath
 	if windowsProfile && !windowsRoute.Known() || !windowsProfile && windowsRoute.Reserved() {
+		if !windowsProfile && windowsRoute == windowsRouteTelemetry {
+			// Preserve the direct Linux ingress's historical wrong-profile
+			// telemetry response, without invoking any telemetry handler.
+			failure(w, http.StatusBadRequest, "invalid_request")
+			return
+		}
 		failure(w, http.StatusNotFound, "not_found")
 		return
 	}
