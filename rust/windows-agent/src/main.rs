@@ -2,7 +2,7 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use tracebolt_windows_agent::{
     config::tls_builder,
-    config::{Config, EnrollmentMode, read_bounded},
+    config::{Config, EnrollmentMode, read_bounded, read_ca_file},
     enrollment::{Enrollment, validate_initial_bootstrap},
     enrollment_wire::Bootstrap,
 };
@@ -136,7 +136,8 @@ fn run() -> anyhow::Result<()> {
                 .transpose()?;
             validate_initial_bootstrap(&config, bootstrap.as_ref())?;
             let ca = server_ca_file
-                .map(|p| read_bounded(&p, 32768))
+                .as_deref()
+                .map(read_ca_file)
                 .transpose()?
                 .unwrap_or_default();
             tls_builder(&ca)?.build()?;

@@ -40,12 +40,21 @@ pub fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Reading an explicitly selected file must never select the built-in roots.
+pub fn read_ca_file(path: &Path) -> Result<Vec<u8>> {
+    let bytes = read_bounded(path, 32768)?;
+    ensure!(!bytes.is_empty(), "server CA file is empty");
+    Ok(bytes)
+}
+
 pub fn read_ca(directory: &Path) -> Result<Vec<u8>> {
     let path = directory.join("server-ca.pem");
-    if path.try_exists()? {
-        read_bounded(&path, 32768)
-    } else {
-        Ok(Vec::new())
+    // Only absence selects the built-in roots. Do not follow a link when
+    // deciding absence, or treat a failed read of a present file as absence.
+    match fs::symlink_metadata(&path) {
+        Ok(_) => read_ca_file(&path),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(err) => Err(err.into()),
     }
 }
 pub fn tls_builder(ca: &[u8]) -> Result<reqwest::blocking::ClientBuilder> {

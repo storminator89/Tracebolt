@@ -27,13 +27,15 @@ func TestRustInvitationBootstrapPrecedesInstallerAndEnrollmentMutations(t *testi
 		}
 	}
 	order(read("deploy/windows-rust/Install-Tracebolt.ps1"),
+		"if ($PSBoundParameters.ContainsKey('ServerCAFile') -and [string]::IsNullOrWhiteSpace($ServerCAFile))",
+		"if ($ServerCAFile) { $validationArguments += '--server-ca-file',$ServerCAFile }",
 		"if ($mode -eq 'invitation') { $validationArguments += '--bootstrap',$InvitationBootstrap }",
 		"& $Executable @validationArguments", "if ($LASTEXITCODE -ne 0)",
 		"New-TraceboltProtectedDirectory $bin", "New-Service -Name")
 	source := read("rust/windows-agent/src/main.rs")
 	start := strings.Index(source, "Command::ValidateConfig {")
 	order(source[start:], "config.validate()?;", "read_bounded(&p, 65536)",
-		"validate_initial_bootstrap(&config, bootstrap.as_ref())?;", "if check_manager {")
+		"validate_initial_bootstrap(&config, bootstrap.as_ref())?;", ".map(read_ca_file)", "if check_manager {")
 	start = strings.Index(source, "let config = Config::load(&directory)?;")
 	order(source[start:], "read_bounded(&p, 65536)",
 		"validate_initial_bootstrap(&config, bootstrap.as_ref())?;",
