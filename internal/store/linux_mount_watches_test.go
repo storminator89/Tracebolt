@@ -87,6 +87,37 @@ func TestLinuxMountWatchStoreFinalLeaseAndMissingMarker(t *testing.T) {
 	}
 }
 
+func TestLinuxMountWatchStoreListValidatesCompleteSet(t *testing.T) {
+	s, _, in, command := mountFixture(t)
+	ctx := t.Context()
+	if got, err := s.LinuxMountWatchStates(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("unused store should be empty; got %d states, err = %v", len(got), err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := s.LinuxMountWatchStates(canceled); !errors.Is(err, context.Canceled) || s.linuxMountWatchBlocked.Load() {
+		t.Fatalf("canceled list should not latch storage; err = %v", err)
+	}
+	if _, _, err := s.UpdateLinuxMountWatches(ctx, in, &command, false, func() time.Time { return in.Generation.CapturedAt }, func(time.Time) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	states, err := s.LinuxMountWatchStates(ctx)
+	if state := states[in.DeviceID]; err != nil || len(states) != 1 || state == nil || !state.Policy.Enabled || state.Revision != 1 {
+		t.Fatalf("saved watch missing from list; got %d states, err = %v", len(states), err)
+	}
+	// Represent an incomplete store recovery: the saved-use marker remains but
+	// no corresponding ledger was restored. It must not look like a fresh store.
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM linux_mount_watches WHERE id=?`, in.DeviceID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.LinuxMountWatchStates(ctx); !errors.Is(err, ErrLinuxMountWatchUnavailable) || got != nil {
+		t.Fatalf("incomplete store must fail closed; got %d states, err = %v", len(got), err)
+	}
+	if !s.linuxMountWatchBlocked.Load() {
+		t.Fatal("incomplete store did not latch")
+	}
+}
+
 func TestLinuxMountWatchRestartAndFailedDowngradeResetConfidence(t *testing.T) {
 	s, path, in, c := mountFixture(t)
 	ctx := context.Background()
