@@ -148,7 +148,9 @@ validates local configuration/state without sending. With the service stopped,
 server response bodies are logged. The optional `claim-invitation` command uses
 hidden terminal input and preserves a previously staged claim.
 
-`Uninstall-Tracebolt.ps1` stops/removes the service and retains identity/state.
+`Uninstall-Tracebolt.ps1` selects `TraceboltRustAgent` by name; it does not
+verify an installation ownership receipt. Use it only for a separately verified
+installation, never an unknown or replaced service. Identity and state remain.
 Revoke the endpoint before deliberate archival/removal. Automatic certificate
 renewal, upgrades and reinstalling over retained state are not implemented.
 The existing issuer's certificate lifetime still applies.

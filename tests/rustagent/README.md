@@ -40,7 +40,10 @@ public key against the pending request before permitting fixture approval,
 waits for activated mutual-TLS telemetry with real CPU/RAM/system-volume metrics,
 requires a durable local validated receipt, stops the service within 25 seconds,
 checks its settled receipt, starts it, requires a newer acknowledged sequence, then
-uninstalls. It refuses any existing installation and removes only the paths it
+uninstalls. Both the fresh-host check and the removal result require an explicit
+local SCM not-found (1060). A pending deletion is not absence; an unreadable
+service aborts the check. This does not verify ownership of a replacement
+service. The fixture refuses any existing installation and removes only the paths it
 staged after that fresh-state check. No production manager is contacted. Raw
 telemetry, private keys and enrollment ledgers are never uploaded as artifacts.
 
