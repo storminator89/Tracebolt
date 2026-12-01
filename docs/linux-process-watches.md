@@ -79,6 +79,13 @@ source failures require a newly consumed baseline; an unavailable device does no
 invalidate healthy devices' confirmation. No historical backfill is performed.
 An incident can remain open with an unknown current condition during an outage.
 
+After local retention, each evaluation rotates through enabled devices. The
+10-second pass reserves time for later devices, with at most five seconds per
+device. A timed-out or unvisited device needs a fresh baseline; a successfully
+evaluated device does not lose continuity just because the pass ran out of time.
+Shutdown and shared local-store validation failures still reset continuity for
+all devices, without erasing committed history.
+
 GET is read-only: it does not evaluate, enable, acknowledge or create a ledger.
 It hides stale counts and pending confirmation credit. Source replacement can be
 visible before the next background pass retires the old policy; such history is
@@ -106,6 +113,10 @@ change policy, recover incidents or create a default-off ledger. Clock rollback
 never decreases durable floors or creates a fabricated closing timestamp.
 Missing used-ledger markers, noncanonical records or storage integrity failures
 fail closed rather than silently reinitializing monitoring.
+
+An interrupted retention pass gives no observations any credit. On the next
+tick, retention starts after the last attempted ledger so later histories can
+still expire.
 
 ## API and uncertain outcomes
 

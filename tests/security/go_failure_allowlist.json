@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "7add8d72c16476ee9976f1bce3b4fd01044f30a5497f4e6c79ea88449a9fa083",
+  "goSourceSha256": "09681c099d8f586b897926676745f297adfea941cdf0edad73a1def483a3f03a",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -1221,8 +1221,12 @@
       "TestLinuxProcessWatchMonitorFailureBreaksContinuity",
       "TestLinuxProcessWatchMonitorIndependentOfBrowser",
       "TestLinuxProcessWatchMonitorOneFailedDeviceDoesNotStarveAnother",
+      "TestLinuxProcessWatchMonitorReservesTimeForHealthyLateDevice",
       "TestLinuxProcessWatchMonitorRestartConsumesExistingGeneration",
+      "TestLinuxProcessWatchMonitorResumesAtFirstUnvisitedDevice",
       "TestLinuxProcessWatchMonitorRetentionIndependentOfUnavailableSource",
+      "TestLinuxProcessWatchMonitorRetentionResumesAfterSlowLedger",
+      "TestLinuxProcessWatchMonitorShutdownAndSharedStoreFailureInvalidateAll",
       "TestLinuxProcessWatchSchedulerCancellationStopsBeforeProcessRead",
       "TestLinuxProcessWatchSchedulerRunsDespiteHealthFailure",
       "TestLinuxProcessWatchesAPIConflictStaleDisableAndSourceReplacement",

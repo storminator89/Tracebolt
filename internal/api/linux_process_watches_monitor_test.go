@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"localrmm/internal/linuxprocesswatch"
+	"localrmm/internal/store"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +18,7 @@ type monitorProcessSource struct {
 	err          error
 	reads        int
 	onRead       func()
+	onDeviceRead func(context.Context, string) error
 	deviceErrors map[string]error
 }
 
@@ -24,6 +27,11 @@ func (f *monitorProcessSource) WithLinuxProcessWatch(ctx context.Context, device
 	f.reads++
 	if f.onRead != nil {
 		f.onRead()
+	}
+	if f.onDeviceRead != nil {
+		if e := f.onDeviceRead(ctx, device); e != nil {
+			return e
+		}
 	}
 	if f.err != nil {
 		return f.err
@@ -274,6 +282,198 @@ func TestLinuxProcessWatchMonitorOneFailedDeviceDoesNotStarveAnother(t *testing.
 	s, e = app.store.LinuxProcessWatchState(context.Background(), failed)
 	if e != nil || len(s.Incidents) != 1 {
 		t.Fatal("failed device did not resume independently", s, e)
+	}
+}
+
+func processWatchThreeDevices(t *testing.T) (*Server, *linuxProcessWatchMonitor, *monitorProcessSource, []string) {
+	t.Helper()
+	app, m, f := setupProcessMonitor(t, true)
+	ids := []string{f.input.DeviceID, "agent_" + strings.Repeat("b", 32), "agent_" + strings.Repeat("c", 32)}
+	for _, id := range ids[1:] {
+		if e := f.WithLinuxProcessWatch(t.Context(), id, []string{"daemon"}, m.epoch, func(in linuxprocesswatch.Input, guard func(time.Time) error) error {
+			r := linuxprocesswatch.ConfigureRequest{RequestID: fmt.Sprintf("processrequest_%032x", 1), SourceToken: in.SourceToken, Enabled: true, Names: []string{"daemon"}, ConsecutiveFailures: 2, RetentionAcknowledged: true}
+			_, _, e := app.store.UpdateLinuxProcessWatches(t.Context(), in, &r, nil, false, f.Now, guard)
+			return e
+		}); e != nil {
+			t.Fatal(e)
+		}
+	}
+	return app, m, f, ids
+}
+
+func TestLinuxProcessWatchMonitorReservesTimeForHealthyLateDevice(t *testing.T) {
+	app, m, f, ids := processWatchThreeDevices(t)
+	var visited []string
+	f.onDeviceRead = func(ctx context.Context, id string) error {
+		visited = append(visited, id)
+		if id == ids[2] {
+			return nil
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	epoch := m.epoch
+	for i, want := range [][]string{ids, {ids[1], ids[2], ids[0]}} {
+		visited = nil
+		f.advance(i + 2)
+		if e := m.evaluatePass(t.Context(), 1500*time.Millisecond); !errors.Is(e, context.DeadlineExceeded) {
+			t.Fatalf("expected device timeouts, got %v", e)
+		}
+		if !slices.Equal(visited, want) {
+			t.Fatalf("pass %d: evaluated %v, want %v", i+1, visited, want)
+		}
+		if m.epoch != epoch {
+			t.Fatal("device timeout reset all epochs")
+		}
+		for _, id := range ids[:2] {
+			if ep, marked := m.deviceEpochs[id]; !marked || ep != "" {
+				t.Fatal("timed-out device retained continuity")
+			}
+		}
+		s, e := app.store.LinuxProcessWatchState(t.Context(), ids[2])
+		if e != nil || s.Epoch != epoch || len(s.Incidents) != i ||
+			i == 0 && s.Progress[0].FailureCount != 1 ||
+			i == 1 && (s.Incidents[0].State != "open" || s.Incidents[0].Opening.Samples != 2) {
+			t.Fatalf("healthy device lost its consecutive evidence: %+v, %v", s, e)
+		}
+	}
+}
+
+func TestLinuxProcessWatchMonitorResumesAtFirstUnvisitedDevice(t *testing.T) {
+	app, m, f, ids := processWatchThreeDevices(t)
+	const budget = 1200 * time.Millisecond
+	epoch := m.epoch
+	f.advance(2)
+	f.onDeviceRead = func(ctx context.Context, id string) error {
+		if id == ids[1] {
+			// A synthetic dependency returning late exercises pass exhaustion
+			// rather than cooperative per-device cancellation.
+			time.Sleep(budget)
+			return ctx.Err()
+		}
+		return nil
+	}
+	if e := m.evaluatePass(t.Context(), budget); !errors.Is(e, context.DeadlineExceeded) {
+		t.Fatal("missing pass deadline", e)
+	}
+	if ep, marked := m.deviceEpochs[ids[2]]; !marked || ep != "" || m.nextDevice != ids[2] {
+		t.Fatal("unvisited device retained continuity or lost its next turn")
+	}
+	if _, disturbed := m.deviceEpochs[ids[0]]; disturbed || m.epoch != epoch {
+		t.Fatal("pass exhaustion discarded successful evidence")
+	}
+	var visited []string
+	f.onDeviceRead = func(_ context.Context, id string) error {
+		visited = append(visited, id)
+		return nil
+	}
+	f.advance(3)
+	evalProcessMonitor(t, m)
+	if !slices.Equal(visited, []string{ids[2], ids[0], ids[1]}) {
+		t.Fatal("did not resume at the first unvisited device", visited)
+	}
+	for i, id := range ids {
+		s, e := app.store.LinuxProcessWatchState(t.Context(), id)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if i == 0 && (s.Epoch != epoch || len(s.Incidents) != 1) ||
+			i > 0 && (s.Epoch == epoch || s.Progress[0].FailureCount != 0 || len(s.Incidents) != 0) {
+			t.Fatal("pass exhaustion bridged unseen evidence or reset good evidence", s)
+		}
+	}
+}
+
+func TestLinuxProcessWatchMonitorShutdownAndSharedStoreFailureInvalidateAll(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		stop bool
+		want error
+	}{
+		{"shutdown", true, context.Canceled},
+		{"operator store", false, store.ErrLinuxProcessWatchUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, m, f, ids := processWatchThreeDevices(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var visited []string
+			f.advance(2)
+			f.onDeviceRead = func(_ context.Context, id string) error {
+				visited = append(visited, id)
+				if id != ids[1] {
+					return nil
+				}
+				if tc.stop {
+					cancel()
+				}
+				return tc.want
+			}
+			if e := m.evaluate(ctx); !errors.Is(e, tc.want) {
+				t.Fatalf("expected %v, got %v", tc.want, e)
+			}
+			if m.epoch != "" || len(m.deviceEpochs) != 0 || !slices.Equal(visited, ids[:2]) {
+				t.Fatal("global cancellation/failure retained continuity or admitted another read", visited)
+			}
+		})
+	}
+}
+
+type processWatchRetentionFixture struct {
+	*store.Store
+	slow    string
+	visited []string
+}
+
+func (s *processWatchRetentionFixture) PruneLinuxProcessWatchHistory(ctx context.Context, id string, clock func() time.Time) error {
+	s.visited = append(s.visited, id)
+	if id == s.slow {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return s.Store.PruneLinuxProcessWatchHistory(ctx, id, clock)
+}
+
+func TestLinuxProcessWatchMonitorRetentionResumesAfterSlowLedger(t *testing.T) {
+	app, m, f, ids := processWatchThreeDevices(t)
+	for seq := 2; seq <= 3; seq++ {
+		f.advance(seq)
+		evalProcessMonitor(t, m)
+	}
+	// Disable a used ledger. Its now-terminal history must still expire.
+	terminalID := ids[1]
+	if e := f.WithLinuxProcessWatch(t.Context(), terminalID, nil, m.epoch, func(in linuxprocesswatch.Input, guard func(time.Time) error) error {
+		r := linuxprocesswatch.ConfigureRequest{ExpectedRevision: 1, RequestID: fmt.Sprintf("processrequest_%032x", 2), SourceToken: in.SourceToken}
+		_, _, e := app.store.UpdateLinuxProcessWatches(t.Context(), in, &r, nil, false, f.Now, guard)
+		return e
+	}); e != nil {
+		t.Fatal(e)
+	}
+	before, e := app.store.LinuxProcessWatchState(t.Context(), terminalID)
+	if e != nil || before.Policy.Enabled || len(before.Incidents) != 1 || before.Incidents[0].State != "monitoring_stopped" {
+		t.Fatal("terminal history fixture", before, e)
+	}
+	f.now = f.now.Add(linuxprocesswatch.Retention + time.Second)
+	f.reads = 0
+	f.err = errors.New("retained history must not depend on device source")
+	st := &processWatchRetentionFixture{Store: app.store, slow: ids[0]}
+	m.store = st
+	for _, want := range [][]string{ids[:1], {ids[1], ids[2], ids[0]}} {
+		st.visited = nil
+		if e := m.evaluatePass(t.Context(), 500*time.Millisecond); !errors.Is(e, context.DeadlineExceeded) {
+			t.Fatal("expected interrupted retention pass", e)
+		}
+		if !slices.Equal(st.visited, want) || f.reads != 0 || m.epoch != "" {
+			t.Fatal("interrupted retention starved later ledgers or admitted source reads", st.visited, f.reads)
+		}
+	}
+	after, e := app.store.LinuxProcessWatchState(t.Context(), terminalID)
+	if e != nil || len(after.Incidents) != 0 || after.EarlierOmitted != 1 || after.Revision != before.Revision || after.Epoch != before.Epoch || after.SeenSequence != before.SeenSequence {
+		t.Fatal("retention did not expire terminal history or credited new evidence", after, e)
+	}
+	open, e := app.store.LinuxProcessWatchState(t.Context(), ids[2])
+	if e != nil || len(open.Incidents) != 1 || open.Incidents[0].State != "open" || !open.ClockFloor.Equal(f.now) {
+		t.Fatal("retention did not advance or changed the unresolved incident", open, e)
 	}
 }
 

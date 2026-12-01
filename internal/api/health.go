@@ -79,9 +79,7 @@ func (s *Server) RunHealthMonitorObserved(ctx context.Context, warn func(), obse
 		mountErr := s.evaluateLinuxMountWatches(step, m)
 		cancel()
 		if processWatches != nil && ctx.Err() == nil {
-			processStep, processCancel := context.WithTimeout(ctx, 10*time.Second)
-			e = errors.Join(e, processWatches.evaluate(processStep))
-			processCancel()
+			e = errors.Join(e, processWatches.evaluate(ctx))
 		}
 		if ctx.Err() != nil {
 			return nil

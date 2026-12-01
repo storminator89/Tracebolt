@@ -19,16 +19,30 @@ import (
 	"time"
 )
 
+const (
+	processWatchPassBudget   = 10 * time.Second
+	processWatchDeviceBudget = 5 * time.Second
+	processWatchReserve      = time.Second
+)
+
 type linuxProcessWatchSource interface {
 	WithLinuxProcessWatch(context.Context, string, []string, string, func(linuxprocesswatch.Input, func(time.Time) error) error) error
 	Now() time.Time
 }
+type linuxProcessWatchStore interface {
+	LinuxProcessWatchState(context.Context, string) (*linuxprocesswatch.State, error)
+	LinuxProcessWatchStates(context.Context) (map[string]*linuxprocesswatch.State, error)
+	PruneLinuxProcessWatchHistory(context.Context, string, func() time.Time) error
+	UpdateLinuxProcessWatches(context.Context, linuxprocesswatch.Input, *linuxprocesswatch.ConfigureRequest, *linuxprocesswatch.AcknowledgeRequest, bool, func() time.Time, func(time.Time) error) (*linuxprocesswatch.State, time.Time, error)
+}
 type linuxProcessWatchMonitor struct {
-	mu           sync.Mutex
-	store        *store.Store
-	source       linuxProcessWatchSource
-	epoch        string
-	deviceEpochs map[string]string
+	mu            sync.Mutex
+	store         linuxProcessWatchStore
+	source        linuxProcessWatchSource
+	epoch         string
+	deviceEpochs  map[string]string
+	nextDevice    string
+	nextRetention string
 }
 
 func newLinuxProcessWatchMonitor(db *store.Store, source linuxProcessWatchSource) (*linuxProcessWatchMonitor, error) {
@@ -74,12 +88,51 @@ func (m *linuxProcessWatchMonitor) invalidateDevice(id string) {
 }
 func (m *linuxProcessWatchMonitor) invalidateAll() { m.epoch = ""; m.deviceEpochs = nil }
 
-// Only previously opted-in device ledgers are evaluated. Source generations are
-// already collected under the existing local complete-overview consent. A failed
-// pass invalidates continuity and review tokens; it never recollects or backfills.
-func (m *linuxProcessWatchMonitor) evaluate(ctx context.Context) (err error) {
+func processWatchStart(ids []string, next string) int {
+	if start := sort.SearchStrings(ids, next); start < len(ids) {
+		return start
+	}
+	return 0
+}
+
+// Retention includes disabled ledgers and never consults source evidence. If
+// the local pre-pass cannot finish, start after the last attempted record on
+// the next tick, without trusting a partially checked pass for observations.
+func (m *linuxProcessWatchMonitor) pruneHistory(ctx context.Context, ids []string) error {
+	start := processWatchStart(ids, m.nextRetention)
+	for i := range ids {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		id := ids[(start+i)%len(ids)]
+		m.nextRetention = ids[(start+i+1)%len(ids)]
+		if err := m.store.PruneLinuxProcessWatchHistory(ctx, id, m.source.Now); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
+}
+
+func (m *linuxProcessWatchMonitor) evaluate(ctx context.Context) error {
+	return m.evaluatePass(ctx, processWatchPassBudget)
+}
+
+// Only previously opted-in device ledgers are evaluated. Keep the pass deadline
+// distinct from manager cancellation: budget exhaustion after validating the
+// local store invalidates only devices without a successful source evaluation.
+func (m *linuxProcessWatchMonitor) evaluatePass(parent context.Context, budget time.Duration) (err error) {
+	ctx, cancel := context.WithTimeout(parent, budget)
+	defer cancel()
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	defer func() {
+		if stop := parent.Err(); stop != nil {
+			m.invalidateAll()
+			if !errors.Is(err, stop) {
+				err = errors.Join(err, stop)
+			}
+		}
+	}()
 	if err = ctx.Err(); err != nil {
 		m.invalidateAll()
 		return err
@@ -100,21 +153,39 @@ func (m *linuxProcessWatchMonitor) evaluate(ctx context.Context) (err error) {
 	sort.Strings(ids)
 	// Reclaim expired terminal history before any unavailable/revoked source
 	// can reject or occupy its lease. This pass lends no observation credit.
+	if err = m.pruneHistory(ctx, ids); err != nil {
+		m.invalidateAll()
+		return err
+	}
+	enabled := make([]string, 0, len(ids))
 	for _, id := range ids {
-		if err = m.store.PruneLinuxProcessWatchHistory(ctx, id, m.source.Now); err != nil {
-			m.invalidateAll()
-			return err
+		if states[id].Policy.Enabled {
+			enabled = append(enabled, id)
 		}
 	}
+	if len(enabled) == 0 {
+		return nil
+	}
+	start := processWatchStart(enabled, m.nextDevice)
+	deviceAt := func(i int) string { return enabled[(start+i)%len(enabled)] }
+	m.nextDevice = deviceAt(1)
+	deadline, _ := ctx.Deadline()
 	var failures []error
-	for _, id := range ids {
-		if err = ctx.Err(); err != nil {
-			m.invalidateAll()
-			return err
-		}
-
-		if !states[id].Policy.Enabled {
-			continue
+	for i := range enabled {
+		id := deviceAt(i)
+		now := time.Now()
+		remaining := deadline.Sub(now)
+		if ctx.Err() != nil || remaining <= 0 {
+			// Start at the first device we could not visit on the next pass.
+			m.nextDevice = id
+			for j := i; j < len(enabled); j++ {
+				m.invalidateDevice(deviceAt(j))
+			}
+			e := ctx.Err()
+			if e == nil {
+				e = context.DeadlineExceeded
+			}
+			return errors.Join(append(failures, e)...)
 		}
 
 		epoch, e := m.epochFor(id)
@@ -122,12 +193,24 @@ func (m *linuxProcessWatchMonitor) evaluate(ctx context.Context) (err error) {
 			m.invalidateAll()
 			return e
 		}
-		step, cancel := context.WithTimeout(ctx, 5*time.Second)
+		pending := time.Duration(len(enabled) - i)
+		// Reserve time for every later device; if the full reserve does not
+		// fit, share what remains. Keep the original cap on any single read.
+		reserve := min(processWatchReserve, remaining/pending)
+		allowance := min(processWatchDeviceBudget, remaining-reserve*(pending-1))
+		step, cancel := context.WithDeadline(ctx, now.Add(allowance))
 		e = m.source.WithLinuxProcessWatch(step, id, states[id].Policy.Names, epoch, func(in linuxprocesswatch.Input, guard func(time.Time) error) error {
 			_, _, e := m.store.UpdateLinuxProcessWatches(step, in, nil, nil, true, m.source.Now, guard)
 			return e
 		})
+		if e == nil {
+			e = step.Err()
+		}
 		cancel()
+		if errors.Is(e, store.ErrLinuxProcessWatchUnavailable) {
+			m.invalidateAll()
+			return errors.Join(append(failures, e)...)
+		}
 		if e != nil {
 			m.invalidateDevice(id)
 			failures = append(failures, e)
