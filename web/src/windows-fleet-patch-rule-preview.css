@@ -1,0 +1,14 @@
+.windows-fleet-patch-rule { margin: 12px 0; }
+.windows-fleet-patch-rule-rows { list-style: none; margin: 8px 0; padding: 0; }
+.windows-fleet-patch-rule-rows li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 16px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+.windows-fleet-patch-rule-rows small { display: block; color: var(--secondary); }
+.windows-fleet-patch-rule-reason { color: var(--secondary); }

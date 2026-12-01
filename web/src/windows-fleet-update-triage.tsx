@@ -3,6 +3,7 @@ import { useLocale } from './i18n';
 import { fleetUpdateState, type useFleetUpdateTriage } from './windows-fleet-update-triage-resource';
 import { sameUpdate, type UpdateSelection } from './windows-update-jobs-types';
 import { emptyFleetUpdateFilters, filterFleetUpdateGroups, type FleetUpdateFilters } from './windows-fleet-update-triage-model';
+import { WindowsFleetPatchRulePreview } from './windows-fleet-patch-rule-preview';
 import './windows-fleet-update-triage-filters.css';
 const copy={
  en:{filterSeverity:'Reported vendor severity',filterDownload:'Cached download flag',any:'All',downloadedOnly:'Downloaded in a matching report',notDownloadedOnly:'Not downloaded in a matching report',sort:'Order retained updates',identityOrder:'Update ID and revision',severityOrder:'Highest reported vendor severity first',reportingOrder:'Most reporting devices first',reset:'Reset view',filterScope:'All filters must match one device report. Each card keeps all reporting devices; filtering does not change the selected update or approve an action.',matching:'Matching updates',retainedGroups:'retained updates',selectedHidden:'The selected update is hidden by these filters. The device selection is unchanged.',title:'Cached update triage',read:'Read cached updates',cancel:'Cancel and clear',search:'Search cached updates',scope:'Cached reports only. Empty results do not prove compliance; downloaded content still needs fresh readiness.',readCount:'Reports read',partial:'Partial / truncated',stale:'Stale',unavailable:'Unavailable',reporting:'Reported',downloaded:'Downloaded',review:'Review reporting devices',all:'Show all frozen devices',details:'Source details',vendor:'Vendor severity',unknown:'Unspecified',critical:'Critical',important:'Important',moderate:'Moderate',low:'Low',none:'No matching cached rows. This is not a compliance result.',changed:'Metadata varies by device',previous:'Previous',next:'Next',page:'Page',capture:'Captured',grant:'Grant',generation:'Generation',notRead:'Not read',pending:'Pending read',retained:'Up to 50 devices; four reads at a time. Rows clear after five minutes or when you leave.',count:'Retained / observed rows',lower:'at least'},
@@ -11,6 +12,7 @@ const copy={
 type Props={triage:ReturnType<typeof useFleetUpdateTriage>;devices:Array<{id:string;name:string}>;selected:UpdateSelection|null;onSelect:(value:UpdateSelection|null)=>void};
 export function WindowsFleetUpdateTriage({triage,devices,selected,onSelect}:Props){
  const [locale]=useLocale(),c=copy[locale],id=useId(),search=useRef<HTMLInputElement>(null),[filters,setFilters]=useState<FleetUpdateFilters>(emptyFleetUpdateFilters),[page,setPage]=useState(0);
+ const [previewBatch,setPreviewBatch]=useState(0);
  const reset=()=>{setFilters(emptyFleetUpdateFilters());setPage(0)};
  const change=(value:Partial<FleetUpdateFilters>)=>{setFilters(previous=>({...previous,...value}));setPage(0)};
  useEffect(()=>{if(!triage.hasRead){setFilters(emptyFleetUpdateFilters());setPage(0)}},[triage.hasRead]);
@@ -20,10 +22,11 @@ export function WindowsFleetUpdateTriage({triage,devices,selected,onSelect}:Prop
  const partial=triage.reports.filter(report=>report.updates&&(report.updates.quality==='partial'||report.updates.truncated)).length,stale=triage.reports.filter(report=>fleetUpdateState(report)==='stale').length,unavailable=triage.reports.filter(report=>fleetUpdateState(report)==='unavailable').length;
  const severity=(value:string)=>value==='unspecified'?c.unknown:c[value as 'critical'|'important'|'moderate'|'low'];
  return <section className="windows-fleet-update-triage" aria-label={c.title}>
-  <div className="windows-fleet-update-heading"><strong>{c.title}</strong><button type="button" className="button small" disabled={triage.loading} onClick={()=>{reset();triage.read()}}>{c.read}</button>{triage.hasRead&&<button type="button" className="text-button" onClick={()=>{reset();triage.clear()}}>{c.cancel}</button>}</div>
+  <div className="windows-fleet-update-heading"><strong>{c.title}</strong><button type="button" className="button small" disabled={triage.loading} onClick={()=>{reset();setPreviewBatch(v=>v+1);triage.read()}}>{c.read}</button>{triage.hasRead&&<button type="button" className="text-button" onClick={()=>{reset();triage.clear()}}>{c.cancel}</button>}</div>
   <p>{c.scope}</p>
   {triage.hasRead&&<>
    <p role="status" aria-label={c.readCount}>{c.readCount}: {triage.reports.length}/{devices.length} · {c.partial}: {partial} · {c.stale}: {stale} · {c.unavailable}: {unavailable}{!triage.loading&&triage.reports.length<devices.length?` · ${c.notRead}: ${devices.length-triage.reports.length}`:''}</p>
+   {!triage.loading&&<WindowsFleetPatchRulePreview key={previewBatch} devices={devices} reports={triage.reports}/>}
    <label className="windows-fleet-update-search">{c.search}<input ref={search} type="search" autoComplete="off" maxLength={100} value={filters.query} aria-describedby={`${id}-filters`} onChange={event=>change({query:event.target.value})}/></label>
    <div className="windows-fleet-update-filters">
     <label>{c.filterSeverity}<select value={filters.severity} aria-describedby={`${id}-filters`} onChange={event=>change({severity:event.target.value as FleetUpdateFilters['severity']})}>{(['all','critical','important','moderate','low','unspecified'] as const).map(value=><option key={value} value={value}>{value==='all'?c.any:severity(value)}</option>)}</select></label>
