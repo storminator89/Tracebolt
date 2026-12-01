@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "292f7641127f8ad6676bf23e76bf451816de1b4998d6bd79a5a116370399126a",
+  "goSourceSha256": "688ccc8bfc735ed5b2f2f823a9bb8052767be5b46c4c75b1dfa6856958e444c9",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -6467,6 +6467,7 @@
       "TestAdditionalSetupRejectsRollbackBetweenBlockingOutputs",
       "TestAdditionalSetupReviewBindsOriginalAuthorityReferences",
       "TestGeneratedSetupConfigRequiresExactCompletionAfterFinalWrite",
+      "TestRegistrySnapshotStillRequiresReceipt",
       "TestSelectedUpdateConfigRequiresFreshExactTLSAuthority",
       "TestSelectedUpdateNestedConfigurationStrictness",
       "TestSetupProtectedCreationRejectsUnsafePathsWithoutRepair",
@@ -6474,7 +6475,8 @@
       "TestUpdateSetupFinalizeOrderAndRetainedUncertainty",
       "TestUpdateSetupPartialPreparationRetainsEvidenceAndNeverInitializes",
       "TestUpdateSetupPreparationIsPurposeSeparateAndPublicOnly",
-      "TestUpdateSetupReviewDigestBindsIdentityScopePathsOperatorsAndPins"
+      "TestUpdateSetupReviewDigestBindsIdentityScopePathsOperatorsAndPins",
+      "TestWindowsUpdateSourceReferencesWithoutIO"
     ],
     "localrmm/internal/windowsupdateruntime": [],
     "localrmm/internal/windowsupdates": [

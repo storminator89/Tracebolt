@@ -595,7 +595,8 @@ func applySetup(ctx context.Context, m setupMaterial, fx setupEffects, clock fun
 func loadAdditionalSetupInputs(m *setupMaterial) error {
 	p := &m.plan
 	path := m.lan.Config.WindowsUpdateJobsConfigFile
-	files, raw, err := registryConfigFilesSnapshot(path, m.config.RecordLimit)
+	snapshot, err := registryConfigFilesSnapshot(path, p.ManagerID, m.config.RecordLimit)
+	files, raw := snapshot.files, snapshot.raw
 	if err != nil || len(files) == 0 || len(files) >= windowsupdatejob.MaxDevices || len(files) >= m.config.RecordLimit {
 		return ErrSetup
 	}
