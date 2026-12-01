@@ -14,14 +14,29 @@ const linuxMountWatchSchema = `CREATE TABLE IF NOT EXISTS linux_mount_watches(id
 var ErrLinuxMountWatchUnavailable = errors.New("linux mount watch storage unavailable")
 var ErrLinuxMountWatchSession = errors.New("linux mount watch session ended")
 
-func (s *Store) loadLinuxMountWatches(ctx context.Context, tx *sql.Tx, id string) (*linuxmountwatch.State, bool, error) {
+func validateLinuxMountWatchSet(ctx context.Context, tx *sql.Tx) error {
 	var records, markers int
 	if tx.QueryRowContext(ctx, `SELECT count(*) FROM linux_mount_watches`).Scan(&records) != nil || tx.QueryRowContext(ctx, `SELECT count(*) FROM linux_mount_watch_markers`).Scan(&markers) != nil || records != markers || records > linuxmountwatch.MaxDevices {
-		return nil, false, ErrLinuxMountWatchUnavailable
+		return ErrLinuxMountWatchUnavailable
 	}
 	var mismatch int
 	if tx.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT id FROM linux_mount_watches EXCEPT SELECT id FROM linux_mount_watch_markers)`).Scan(&mismatch) != nil || mismatch != 0 {
-		return nil, false, ErrLinuxMountWatchUnavailable
+		return ErrLinuxMountWatchUnavailable
+	}
+	return nil
+}
+
+func decodeLinuxMountWatchState(id string, raw []byte) (*linuxmountwatch.State, error) {
+	state, err := linuxmountwatch.Decode(raw)
+	if err != nil || state.DeviceID != id {
+		return nil, ErrLinuxMountWatchUnavailable
+	}
+	return state, nil
+}
+
+func (s *Store) loadLinuxMountWatches(ctx context.Context, tx *sql.Tx, id string) (*linuxmountwatch.State, bool, error) {
+	if err := validateLinuxMountWatchSet(ctx, tx); err != nil {
+		return nil, false, err
 	}
 	var raw []byte
 	e := tx.QueryRowContext(ctx, `SELECT body FROM linux_mount_watches WHERE id=?`, id).Scan(&raw)
@@ -31,11 +46,8 @@ func (s *Store) loadLinuxMountWatches(ctx context.Context, tx *sql.Tx, id string
 	if e != nil {
 		return nil, false, e
 	}
-	state, e := linuxmountwatch.Decode(raw)
-	if e != nil || state.DeviceID != id {
-		return nil, false, ErrLinuxMountWatchUnavailable
-	}
-	return state, true, nil
+	state, e := decodeLinuxMountWatchState(id, raw)
+	return state, e == nil, e
 }
 
 // Reads validate the used marker and canonical ledger; they never create, prune,
@@ -72,33 +84,53 @@ func (s *Store) LinuxMountWatchState(ctx context.Context, id string) (*linuxmoun
 	}
 	return state, nil
 }
-func (s *Store) LinuxMountWatchStates(ctx context.Context) (map[string]*linuxmountwatch.State, error) {
+func (s *Store) LinuxMountWatchStates(ctx context.Context) (_ map[string]*linuxmountwatch.State, err error) {
 	if s.linuxMountWatchBlocked.Load() {
 		return nil, ErrLinuxMountWatchUnavailable
 	}
-	rows, e := s.db.QueryContext(ctx, `SELECT id FROM linux_mount_watches ORDER BY id LIMIT 26`)
-	if e != nil {
-		return nil, e
+	defer func() {
+		if err != nil {
+			if ctx.Err() != nil {
+				err = ctx.Err()
+				return
+			}
+			s.linuxMountWatchBlocked.Store(true)
+			err = ErrLinuxMountWatchUnavailable
+		}
+	}()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	// An empty list is trustworthy only after the complete paired set has been
+	// checked. Read the bodies in that same snapshot without an extra query per row.
+	if err := validateLinuxMountWatchSet(ctx, tx); err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, body FROM linux_mount_watches ORDER BY id LIMIT ?`, linuxmountwatch.MaxDevices+1)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
-	ids := []string{}
+	out := map[string]*linuxmountwatch.State{}
 	for rows.Next() {
 		var id string
-		if rows.Scan(&id) != nil {
+		var raw []byte
+		if rows.Scan(&id, &raw) != nil || !enrollmentcrypto.ValidID(id, "agent_") || len(out) >= linuxmountwatch.MaxDevices {
 			return nil, ErrLinuxMountWatchUnavailable
 		}
-		ids = append(ids, id)
-	}
-	if rows.Err() != nil || rows.Close() != nil || len(ids) > linuxmountwatch.MaxDevices {
-		return nil, ErrLinuxMountWatchUnavailable
-	}
-	out := map[string]*linuxmountwatch.State{}
-	for _, id := range ids {
-		state, e := s.LinuxMountWatchState(ctx, id)
-		if e != nil {
-			return nil, e
+		state, err := decodeLinuxMountWatchState(id, raw)
+		if err != nil {
+			return nil, err
 		}
 		out[id] = state
+	}
+	if rows.Err() != nil || s.linuxMountWatchBlocked.Load() {
+		return nil, ErrLinuxMountWatchUnavailable
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

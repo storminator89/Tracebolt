@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "200b1437596023dac5af1d8cc9f9e2b0d30730103efa11c7cc97a1f7c6774a84",
+  "goSourceSha256": "7add8d72c16476ee9976f1bce3b4fd01044f30a5497f4e6c79ea88449a9fa083",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -4702,6 +4702,7 @@
       "TestJournalAIStoreSharesHealthRateBudget",
       "TestLinuxMountWatchRestartAndFailedDowngradeResetConfidence",
       "TestLinuxMountWatchStoreFinalLeaseAndMissingMarker",
+      "TestLinuxMountWatchStoreListValidatesCompleteSet",
       "TestLinuxMountWatchStoreRestartAndDefaultOff",
       "TestLinuxProcessWatchByteBudgetPreservesOpenAndStorageUsability",
       "TestLinuxProcessWatchDefaultOffReadAndEvaluation",
