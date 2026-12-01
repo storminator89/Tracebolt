@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "688ccc8bfc735ed5b2f2f823a9bb8052767be5b46c4c75b1dfa6856958e444c9",
+  "goSourceSha256": "65d2d144e93ee9140140d84cd9bb651435a02e107e2b140cdc4a660bf72fbb52",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -5958,6 +5958,8 @@
       "TestApplyRemovalFailureDiagnosticsPreserveOperation",
       "TestArtifactChangedAfterPlanFailsClosed",
       "TestCancelledRequestNeverMutates",
+      "TestClassifyUpgradeEvidenceAllKnownCombinations",
+      "TestClassifyUpgradeEvidenceRejectsUnknown",
       "TestConfigOrReceiptMismatchPreventsAllMutations",
       "TestCreateOnlyReceiptAndAsynchronousLifecycle",
       "TestDiagnosticCancellationPreservationAndSuccess",
@@ -6061,7 +6063,8 @@
       "TestSetupOwnedFailureSites",
       "TestSetupPlanFailureSites",
       "TestStopAndUninstallRetainStateDespiteMissingBinary",
-      "TestStopDiagnosisDoesNotChangeNormalFirstLabel"
+      "TestStopDiagnosisDoesNotChangeNormalFirstLabel",
+      "TestUpgradeEvidenceDoesNotRelaxOrdinaryStart"
     ],
     "localrmm/internal/windowsservicehealth": [
       "TestAdvancingSourceConfirmationRecoveryAndUnknown",
