@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "3e8b1ea8caebe987954ba980c9c42db3d93c36381e111c2923cf635b97684ecd",
+  "goSourceSha256": "3cdd786cb9226d0c687e49983e65b74d2bb3c814fb6a8c2b410f9d282227044f",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"

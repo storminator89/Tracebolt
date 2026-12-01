@@ -213,6 +213,11 @@ func openStore(path string, config enrollmentstate.Config, issuerDER []byte, pol
 	for _, pragma := range []string{"busy_timeout(5000)", "foreign_keys(ON)", "trusted_schema(OFF)", "synchronous(FULL)"} {
 		q.Add("_pragma", pragma)
 	}
+	inventoryCapacity := physicalInventoryProfile(config.Binding.CollectionProfile)
+	if !inventoryCapacity {
+		// Keep the existing non-inventory page ceiling on replacement connections.
+		q.Add("_pragma", "max_page_count(49152)")
+	}
 	u.RawQuery = q.Encode()
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
@@ -223,10 +228,9 @@ func openStore(path string, config enrollmentstate.Config, issuerDER []byte, pol
 	fail := func() (*Store, error) { db.Close(); return nil, ErrStorage }
 	// WAL mode persists in the file; only initialize it after protected preflight.
 	// Inventory geometry is separately reapplied and verified per transaction.
-	pragmas := []string{"PRAGMA journal_mode=WAL", "PRAGMA max_page_count=49152"}
-	if physicalInventoryProfile(config.Binding.CollectionProfile) {
-		pragmas[len(pragmas)-1] = fmt.Sprintf("PRAGMA max_page_count=%d", databaseCap(config.Binding.CollectionProfile)/completeInventoryPageSize)
-		pragmas = append(pragmas, "PRAGMA cache_spill=OFF")
+	pragmas := []string{"PRAGMA journal_mode=WAL"}
+	if inventoryCapacity {
+		pragmas = append(pragmas, fmt.Sprintf("PRAGMA max_page_count=%d", databaseCap(config.Binding.CollectionProfile)/completeInventoryPageSize), "PRAGMA cache_spill=OFF")
 	}
 	for _, query := range pragmas {
 		if _, err = db.Exec(query); err != nil {
