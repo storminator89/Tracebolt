@@ -3,7 +3,8 @@
 This is a **proposed integration design**, not an implemented capture/fence or
 restore feature. It follows the [manifest integrity contract](backup-manifest-contract.md).
 Implemented source increments are shared pure parsers used by the package
-controller, enrollment, alarm-delivery, application-check and Windows Update runtime loaders,
+controller, enrollment, alarm-delivery, application-check, Linux and Windows
+service-action, and Windows Update runtime loaders,
 and optional
 [same-directory manager runtime ownership](manager-writer-exclusion.md) with
 HTTP-drain-safe lifetime. No snapshot or complete cross-domain capture fence is
@@ -45,7 +46,7 @@ required descriptors or unsupported enabled domains stop planning; there is no
 | `lanconfig.Parse`, `cmd/lan-manager` CLI inputs | exact LAN/enrollment/alarm/application-check inputs; TLS/auth/trust files; manager state root; artifact/UI binding | LAN parser exists; complete graph pending |
 | `enrollmentconfig.Load` / mode preparation | exact selected Linux/Windows/macOS domains, issuer/root/bootstrap material, profile markers and each DB/sidecar | **shared `ParseConfig` integrated** for enrollment configuration and referenced material paths; domain and ledger inventory pending |
 | `alarmdelivery.Load`, `applicationcheck.Load` | external config plus applicable bearer reference; saved settings/fences under state | **shared parsers integrated**; alarm bearer references distinguish required from retained, and checks distinguish external from managed settings. Saved settings and fences remain to be inventoried |
-| `actionmanager.Load`, `windowsactionmanager.Load` | exact domain config/key plus associated enrollment-ledger binding | pending |
+| `actionmanager.Load`, `windowsactionmanager.Load` | exact domain config/key plus associated enrollment-ledger binding | **shared `serviceactionconfig.Parse` integrated** for selected config bytes, expected Linux/Windows version, manager ID and LAN profile. Returns the referenced private key path without reading it. The respective runtime loads and Windows inspection still enforce protected file/material checks. Ledger location, sidecars and retained state are not inventoried. |
 | `windowsupdatemanager.LoadRegistry` | singleton or registry/member configs, member keys, setup receipts and original Windows enrollment-ledger binding | **shared `ParseSourceReferences` and `ParseMemberConfig` integrated** for supplied config bytes. They do not open referenced files or verify their contents; ledger files, sidecars and retained state are not inventoried |
 | `windowssoftwaremanager` registry | every enabled registry/member config, key and setup receipt, version-specific retained state | pending |
 | `windowsmanagedmsimanager.LoadRegistry` | singleton/fleet/catalogue configs, receipts, keys, bounded slots/custody/artifact ledgers | pending; all supported versions must be covered explicitly |

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "47be1039d8736496bb39b69070882feaa540abe7abb53846f125dd178b951265",
+  "goSourceSha256": "2e3a36081a2234c05b58c3073f96adff17d8268b8dc5bfd8b92d6e4a3ab59b2d",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -4538,6 +4538,10 @@
     "localrmm/internal/rustcompat": [
       "TestExactPublicContract"
     ],
+    "localrmm/internal/serviceactionconfig": [
+      "TestParseServiceActionReferenceBounds",
+      "TestParseServiceActionReferences"
+    ],
     "localrmm/internal/signedhttp": [
       "TestBodyLimitAndSigningHelperIsolation",
       "TestCanonicalOriginConfiguration",
@@ -5187,7 +5191,9 @@
       "TestThreeOperationsPersistBeforeEffectAndDurableResult"
     ],
     "localrmm/internal/windowsactionjob": [],
-    "localrmm/internal/windowsactionmanager": [],
+    "localrmm/internal/windowsactionmanager": [
+      "TestInspectStillRequiresProtectedSeparateKeyAfterParsing"
+    ],
     "localrmm/internal/windowsactionwire": [],
     "localrmm/internal/windowsadapters": [
       "TestAdapterContextCollectionContractAndBudget",

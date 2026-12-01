@@ -19,23 +19,18 @@ import (
 	"localrmm/internal/enrollmentstore"
 	"localrmm/internal/keyvalidation"
 	"localrmm/internal/lanconfig"
-	"path/filepath"
+	"localrmm/internal/serviceactionconfig"
 	"sync"
 	"time"
 )
 
-const ConfigVersion = "tracebolt.service-actions-config.v1"
+const ConfigVersion = serviceactionconfig.LinuxVersion
 
 var ErrConfiguration = errors.New("service_actions_configuration_invalid")
 
-type Config struct {
-	Version              string `json:"version"`
-	Enabled              bool   `json:"enabled"`
-	ManagerID            string `json:"managerId"`
-	TransportProfile     string `json:"transportProfile"`
-	HTTPTestAcknowledged bool   `json:"httpTestAcknowledged"`
-	PrivateKeyFile       string `json:"privateKeyFile"`
-}
+// Keep domain-specific config types while sharing the byte-level contract.
+type Config serviceactionconfig.Config
+
 type signingKey struct {
 	mu     sync.RWMutex
 	bytes  ed25519.PrivateKey
@@ -54,32 +49,24 @@ type Manager struct {
 func (Manager) String() string               { return "actionmanager.Manager{secrets:redacted}" }
 func (m Manager) Format(f fmt.State, _ rune) { io.WriteString(f, m.String()) }
 func (Manager) MarshalJSON() ([]byte, error) { return []byte(`{"secretsRedacted":true}`), nil }
-func Profile(profile string) string {
-	if profile == lanconfig.TLS {
-		return actionhelper.ProductionTLS
-	}
-	if profile == lanconfig.HTTPTest {
-		return actionhelper.DisposableHTTPTest
-	}
-	return ""
-}
-func validConfig(c Config) bool {
-	return c.Version == ConfigVersion && c.Enabled && enrollmentcrypto.ValidID(c.ManagerID, "manager_") && filepath.IsAbs(c.PrivateKeyFile) && filepath.Clean(c.PrivateKeyFile) == c.PrivateKeyFile && ((c.TransportProfile == actionhelper.ProductionTLS && !c.HTTPTestAcknowledged) || (c.TransportProfile == actionhelper.DisposableHTTPTest && c.HTTPTestAcknowledged))
-}
+func Profile(profile string) string          { return serviceactionconfig.Profile(profile) }
+func validConfig(c Config) bool              { return serviceactionconfig.Config(c).ValidFor(ConfigVersion) }
 
 // Load binds the protected signer to the active named-operator policy.
 func Load(ctx context.Context, store *enrollmentstore.Store, path string, canRestart func(string) bool, forbidden ...ed25519.PublicKey) (*Manager, error) {
 	if store == nil || path == "" || canRestart == nil || store.Config().Binding.CollectionProfile != enrollmentcrypto.CollectionProfileComplete {
 		return nil, ErrConfiguration
 	}
-	raw, e := lanconfig.ReadProtected(path, true, 4096)
+	raw, e := lanconfig.ReadProtected(path, true, serviceactionconfig.MaxBytes)
 	if e != nil {
 		return nil, ErrConfiguration
 	}
-	var c Config
-	if lanconfig.StrictObject(raw, &c, "version", "enabled", "managerId", "transportProfile", "httpTestAcknowledged", "privateKeyFile") != nil || !validConfig(c) || c.ManagerID != store.Config().Binding.InstanceID || c.TransportProfile != Profile(store.Config().Binding.Profile) {
+	binding := store.Config().Binding
+	parsed, e := serviceactionconfig.Parse(raw, ConfigVersion, binding.InstanceID, binding.Profile)
+	if e != nil {
 		return nil, ErrConfiguration
 	}
+	c := Config(parsed)
 	key, e := lanconfig.ReadProtected(c.PrivateKeyFile, true, ed25519.PrivateKeySize)
 	if e != nil || len(key) != ed25519.PrivateKeySize {
 		return nil, ErrConfiguration
@@ -130,7 +117,7 @@ func (m *Manager) liveLocked() error {
 	if m.store == nil || m.key.closed || !validConfig(m.config) || len(m.key.bytes) != ed25519.PrivateKeySize {
 		return ErrConfiguration
 	}
-	b, e := lanconfig.ReadProtected(m.path, true, 4096)
+	b, e := lanconfig.ReadProtected(m.path, true, serviceactionconfig.MaxBytes)
 	if e != nil || !bytes.Equal(b, m.raw) {
 		return ErrConfiguration
 	}
