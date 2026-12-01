@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { APIError, AUTH_REQUIRED_EVENT, getProtectedRequestEpoch, request } from './api';
 import { hasLogoutIntent } from './auth';
 import { inventoryAge } from './complete-packages-types';
@@ -54,16 +54,18 @@ export function groupFleetUpdates(reports: FleetUpdateReport[]): FleetUpdateGrou
  * Full inventory DTOs are validated then discarded; only update evidence stays
  * in memory for at most five minutes, and never beyond its original 24h age. */
 export function useFleetUpdateTriage(ids: string[], sessionKey: string, enabled: boolean, onClear: () => void, actor = '') {
- const key = JSON.stringify(ids.slice(0, FLEET_UPDATE_MAX_DEVICES)), scope = `${actor}:${sessionKey}:${enabled}:${key}`;
+ const key = JSON.stringify(ids.slice(0, FLEET_UPDATE_MAX_DEVICES)), access = JSON.stringify([actor, sessionKey, enabled]), scope = `${access}:${key}`;
  const [data, setData] = useState<{scope: string; reports: FleetUpdateReport[]}|null>(null), [loading,setLoading] = useState(false), [,tick] = useState(0);
  const alive = useRef(false), locked = useRef(false), version = useRef(0), pending = useRef(new Set<AbortController>()), timers = useRef(new Set<number>()), retainedAt = useRef<Anchor|null>(null), retainedEpoch = useRef(0), clearCallback = useRef(onClear);
  clearCallback.current = onClear;
  const latestServer = useRef(new Map<string,{value:string;floor:string;accepted:Anchor}>());
- const clear = useCallback(() => {
+ const priorScope = useRef({ access, key });
+ const purge = useCallback((notifySelection: boolean) => {
   version.current++; for (const controller of pending.current) controller.abort(); pending.current.clear();
   for (const timer of timers.current) window.clearTimeout(timer); timers.current.clear(); retainedAt.current = null;
-  if (alive.current) {setData(null); setLoading(false); clearCallback.current();}
+  if (alive.current) {setData(null); setLoading(false); if (notifySelection) clearCallback.current();}
  }, []);
+ const clear = useCallback(() => purge(true), [purge]);
  const read = useCallback(async () => {
   if (!enabled || !alive.current || locked.current || document.hidden || hasLogoutIntent() || !Number.isFinite(Date.parse(sessionKey))) return;
   clear();
@@ -113,14 +115,23 @@ export function useFleetUpdateTriage(ids: string[], sessionKey: string, enabled:
   await Promise.all(Array.from({length:Math.min(FLEET_UPDATE_READ_CONCURRENCY,targets.length)},worker));
   window.clearTimeout(batchTimer);timers.current.delete(batchTimer);if(active())setLoading(false);
  }, [clear,enabled,key,scope,sessionKey]);
- useEffect(()=>{
-  alive.current=true;locked.current=false;latestServer.current.clear();clear();
+ // By the time a changed inventory is visible, the previous read queue is aborted
+ // and cannot start another worker for a withdrawn device.
+ useLayoutEffect(()=>{
+  alive.current=true;
+  const previous = priorScope.current, membershipOnly = previous.access === access && previous.key !== key;
+  priorScope.current = { access, key };
+  // Keep the auth lock and replay floors across changes within the same frozen
+  // selection (at most 50 IDs); a re-admitted ID must not rewind the manager clock.
+  if (!membershipOnly) { locked.current=false; latestServer.current.clear(); }
+  // Cache invalidation is not an operator request to change a job target.
+  purge(!membershipOnly);
   const stop=()=>clear(),lock=()=>{locked.current=true;clear();},visibility=()=>{if(document.hidden)clear();};
   for(const event of ['blur','pagehide','popstate','hashchange'])window.addEventListener(event,stop);
   window.addEventListener(AUTH_REQUIRED_EVENT,lock);document.addEventListener('visibilitychange',visibility);
   const timer=window.setInterval(()=>{if(retainedAt.current){if(elapsed(retainedAt.current)>=RETENTION_MS||retainedEpoch.current!==getProtectedRequestEpoch()||hasLogoutIntent()||Date.now()>=Date.parse(sessionKey))clear();else {setData(value=>value&&value.reports.some(expiredReport)?{...value,reports:value.reports.map(report=>expiredReport(report)?{deviceId:report.deviceId}:report)}:value);tick(n=>n+1);}}},1000);
   return()=>{alive.current=false;clear();window.clearInterval(timer);for(const event of ['blur','pagehide','popstate','hashchange'])window.removeEventListener(event,stop);window.removeEventListener(AUTH_REQUIRED_EVENT,lock);document.removeEventListener('visibilitychange',visibility);};
- },[clear,scope,sessionKey]);
+ },[clear,purge,access,key,sessionKey]);
  const reports=enabled&&data?.scope===scope?data.reports.map(report=>expiredReport(report)?{deviceId:report.deviceId}:report):[];
  return {reports,groups:groupFleetUpdates(reports),loading:enabled&&loading,hasRead:enabled&&data?.scope===scope,read:()=>void read(),clear};
 }

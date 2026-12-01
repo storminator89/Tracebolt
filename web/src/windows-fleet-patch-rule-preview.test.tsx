@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setLocale } from './i18n';
-import { previewFleetPatchRule } from './windows-fleet-patch-rule-preview-model';
+import { previewFleetPatchRule, rollupFleetPatchRule } from './windows-fleet-patch-rule-preview-model';
 import { WindowsFleetUpdateTriage } from './windows-fleet-update-triage';
 import { groupFleetUpdates, type FleetUpdateReport } from './windows-fleet-update-triage-resource';
 import { windowsUpdates, windowsUpdatesView } from './windows-updates-fixture';
@@ -113,4 +113,29 @@ it('renders a German empty cache result as absence of rows, not clearance', () =
     expect(preview.getByRole('status')).toHaveTextContent('Keine Zeilen in diesem Cache-Ergebnis.');
     fireEvent.change(preview.getByLabelText('Gerät'), { target: { value: devices[1].id } });
     expect(preview.getByRole('status')).toHaveTextContent('Dieses Gerät wurde nicht gelesen.');
+});
+
+it('partitions devices, never update rows, with unknown evidence distinct from a definite zero', () => {
+    const frozen = Array.from({ length: 10 }, (_, i) => ({ id: 'd' + i, name: 'Same' }));
+    const rows = (severities: WindowsUpdates['rows'][number]['severity'][]) => {
+        const data = windowsUpdates(severities.length);
+        data.rows.forEach((value, i) => { value.severity = severities[i]; value.metadataTruncated = false; });
+        return data;
+    };
+    const seen = (index: number, data: WindowsUpdates) => ({ ...report(0, data), deviceId: 'd' + index });
+    const truncated = rows(['critical']); truncated.rows[0].metadataTruncated = true;
+    const input = [
+        seen(0, rows(['unspecified', 'critical', 'critical'])),
+        seen(1, rows(['low'])), seen(2, rows([])), seen(3, rows(['unspecified', 'low'])), seen(4, truncated),
+        seen(5, { ...rows(['critical']), quality: 'partial', reason: 'windows_updates_budget_exhausted', countExact: false }),
+        seen(6, { ...rows(['critical']), truncated: true, observedCount: 2 }),
+        { ...seen(7, rows(['critical'])), status: 'stale' },
+        seen(8, { ...rows([]), quality: 'denied', countExact: false, reason: 'windows_updates_access_denied' }),
+        seen(99, rows(['critical'])), // outside the frozen/admitted intersection
+    ];
+    const result = rollupFleetPatchRule(frozen, input, 'important');
+    expect(result.counts).toEqual({ matches: 1, noMatch: 2, needsReview: 7 });
+    expect(result.rows.map(row => row.group)).toEqual(['matches', 'noMatch', 'noMatch', ...Array(7).fill('needsReview')]);
+    expect(result.rows.at(-1)?.view.state).toBe('not_read');
+    expect(rollupFleetPatchRule(frozen, input, 'low').counts).toEqual({ matches: 3, noMatch: 1, needsReview: 6 });
 });
