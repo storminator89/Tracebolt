@@ -195,20 +195,7 @@ func (a *managerActions) configure(c lanconfig.Config, enrollment *enrollmentcon
 		if primary.store == nil || primary.ingress == nil || !auth.Named() {
 			return packagecontroller.ErrConfiguration
 		}
-		forbidden := []ed25519.PublicKey{}
-		if a.managedMSI != nil {
-			forbidden = append(forbidden, a.managedMSI.PublicKeys()...)
-		}
-		if a.windowsSoftware != nil {
-			forbidden = append(forbidden, a.windowsSoftware.PublicKeys()...)
-		}
-		if a.windowsUpdates != nil {
-			forbidden = append(forbidden, a.windowsUpdates.PublicKeys()...)
-		}
-		if a.windowsActions != nil {
-			forbidden = append(forbidden, a.windowsActions.PublicKey())
-		}
-		forbidden, e = withTrustKeys(forbidden)
+		forbidden, e := withTrustKeys(a.packageForbiddenKeys())
 		if e != nil {
 			return packagecontroller.ErrConfiguration
 		}
@@ -221,6 +208,28 @@ func (a *managerActions) configure(c lanconfig.Config, enrollment *enrollmentcon
 		}
 	}
 	return nil
+}
+
+// The package signer loads last and must be distinct from every enabled
+// command signer. Only public keys cross this startup boundary.
+func (a *managerActions) packageForbiddenKeys() []ed25519.PublicKey {
+	var forbidden []ed25519.PublicKey
+	if a.managedMSI != nil {
+		forbidden = append(forbidden, a.managedMSI.PublicKeys()...)
+	}
+	if a.windowsSoftware != nil {
+		forbidden = append(forbidden, a.windowsSoftware.PublicKeys()...)
+	}
+	if a.windowsUpdates != nil {
+		forbidden = append(forbidden, a.windowsUpdates.PublicKeys()...)
+	}
+	if a.windowsActions != nil {
+		forbidden = append(forbidden, a.windowsActions.PublicKey())
+	}
+	if a.actions != nil {
+		forbidden = append(forbidden, a.actions.PublicKey())
+	}
+	return forbidden
 }
 
 func (a *managerActions) close() error {
