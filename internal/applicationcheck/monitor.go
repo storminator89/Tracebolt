@@ -179,6 +179,10 @@ func clone(r Result) Result {
 func (m *Monitor) Status() View {
 	now := time.Now().UTC()
 	if m != nil {
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		// Read the clock and rows together so the response cannot classify a
+		// concurrently published observation as future evidence.
 		now = m.now().UTC()
 	}
 	schema := SchemaVersion
@@ -193,8 +197,6 @@ func (m *Monitor) Status() View {
 	v.IntervalSeconds = int(m.config.interval / time.Second)
 	maxAge := m.config.interval + time.Duration(len(m.config.targets)+1)*CheckTimeout
 	v.MaxAgeSeconds = int(maxAge / time.Second)
-	m.mu.RLock()
-	defer m.mu.RUnlock()
 	for _, item := range m.items {
 		r := clone(item)
 		if r.ObservedAt != nil && (r.ObservedAt.After(now) || now.Sub(*r.ObservedAt) > maxAge) {
