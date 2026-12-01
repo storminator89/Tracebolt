@@ -94,6 +94,35 @@ describe('compact mixed-kind retained observations', () => {
         await act(async () => held.resolve({ schemaVersion: 'tracebolt.ai-network-review-result.v1', checkId: original.id, snapshotToken: 'opaque', configRevision: 'rev', result: { schemaVersion: 'tracebolt.analysis.v1', rootCauseConfirmed: false, ai: { status: 'completed', findings: { hypotheses: [{ statement: 'Old fixture finding' }], counterevidence: [], missingData: [] }, nextSteps: [] } } }));
         expect(screen.queryByText('Old fixture finding')).toBeNull(); expect(screen.queryByRole('dialog')).toBeNull(); expect(row(original.id)).toHaveTextContent('Data may already have been sent. No result was retained.'); expect(mutate).toHaveBeenCalledTimes(2);
     });
+    it('drops an expired certificate from the priority count when its evidence goes stale; a keyed row survives reorder', async () => {
+        vi.mocked(request).mockResolvedValue(applicationViewV2([
+            applicationHTTPRow({ id: 'renew' }),
+            applicationHTTPRow({ id: 'short', observedAt: '2026-10-06T11:58:42Z', tls: { state: 'expiring', expiresAt: '2026-10-06T12:00:01Z' } }),
+            applicationTCPRow(),
+        ]));
+        await start(); vi.mocked(hasPendingAPIRequests).mockReturnValue(true);
+        const summary = () => within(panel()).getByRole('group', { name: 'Check status' });
+        const order = () => [...panel().querySelectorAll('tbody .application-id')].map(el => el.textContent);
+        const short = row('short'), tcp = row('fixture-tcp');
+        expect(summary()).toHaveTextContent('Review soon: 2'); expect(order()).toEqual(['renew', 'short', 'fixture-tcp']);
+        await advance(1000);
+        expect(summary()).toHaveTextContent('Review now: 1'); expect(summary()).toHaveTextContent('Review soon: 1');
+        expect(order()).toEqual(['short', 'renew', 'fixture-tcp']); expect(row('short')).toBe(short);
+        await advance(2000);
+        expect(row('short')).toHaveTextContent('Unknown · stale'); expect(row('short').querySelector('.application-expiry')).toBeNull();
+        expect(summary()).not.toHaveTextContent('Review now'); expect(summary()).toHaveTextContent('Unknown: 1');
+        expect(order()).toEqual(['renew', 'short', 'fixture-tcp']); expect(row('fixture-tcp')).toBe(tcp);
+        act(() => window.dispatchEvent(new Event('blur')));
+        expect(screen.queryByRole('group', { name: 'Check status' })).toBeNull(); expect(request).toHaveBeenCalledTimes(1); expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('adds no priority summary when all observed checks passed or when only one target is configured', async () => {
+        vi.mocked(request).mockResolvedValue(applicationViewV2([applicationDNSRow(), applicationTCPRow()]));
+        await start(); expect(within(panel()).queryByRole('group', { name: 'Check status' })).toBeNull();
+        vi.mocked(request).mockResolvedValue(applicationViewV2([applicationHTTPRow()])); fireEvent.click(refresh()); await flush();
+        expect(within(panel()).queryByRole('group', { name: 'Check status' })).toBeNull(); expect(row('fixture-app')).toHaveTextContent('Expiring soon');
+    });
+
     it('separates HTTP/HTTPS, DNS resolution and TCP connection with neutral certificate cells', async () => {
         vi.mocked(request).mockResolvedValue(applicationViewV2([...applicationViewV2().items, applicationHTTPRow({ id: 'fixture-plain', targetScheme: 'http', tls: { state: 'not_applicable', expiresAt: null } })]));
         await start(); const content = panel();

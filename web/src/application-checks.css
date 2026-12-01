@@ -24,6 +24,8 @@
 .application-checks-details a{color:var(--accent);text-decoration:underline;overflow-wrap:anywhere}
 .application-checks-details a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .application-checks-notice[role=alert]{color:var(--warning)}
+.application-checks-summary{display:flex;flex-wrap:wrap;gap:var(--space-xs) var(--space-md);padding:0 var(--space-lg) var(--space-sm);font-size:var(--text-meta);color:var(--secondary)}
+.application-checks-summary strong{color:var(--text);font-variant-numeric:tabular-nums}
 .application-checks-table{overflow-x:auto}
 .application-checks table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
 .application-checks th,.application-checks td{padding:var(--space-sm) var(--space-lg);border-top:1px solid var(--line);vertical-align:middle}
@@ -45,6 +47,7 @@
 .application-checks-details p{padding-bottom:var(--space-sm);max-width:720px}
 .application-mobile-label,.application-mobile-certificate{display:none}
 @media(max-width:760px){
+    .application-checks-summary{padding-inline:var(--space-md)}
     .application-checks-heading{padding:var(--space-sm) var(--space-md);flex-wrap:wrap}
     .application-checks-heading p{font-size:12px}
     .application-checks-heading .text-button{min-height:40px}

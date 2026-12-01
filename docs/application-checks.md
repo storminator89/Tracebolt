@@ -19,6 +19,13 @@ An optional [v2 DNS/TCP extension](application-network-checks.md) adds bounded
 manager-side resolution and connect-only observations. V1 HTTP configuration and
 wire status remain unchanged; v2 keeps each protocol's result fields distinct.
 
+On **Overview → Application checks**, fresh check errors and now-expired leaf
+certificates from fresh observations appear first, followed by expiring certificates, unknown results,
+and other successful checks. Ties keep their incoming order. In a multi-target
+view, each flagged or unknown target is counted once, at its highest priority:
+**Review now** (error or expired), **Review soon** (expiring), or **Unknown**. A stale result is unknown, not a current failure or
+certificate alert. This dashboard summary does not schedule probes or open incidents.
+
 ## Explicit target authority
 
 A local operator may separately provision a private, manager-owned configuration
