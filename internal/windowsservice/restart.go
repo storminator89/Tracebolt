@@ -116,7 +116,7 @@ func restart(ctx context.Context, b backend, r Receipt, lease LifecycleLease, cl
 		return result, err
 	}
 	expected := configuration(l, r.InstallationID, r.ExecutableSHA256)
-	if r.Version != 1 || !r.Complete || r.Layout != l || !validHex(r.InstallationID, 16) || !validHex(r.ExecutableSHA256, 32) || !validServiceSID(r.ServiceSID) || r.ConfigurationSHA256 != digestConfig(expected) {
+	if !matchesOwnershipReceipt(r, l, 1, expected) {
 		return result, ErrMismatch
 	}
 	result.Phase = "open"

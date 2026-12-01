@@ -74,7 +74,7 @@ func inspectRemoval(ctx context.Context, b backend, r Receipt) (result Snapshot,
 		return Snapshot{}, setupStageError("service_removal_layout", "failed", err)
 	}
 	expected := configuration(l, r.InstallationID, r.ExecutableSHA256)
-	if r.Version != 1 || !r.Complete || r.Layout != l || !validHex(r.InstallationID, 16) || !validHex(r.ExecutableSHA256, 32) || !validServiceSID(r.ServiceSID) || r.ConfigurationSHA256 != digestConfig(expected) {
+	if !matchesOwnershipReceipt(r, l, 1, expected) {
 		return Snapshot{}, setupStageError("service_removal_receipt", "mismatch", ErrMismatch)
 	}
 	// MS-SCMR RDeleteService sets Start to SERVICE_DISABLED before marking

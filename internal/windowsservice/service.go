@@ -287,6 +287,15 @@ func validServiceSID(s string) bool {
 	}
 	return true
 }
+
+// The caller chooses its expected receipt version and exact SCM configuration.
+// This validates the receipt only; it neither inspects nor opens the service.
+func matchesOwnershipReceipt(r Receipt, l Layout, version int, expected Configuration) bool {
+	return r.Version == version && r.Complete && r.Layout == l &&
+		validHex(r.InstallationID, 16) && validHex(r.ExecutableSHA256, 32) &&
+		validServiceSID(r.ServiceSID) && r.ConfigurationSHA256 == digestConfig(expected)
+}
+
 func install(ctx context.Context, b backend, p InstallPlan) (Receipt, error) {
 	return installMode(ctx, b, p, false)
 }
@@ -401,7 +410,7 @@ func openOwnedMode(ctx context.Context, b backend, r Receipt, a access, verifyBi
 	default:
 		return nil, Snapshot{}, setupStageError("service_owned_receipt", "mismatch", ErrMismatch)
 	}
-	if r.Version != version || !r.Complete || r.Layout != l || !validHex(r.InstallationID, 16) || !validHex(r.ExecutableSHA256, 32) || !validServiceSID(r.ServiceSID) || r.ConfigurationSHA256 != digestConfig(c) {
+	if !matchesOwnershipReceipt(r, l, version, c) {
 		return nil, Snapshot{}, setupStageError("service_owned_receipt", "mismatch", ErrMismatch)
 	}
 	s, err := b.Open(a)

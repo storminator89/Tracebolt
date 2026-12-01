@@ -253,6 +253,9 @@ interfaces. Original receipts are not rewritten. There are no existing user
 installations to migrate; old-to-new binary upgrade or reconsent is not a release
 or delivery gate for the current fresh-install target.
 
+The [source-only upgrade evidence classifier](windows-upgrade-evidence.md) does
+not change this limitation.
+
 ## Collection budget and truthful partial data
 
 The foreground primary attempt retains its 20-second budget and 72 KiB frame.
