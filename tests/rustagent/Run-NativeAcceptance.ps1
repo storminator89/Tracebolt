@@ -15,7 +15,41 @@ $ResultFile = [IO.Path]::GetFullPath($ResultFile)
 $serviceName = 'TraceboltRustAgent'
 $binaryDirectory = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Tracebolt Rust'
 $dataDirectory = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'TraceboltRust'
-if ((Get-Service $serviceName -ErrorAction SilentlyContinue) -or (Test-Path $binaryDirectory) -or (Test-Path $dataDirectory)) {
+function ConvertFrom-NativeServiceQueryExitCode([object]$Code) {
+    # Query command exit status, not the SERVICE_EXIT_CODE printed by sc.exe.
+    if ($Code -is [int]) {
+        switch ($Code) {
+            0    { return 'present' }
+            1060 { return 'absent' }  # ERROR_SERVICE_DOES_NOT_EXIST
+            1072 { return 'deleting' } # ERROR_SERVICE_MARKED_FOR_DELETE
+        }
+    }
+    throw 'Could not verify local service presence.'
+}
+function Get-NativeRustServicePresence {
+    # Absolute system tool, local fixed service, read-only query. Do not infer
+    # absence from enumeration, empty output, or localized error text.
+    # Consume this child's exit status, not PowerShell's global LASTEXITCODE
+    # (1060 is expected here and must not become the workflow's exit status).
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = Join-Path ([Environment]::SystemDirectory) 'sc.exe'
+    $info.Arguments = 'query TraceboltRustAgent'
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $query = [Diagnostics.Process]::Start($info)
+    try {
+        $query.BeginOutputReadLine()
+        $query.BeginErrorReadLine()
+        if (!$query.WaitForExit(5000)) {
+            $query.Kill() # This read-only query child only, never the service.
+            throw 'Local service presence query timed out.'
+        }
+        return (ConvertFrom-NativeServiceQueryExitCode $query.ExitCode)
+    } finally { $query.Dispose() }
+}
+if ((Get-NativeRustServicePresence) -cne 'absent' -or (Test-Path $binaryDirectory) -or (Test-Path $dataDirectory)) {
     throw 'Native acceptance requires a disposable fresh runner; existing service or state will not be adopted or removed.'
 }
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ('tracebolt-rust-native-' + [Guid]::NewGuid().ToString('N'))
@@ -206,9 +240,13 @@ try {
     if (!$restarted.accepted) { throw 'Service restart did not resume acknowledged telemetry.' }
     $result.restart=$true
     & $uninstaller
-    $deadline=[DateTime]::UtcNow.AddSeconds(20)
-    while ((Get-Service $serviceName -ErrorAction SilentlyContinue) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 500 }
-    if (Get-Service $serviceName -ErrorAction SilentlyContinue) { throw 'Service removal did not complete.' }
+    $removalTimer = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $presence = Get-NativeRustServicePresence
+        if ($presence -ceq 'absent') { break }
+        Start-Sleep -Milliseconds 500
+    } while ($removalTimer.Elapsed.TotalSeconds -lt 20)
+    if ($presence -cne 'absent') { throw 'Service removal did not complete.' }
     $result.removal=$true; $result.status='passed'
 } finally {
     # Observe only our freshly installed CI paths, before the existing cleanup.

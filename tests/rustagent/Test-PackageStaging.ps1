@@ -10,7 +10,7 @@ function Assert([bool]$Condition, [string]$Message) {
     if (!$Condition) { throw $Message }
 }
 try {
-    # Parse only the three pure evidence functions; never execute the administrator-
+    # Parse only the pure evidence functions; never execute the administrator-
     # only acceptance script, installer, a binary, SCM or any native operation.
     $evidenceSource = Join-Path $PSScriptRoot 'Run-NativeAcceptance.ps1'
     $tokens = $null; $errors = $null
@@ -18,10 +18,18 @@ try {
     Assert ($errors.Count -eq 0) 'Native evidence source did not parse.'
     $pureFunctions = @($evidenceAst.FindAll({ param($node)
         $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-        $node.Name -cin @('ConvertTo-NativeEvidenceHealthCode','Get-NativeReceiptEvidence','ConvertTo-NativeHealthFileOutcome')
+        $node.Name -cin @('ConvertTo-NativeEvidenceHealthCode','Get-NativeReceiptEvidence','ConvertTo-NativeHealthFileOutcome','ConvertFrom-NativeServiceQueryExitCode')
     }, $false))
-    Assert ($pureFunctions.Count -eq 3) 'Expected exact pure native-evidence helpers.'
+    Assert ($pureFunctions.Count -eq 4) 'Expected exact pure native-evidence helpers.'
     foreach ($function in $pureFunctions) { . ([scriptblock]::Create($function.Extent.Text)) }
+    Assert ((ConvertFrom-NativeServiceQueryExitCode 0) -ceq 'present') 'A successful query is not absence.'
+    Assert ((ConvertFrom-NativeServiceQueryExitCode 1060) -ceq 'absent') 'Explicit not-found must confirm absence.'
+    Assert ((ConvertFrom-NativeServiceQueryExitCode 1072) -ceq 'deleting') 'Marked for deletion is not absence.'
+    foreach ($unknown in @(5, 1077, 1722, -1, $null, '1060')) {
+        $rejected = $false
+        try { $null = ConvertFrom-NativeServiceQueryExitCode $unknown } catch { $rejected = $true }
+        Assert $rejected 'An unrecognized query outcome must stop acceptance.'
+    }
     $peer = [pscustomobject]@{ sequence = 7 }
     foreach ($case in @(@($null,'accepted',$false,$false,$true), @(6,'accepted',$true,$false,$true),
         @(7,'attempt-in-progress',$true,$true,$false), @(8,'accepted',$true,$true,$true))) {
