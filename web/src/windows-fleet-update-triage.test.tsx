@@ -70,3 +70,37 @@ it('purges the original update evidence at its 24-hour boundary, including colla
 it('ends a slow but progressing batch at one minute and clears late results',async()=>{
  vi.mocked(request).mockImplementation(path=>new Promise(resolve=>window.setTimeout(()=>resolve(fixture(path.split('/')[2])),9000)) as never);const {result}=hook(ids);act(()=>result.current.read());await act(async()=>vi.advanceTimersByTimeAsync(60000));expect(result.current.hasRead).toBe(false);expect(result.current.reports).toHaveLength(0);const calls=vi.mocked(request).mock.calls.length;await act(async()=>vi.advanceTimersByTimeAsync(10000));expect(request).toHaveBeenCalledTimes(calls);expect(result.current.reports).toHaveLength(0);
 });
+
+it('keeps an authorization lock through an inventory membership change', async () => {
+ vi.mocked(request).mockRejectedValue(new APIError('unauthorized',401));
+ const { result, rerender } = renderHook(({ targets }) => useFleetUpdateTriage(targets,expiry,true,vi.fn()), {initialProps:{targets:ids.slice(0,1)}});
+ act(() => result.current.read()); await flush();
+ expect(result.current.hasRead).toBe(false); expect(request).toHaveBeenCalledTimes(1);
+ rerender({targets:ids.slice(0,2)});
+ act(() => result.current.read()); await flush();
+ expect(result.current.hasRead).toBe(false); expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('cancels the old queue on membership loss even when a transport resolves after abort', async () => {
+ const finish: Array<() => void> = [];
+ vi.mocked(request).mockImplementation(path => new Promise(resolve => {
+  finish.push(() => resolve(fixture(path.split('/')[2])));
+ }) as never);
+ const { result, rerender } = renderHook(({ targets }) => useFleetUpdateTriage(targets,expiry,true,vi.fn()), {initialProps:{targets:ids.slice(0,8)}});
+ act(() => result.current.read()); expect(request).toHaveBeenCalledTimes(4);
+ rerender({targets:ids.slice(0,1)});
+ expect(result.current.hasRead).toBe(false);
+ expect(vi.mocked(request).mock.calls.every(([,options])=>options?.signal?.aborted)).toBe(true);
+ await act(async () => finish.forEach(done => done()));
+ expect(request).toHaveBeenCalledTimes(4); expect(result.current.reports).toEqual([]);
+});
+
+it('does not renew the manager replay floor for a withdrawn then re-admitted device', async () => {
+ const { result, rerender } = renderHook(({ targets }) => useFleetUpdateTriage(targets,expiry,true,vi.fn()), {initialProps:{targets:ids.slice(0,2)}});
+ act(() => result.current.read()); await flush(); expect(result.current.groups[0].reports).toHaveLength(2);
+ rerender({targets:ids.slice(0,1)}); act(()=>vi.advanceTimersByTime(4000));
+ rerender({targets:ids.slice(0,2)}); expect(request).toHaveBeenCalledTimes(2);
+ act(() => result.current.read()); await flush();
+ expect(result.current.reports.map(fleetUpdateState)).toEqual(['unavailable','unavailable']);
+ expect(result.current.groups).toEqual([]); expect(request).toHaveBeenCalledTimes(4);
+});

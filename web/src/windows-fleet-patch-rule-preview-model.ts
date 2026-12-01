@@ -35,3 +35,28 @@ export function previewFleetPatchRule(report: FleetUpdateReport | undefined, min
     });
     return { state: 'observed', collectedAt, verdicts };
 }
+
+export const ruleGroups = ['matches', 'noMatch', 'needsReview'] as const;
+export type RuleGroup = typeof ruleGroups[number];
+
+function classify(view: FleetPatchRulePreview): RuleGroup {
+    if (view.state !== 'observed') return 'needsReview';
+    if (view.verdicts.some(v => v.reason === 'match')) return 'matches';
+    // Every retained row must have a definite negative, including the empty
+    // case. One unknown row can hide a match; it cannot prove one.
+    return view.verdicts.every(v => v.reason === 'below_minimum') ? 'noMatch' : 'needsReview';
+}
+
+/** Only devices in the caller's current frozen/admitted intersection. Derive
+ * again on age ticks; neither the categories nor the private rows are stored. */
+export function rollupFleetPatchRule(devices: readonly {id: string; name: string}[], reports: readonly FleetUpdateReport[], minimum: FleetPatchSeverity) {
+    const byId = new Map(reports.map(report => [report.deviceId, report]));
+    const counts: Record<RuleGroup, number> = { matches: 0, noMatch: 0, needsReview: 0 };
+    const rows = devices.map(device => {
+        const view = previewFleetPatchRule(byId.get(device.id), minimum);
+        const group = classify(view);
+        counts[group]++;
+        return { device, group, view };
+    });
+    return { rows, counts };
+}

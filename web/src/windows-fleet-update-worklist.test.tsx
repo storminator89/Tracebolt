@@ -35,8 +35,19 @@ it('retains an uncertain job reference after switching devices and reconciles on
 it('keeps saved result access independent of missing cached rows',async()=>{
  vi.mocked(useWindowsInventory).mockReturnValue({loading:false,updates:null} as never);vi.mocked(request).mockImplementation(async path=>{if(path==='/auth/session')return session as never;const deviceId=path.split('/')[2],id=`update_${'7'.repeat(32)}`;return {...base(deviceId),available:false,reason:'capacity_exhausted',job:{id,selection,state:'complete',reason:'ready',preview:null,result:{jobId:id,envelopeDigest:digest,attempted:true,outcome:'succeeded',operationResult:2,hresult:0,rebootRequired:'yes',completedAt:seconds}}} as never});render(<WindowsFleetUpdateWorklist devices={devices}/>);await begin();fireEvent.click(screen.getByRole('button',{name:'Open device: Workstation A'}));await flush();expect(screen.getByText('WUA reported success')).toBeVisible();expect(screen.getByText('Windows reports that a restart is required.')).toBeVisible();expect(screen.getByText(/32-approved-job lifetime limit/)).toBeVisible();expect(screen.queryByRole('combobox')).toBeNull();expect(mutateRaw).not.toHaveBeenCalled();
 });
-it('removes writes when a frozen device disappears and never substitutes another identity',async()=>{
- const ui=render(<WindowsFleetUpdateWorklist devices={devices}/>);await begin();fireEvent.click(screen.getByRole('button',{name:'Open device: Workstation A'}));await flush();ui.rerender(<WindowsFleetUpdateWorklist devices={[devices[1]]}/>);expect(screen.queryByRole('combobox')).toBeNull();expect(screen.getByRole('button',{name:'Close device: Workstation A'})).toBeDisabled();expect(mutateRaw).not.toHaveBeenCalled();
+it('closes a withdrawn device without retargeting, refetching, or reopening it on re-admission', async () => {
+ const ui=render(<WindowsFleetUpdateWorklist devices={devices}/>); await begin();
+ const open=()=>screen.getByRole('button',{name:'Open device: Workstation A'});
+ fireEvent.click(open()); await flush();
+ expect(screen.getByRole('combobox')).toBeVisible();
+ const reads=vi.mocked(request).mock.calls.length; expect(reads).toBeGreaterThan(0);
+ ui.rerender(<WindowsFleetUpdateWorklist devices={[devices[1]]}/>);
+ expect(screen.queryByRole('combobox')).toBeNull(); expect(open()).toBeDisabled();
+ ui.rerender(<WindowsFleetUpdateWorklist devices={devices}/>); await flush();
+ expect(open()).toBeEnabled(); expect(open()).toHaveAttribute('aria-expanded','false');
+ expect(screen.queryByRole('combobox')).toBeNull(); expect(request).toHaveBeenCalledTimes(reads);
+ fireEvent.click(open()); await flush(); expect(screen.getByRole('combobox')).toBeVisible();
+ expect(mutateRaw).not.toHaveBeenCalled();
 });
 it.each(['en','de'] as const)('keeps the chooser and safety text compact and localized in %s',locale=>{
  setLocale(locale,false);render(<WindowsFleetUpdateWorklist devices={devices}/>);const panel=screen.getByRole('region',{name:locale==='de'?'Windows-Updatearbeitsliste':'Windows update worklist'});fireEvent.click(within(panel).getByRole('button'));expect(within(panel).getByRole('group',{name:locale==='de'?'Geräte auswählen':'Select devices'})).toBeInTheDocument();expect(within(panel).getByRole('button',{name:locale==='de'?'Geräteauswahl festhalten':'Freeze device selection'})).toBeDisabled();expect(within(panel).getByText(locale==='de'?/Gruppen ordnen nur/:/Groups organize/)).not.toBeVisible();
@@ -114,4 +125,71 @@ it('narrows by exact revision and preserves saved uncertainty across changing th
  fireEvent.click(choose(3));expect(screen.queryByRole('button',{name:'Open device: Workstation B'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Open device: Workstation A'}));await flush();vi.mocked(mutateRaw).mockImplementationOnce(async(_path,_raw,_headers,_signal,_cap,beforeSend)=>{if(beforeSend&&!beforeSend())throw new Error('Canceled before send');throw new Error('lost')});fireEvent.click(screen.getByRole('button',{name:'Check readiness'}));await flush();const id=JSON.parse(vi.mocked(mutateRaw).mock.calls[0][1]).requestId;
  fireEvent.click(choose(4));expect(screen.queryByRole('button',{name:'Open device: Workstation A'})).toBeNull();fireEvent.click(choose(3));fireEvent.click(screen.getByRole('button',{name:'Open device: Workstation A'}));await flush();expect(request).toHaveBeenCalledWith(`/devices/${first}/windows-update-jobs?jobId=${id}`,expect.anything(),16384);expect(screen.queryByRole('button',{name:'Check readiness'})).toBeNull();expect(mutateRaw).toHaveBeenCalledTimes(1);expect(screen.getByText('Write unconfirmed; read saved status only')).toBeVisible();
  fireEvent.click(screen.getByRole('button',{name:'Show all frozen devices'}));expect(screen.queryByRole('region',{name:'Selected update'})).toBeNull();expect(screen.getByRole('button',{name:'Open device: Workstation B'})).toBeVisible();
+});
+
+it('drills into the scoped cached rule groups without selecting jobs, then reclassifies on age ticks', async () => {
+ const original = vi.mocked(request).getMockImplementation()!;
+ vi.mocked(request).mockImplementation((path, ...args) => {
+  if (!path.endsWith('/windows-inventory')) return original(path, ...args);
+  const view = triageInventory(path.split('/')[2]);
+  if (view.deviceId === second) view.updates.rows[0].severity = 'important';
+  return Promise.resolve(view) as never;
+ });
+ render(<WindowsFleetUpdateWorklist devices={devices}/>);
+ await begin();
+ fireEvent.click(screen.getByRole('button', {name:'Read cached updates'})); await flush();
+ const panel = screen.getByText('Patch rule preview').closest('details')!;
+ panel.open = true; fireEvent(panel, new Event('toggle'));
+ const preview = within(panel), groups = within(preview.getByRole('group', {name:'Devices in this selection'}));
+ expect(groups.getByRole('button', {name:'With matches 2'})).toBeVisible();
+ fireEvent.change(preview.getByLabelText('Minimum vendor severity'), {target:{value:'critical'}});
+ fireEvent.click(groups.getByRole('button', {name:'No matches 1'}));
+ expect(preview.getByLabelText('Device')).toHaveValue(second);
+ expect(preview.getByText('Below the minimum · Important')).toBeVisible();
+ expect(screen.getByRole('button', {name:'Open device: Workstation A'})).toBeVisible();
+ expect(screen.getByRole('button', {name:'Open device: Workstation B'})).toBeVisible();
+ act(() => vi.advanceTimersByTime(121000));
+ expect(groups.getByRole('button', {name:'No matches 0'})).toHaveAttribute('aria-pressed','true');
+ expect(preview.getByRole('status')).toHaveTextContent('No devices in this group.');
+ fireEvent.click(groups.getByRole('button', {name:'Needs review 2'}));
+ expect(preview.getByRole('status')).toHaveTextContent('Cache capture is stale.');
+ expect(request).toHaveBeenCalledTimes(2); expect(mutateRaw).not.toHaveBeenCalled();
+});
+
+it('withdraws cached contributions on membership loss and never revives them on re-admission without a new read', async () => {
+ const original = vi.mocked(request).getMockImplementation()!;
+ vi.mocked(request).mockImplementation((path, ...args) => {
+  if (!path.endsWith('/windows-inventory')) return original(path, ...args);
+  const view = triageInventory(path.split('/')[2]);
+  if (view.deviceId === second) view.updates.rows[0].revision++;
+  return Promise.resolve(view) as never;
+ });
+ const ui = render(<WindowsFleetUpdateWorklist devices={devices}/>);
+ await begin();
+ const read = () => fireEvent.click(screen.getByRole('button', {name:'Read cached updates'}));
+ read(); await flush();
+ fireEvent.click(screen.getByRole('button', {name:`Review reporting devices: ${selection.updateId} · rev. 3`}));
+ const summary = screen.getByText('Patch rule preview'), panel = summary.closest('details')!;
+ panel.open = true; fireEvent(panel, new Event('toggle'));
+ expect(within(panel).getByRole('button', {name:'With matches 2'})).toBeVisible();
+ const available = devices.filter(d => d.id !== second);
+ ui.rerender(<WindowsFleetUpdateWorklist devices={devices} allDevices={available}/>);
+ expect(screen.queryByText('Patch rule preview')).toBeNull();
+ // Losing the result must not widen a selected job target to the entire worklist.
+ expect(screen.queryByRole('button', {name:'Open device: Workstation B'})).toBeNull();
+ expect(screen.queryByRole('button', {name:'Open device: Workstation A'})).toBeNull();
+ ui.rerender(<WindowsFleetUpdateWorklist devices={devices}/>);
+ expect(screen.queryByText('Patch rule preview')).toBeNull(); expect(request).toHaveBeenCalledTimes(2);
+ ui.rerender(<WindowsFleetUpdateWorklist devices={devices} allDevices={available}/>);
+ read(); await flush();
+ expect(vi.mocked(request).mock.calls.slice(2).map(([path])=>path)).toEqual([`/devices/${first}/windows-inventory`]);
+ const triage = within(screen.getByRole('region',{name:'Cached update triage'}));
+ expect(triage.getByText('Eligible devices in this selection: 1/2')).toBeVisible();
+ expect(triage.getByRole('status', {name:'Reports read'})).toHaveTextContent('1/1');
+ expect(triage.queryByText('Workstation B')).toBeNull();
+ ui.rerender(<WindowsFleetUpdateWorklist devices={devices}/>);
+ expect(screen.queryByText('Patch rule preview')).toBeNull();
+ read(); await flush();
+ expect(vi.mocked(request).mock.calls.slice(3).map(([path])=>path)).toEqual([`/devices/${first}/windows-inventory`, `/devices/${second}/windows-inventory`]);
+ expect(mutateRaw).not.toHaveBeenCalled();
 });

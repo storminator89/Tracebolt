@@ -12,3 +12,11 @@
 }
 .windows-fleet-patch-rule-rows small { display: block; color: var(--secondary); }
 .windows-fleet-patch-rule-reason { color: var(--secondary); }
+
+.windows-fleet-rule-groups { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0; margin: .75rem 0; border: 0; min-width: 0; }
+.windows-fleet-rule-groups legend { margin-bottom: .35rem; color: var(--secondary); }
+.windows-fleet-rule-groups button { min-height: 36px; border: 1px solid var(--line); border-radius: 6px; padding: .25rem .6rem; color: var(--text); background: var(--panel); }
+.windows-fleet-rule-groups button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
+.windows-fleet-rule-groups button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.windows-fleet-rule-groups strong { margin-inline-start: .2rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .windows-fleet-rule-groups button { min-height: 44px; } }
