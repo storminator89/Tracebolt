@@ -153,3 +153,40 @@ it('keeps stale and partial source warnings and counts independent of filters', 
     expect(screen.getByText('Matching updates: 0 / 12 retained updates')).toBeVisible();
     expect(screen.getByText(/Empty results do not prove compliance/)).toBeVisible(); expect(request).toHaveBeenCalledTimes(2);
 });
+
+it('projects evidence once from the existing batch and clears it without any extra requests', async () => {
+    vi.mocked(request).mockImplementation(async path => {
+        const value = inventory(path.split('/')[2]);
+        if (value.deviceId === devices[1].id) value.updates = {
+            ...value.updates, quality: 'denied', countExact: false, observedCount: 0, rows: [], reason: 'windows_updates_access_denied',
+        };
+        return value as never;
+    });
+    render(<LiveTriage/>);
+    expect(screen.queryByText('Patch evidence by device · 2')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Read cached updates' })); await flush();
+
+    const disclosure = screen.getByText('Patch evidence by device · 2');
+    fireEvent.click(disclosure);
+    const table = within(screen.getByRole('table', { name: 'Cached patch evidence' }));
+    const current = within(table.getByRole('row', { name: /Workstation A/ }));
+    const denied = within(table.getByRole('row', { name: /Workstation B/ }));
+    expect(current.getByText('Recent capture')).toBeVisible();
+    expect(current.getByText('12')).toBeVisible();
+    fireEvent.click(current.getByText('Source IDs'));
+    expect(current.getByText(/Generation: sample_/)).toBeVisible();
+    expect(current.getByText(/Grant: [a-f0-9]{32}/)).toBeVisible();
+    expect(denied.getByText('No evidence')).toBeVisible();
+    expect(denied.getAllByLabelText('Unknown')).toHaveLength(2);
+    expect(denied.queryByText('Source IDs')).not.toBeInTheDocument();
+    expect(disclosure.parentElement).not.toHaveTextContent('Retained / observed rows');
+    expect(vi.mocked(request).mock.calls).toHaveLength(2);
+    for (const [path, options] of vi.mocked(request).mock.calls) {
+        expect(path).toMatch(/\/windows-inventory$/);
+        expect(options?.method ?? 'GET').toBe('GET');
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel and clear' }));
+    expect(screen.queryByRole('table', { name: 'Cached patch evidence' })).not.toBeInTheDocument();
+    expect(vi.mocked(request).mock.calls).toHaveLength(2);
+});

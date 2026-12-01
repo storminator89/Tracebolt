@@ -1,0 +1,33 @@
+.windows-fleet-patch-evidence {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 12px;
+}
+.windows-fleet-patch-evidence caption {
+    text-align: start;
+    font-weight: 600;
+    padding-block: .5rem;
+}
+.windows-fleet-patch-evidence th,
+.windows-fleet-patch-evidence td {
+    border-block-end: 1px solid var(--line);
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    padding: .5rem .3rem;
+}
+.windows-fleet-patch-evidence thead th {
+    color: var(--secondary);
+    font-weight: 500;
+}
+.windows-fleet-patch-evidence th:first-child { width: 28%; }
+.windows-fleet-patch-evidence small { display: block; color: var(--secondary); }
+.windows-fleet-patch-evidence time { font-variant-numeric: tabular-nums; }
+.windows-fleet-patch-evidence [data-status="unavailable"],
+.windows-fleet-patch-evidence [data-status="pending"],
+.windows-fleet-patch-evidence [data-status="notRead"] { color: var(--secondary); }
+.windows-fleet-patch-evidence [data-status="stale"],
+.windows-fleet-patch-evidence [data-status="partial"] { color: var(--warning); }
+.windows-fleet-patch-ids summary { cursor: pointer; color: var(--secondary); font-size: 11px; }
+.windows-fleet-patch-ids summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
