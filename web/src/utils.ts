@@ -1,3 +1,5 @@
+import { certificateExpiry } from './agent-certificate-model';
+import { captureOrder, noReportTimestamp } from './report-timestamps';
 import type { FleetIdentityMap } from './fleet-identity-types';
 import { t, translatedLabels, dateLocale, getLocale } from './i18n';
 import type { Device, DeviceStatus, Platform } from './types';
@@ -34,14 +36,48 @@ export interface Filters {
     status: string;
     source: string;
     sort: string;
+    noReport: boolean;
 }
-export const defaultFilters: Filters = { query: '', platform: 'all', status: 'all', source: 'all', sort: 'priority' };
-export function filterDevices(devices: Device[], filters: Filters, identities?: FleetIdentityMap): Device[] {
+export const defaultFilters: Filters = { query: '', platform: 'all', status: 'all', source: 'all', sort: 'priority', noReport: false };
+// This filter is a snapshot of admitted identities, not an enrollment decision.
+// Manual and guided projections both supply a manager-checked leaf and identity
+// capability. Never promote legacy, ambiguous or contradictory rows to "no report".
+function admittedWithoutReport(d: Device): boolean {
+    if (d.source !== 'lan' || d.synthetic !== false || !noReportTimestamp(d.lastSeen) || !Array.isArray(d.capabilities)) return false;
+    if (!/^agent_(?!0{32}$)[0-9a-f]{32}$/.test(d.id)) return false;
+    const { state, certificate } = certificateExpiry(d.agentCertificate);
+    if (state !== 'current' && state !== 'expiring') return false;
+    const renewal = certificate?.renewal?.status;
+    if (renewal === 'expired' || renewal === 'revoked') return false;
+    const identities = d.capabilities.filter(c => c?.id === 'agent_identity');
+    return identities.length === 1 && identities[0].status === 'supported';
+}
+
+export function filterDevices(devices: Device[], filters: Filters, identities?: FleetIdentityMap, reportsAvailable = false): Device[] {
     const identity = (d: Device) => d.source === 'lan' && !d.synthetic ? identities?.get(d.id) : undefined;
     const name = (d: Device) => identity(d)?.hostname ?? d.name;
     const extra = (d: Device) => `${identity(d)?.hostname ?? ''} ${identity(d)?.addresses.map(a => a.address).join(' ') ?? ''}`;
     const priority: Record<DeviceStatus, number> = { critical: 0, attention: 1, stale: 2, unknown: 3, healthy: 4 };
-    return devices.filter(d => (filters.platform === 'all' || d.platform === filters.platform) && (filters.status === 'all' || (filters.status === 'needs-attention' ? ['critical', 'attention'].includes(d.status) : d.status === filters.status)) && (filters.source === 'all' || (filters.source === 'local' ? ['sandbox','local'].includes(d.source) : d.source === filters.source)) && `${extra(d)} ${d.id} ${d.name} ${d.os} ${d.site} ${d.group} ${d.tags.join(' ')} ${d.source === 'lan' && !d.synthetic ? '' : d.ip || ''}`.toLocaleLowerCase(getLocale()).includes(filters.query.trim().toLocaleLowerCase(getLocale()))).sort((a, b) => filters.sort === 'name' ? name(a).localeCompare(name(b),getLocale()) : filters.sort === 'seen' ? new Date(b.lastSeen).getTime() - new Date(a.lastSeen).getTime() : priority[a.status] - priority[b.status] || name(a).localeCompare(name(b),getLocale()));
+    const locale = getLocale(), query = filters.query.trim().toLocaleLowerCase(locale);
+    let ambiguous: Set<string> | undefined;
+    if (filters.noReport && reportsAvailable) {
+        const seen = new Set<string>(); ambiguous = new Set<string>();
+        for (const d of devices) { if (seen.has(d.id)) ambiguous.add(d.id); else seen.add(d.id); }
+    }
+    const filtered = devices.filter(d =>
+        (!filters.noReport || reportsAvailable && !ambiguous?.has(d.id) && admittedWithoutReport(d)) &&
+        (filters.platform === 'all' || d.platform === filters.platform) &&
+        (filters.status === 'all' || (filters.status === 'needs-attention' ? ['critical', 'attention'].includes(d.status) : d.status === filters.status)) &&
+        (filters.source === 'all' || (filters.source === 'local' ? ['sandbox','local'].includes(d.source) : d.source === filters.source)) &&
+        `${extra(d)} ${d.id} ${d.name} ${d.os} ${d.site} ${d.group} ${d.tags.join(' ')} ${d.source === 'lan' && !d.synthetic ? '' : d.ip || ''}`.toLocaleLowerCase(locale).includes(query));
+    const byName = (a: Device, b: Device) => name(a).localeCompare(name(b), locale);
+    if (filters.sort === 'oldest-report') {
+        return filtered.map(device => ({ device, capture: captureOrder(device.lastSeen) })).sort((a, b) => {
+            const time = a.capture && b.capture ? a.capture[0] - b.capture[0] || a.capture[1] - b.capture[1] : a.capture ? -1 : b.capture ? 1 : 0;
+            return time || byName(a.device, b.device) || (a.device.id < b.device.id ? -1 : a.device.id > b.device.id ? 1 : 0);
+        }).map(row => row.device);
+    }
+    return filtered.sort((a, b) => filters.sort === 'name' ? byName(a, b) : filters.sort === 'seen' ? new Date(b.lastSeen).getTime() - new Date(a.lastSeen).getTime() : priority[a.status] - priority[b.status] || byName(a, b));
 }
 export function readSaved<T>(key: string, fallback: T): T {
     try {
@@ -79,6 +115,6 @@ export function noteBytes(value: string): number { return new TextEncoder().enco
 export function normalizeFilters(value: unknown): Filters {
     const candidate = value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
     const oneOf = (key: string, allowed: string[], fallback: string) => typeof candidate[key] === 'string' && allowed.includes(candidate[key] as string) ? candidate[key] as string : fallback;
-    return { query: typeof candidate.query === 'string' ? candidate.query : '', platform: oneOf('platform', ['all', 'windows', 'linux', 'macos','unknown'], 'all'), status: oneOf('status', ['all', 'healthy', 'attention', 'needs-attention', 'critical', 'stale', 'unknown'], 'all'), source: oneOf('source', ['all', 'synthetic', 'sandbox', 'local','lan'], 'all'), sort: oneOf('sort', ['priority', 'name', 'seen'], 'priority') };
+    return { query: typeof candidate.query === 'string' ? candidate.query : '', platform: oneOf('platform', ['all', 'windows', 'linux', 'macos','unknown'], 'all'), status: oneOf('status', ['all', 'healthy', 'attention', 'needs-attention', 'critical', 'stale', 'unknown'], 'all'), source: oneOf('source', ['all', 'synthetic', 'sandbox', 'local','lan'], 'all'), sort: oneOf('sort', ['priority', 'name', 'seen', 'oldest-report'], 'priority'), noReport: candidate.noReport === true };
 }
 export function savedFilters(): Filters | null { const stored = readSaved<unknown>('local-rmm-saved-view', null); return stored !== null && typeof stored === 'object' ? normalizeFilters(stored) : null; }
