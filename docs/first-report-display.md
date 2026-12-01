@@ -80,6 +80,27 @@ until its overview result settles. A failed read withdraws waiting/activation
 claims while retaining a valid historical timestamp. No interval, endpoint,
 collection scope, session contract or write is added.
 
+## Inventory filter and ordering
+
+**No report yet** narrows the visible inventory, alongside search, platform, health,
+source and group. It means a real LAN device admitted **at the manager's recorded
+check** has the explicit zero capture timestamp. It does not mean offline.
+Both the manual (`internal/lanstore/store.go`) and guided
+(`internal/enrollmentservice/devices.go`) inventory projections supply the
+manager-checked certificate and append the authoritative `agent_identity` capability.
+The filter requires one unique device ID, one supported identity and the existing
+certificate validator's current/expiring result at that check. A renewal explicitly
+marked expired or revoked excludes the device even if the leaf has time left. Missing legacy evidence, ambiguous IDs,
+synthetic devices and invalid timestamps are not matches. This is narrower than
+the table's historical timestamp label, which does not establish admission.
+
+During an overview refresh or failure, this filter reports the count as unknown
+and has no rows to export. Unfiltered views retain their previous CSV behavior.
+**Oldest report first** sorts existing capture timestamps, including offsets and
+nanoseconds; ties use the display name and exact device ID. Missing/invalid
+captures sort last. Both choices can be saved. No new reads, permissions or
+host actions are introduced.
+
 ## Verification boundary
 
 Focused tests cover English/German states, Go zero/invalid timestamps, admitted

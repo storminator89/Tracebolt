@@ -1,5 +1,8 @@
 /** UI strings only. Evidence, logs and model output are never translated here. */
 export const english = {
+  'Noch keine Meldung': 'No report yet',
+  'Ältester Bericht zuerst': 'Oldest report first',
+  'Meldungsstatus nicht verfügbar': 'Report status unavailable',
   'Anbieterantwort nicht verfügbar': 'Provider response unavailable',
   'Vorschau gültig bis': 'Preview valid until',
   'Die Beobachtung änderte sich während der KI-Anfrage. Daten können bereits übertragen worden sein. Kein Ergebnis übernommen.': 'The observation changed during the AI request. Data may already have been sent. No result was retained.',

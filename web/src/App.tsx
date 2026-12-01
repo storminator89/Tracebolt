@@ -167,10 +167,13 @@ function WorkspaceApp() {
     const sourceCount = data?.devices.filter(device => ['sandbox','local'].includes(device.source)).length || 0;
     const lanCount = data?.devices.filter(device => device.source === 'lan').length || 0;
     const demoCount = data?.devices.filter(device => device.synthetic).length || 0;
-    const filtered = data ? filterDevices(data.devices, filters, fleetIdentity.identities).filter(device => !fleetGroups.memberIds || fleetGroups.memberIds.has(device.id)) : [];
+    const reportsAvailable = !loading && !error;
+    const reportFilterAvailable = reportsAvailable && operator.mode === 'lan' && operator.authenticated;
+    const reportFilterUnknown = filters.noReport && !reportFilterAvailable;
+    const filtered = data ? filterDevices(data.devices, filters, fleetIdentity.identities, reportFilterAvailable).filter(device => !fleetGroups.memberIds || fleetGroups.memberIds.has(device.id)) : [];
     const groupMembershipUnknown = !!fleetGroups.selectedId && !fleetGroups.selected;
     const groupHasNoVisibleMembers = !!fleetGroups.selected && fleetGroups.selected.memberIds.length === 0;
-    const activeFilters = [filters.platform, filters.status, filters.source].filter(v => v !== 'all').length + (filters.query ? 1 : 0) + (fleetGroups.selectedId ? 1 : 0);
+    const activeFilters = [filters.platform, filters.status, filters.source].filter(v => v !== 'all').length + (filters.query ? 1 : 0) + Number(filters.noReport) + (fleetGroups.selectedId ? 1 : 0);
     const resetFilters = () => { setFilters(defaultFilters); fleetGroups.select(''); };
     const patchFilters = (patch: Partial<Filters>) => setFilters(previous => ({ ...previous, ...patch }));
     const saveView = () => { saveLocal('local-rmm-saved-view', filters); setSavedView({ ...filters }); setSavedNotice(true); setTimeout(() => setSavedNotice(false), 2200); };
@@ -203,7 +206,7 @@ function WorkspaceApp() {
         </button>
       </div>
       {showFleetIdentity && <FleetIdentityNotice resource={fleetIdentity}/>}
-      {data.devices.length ? <DeviceTable compactRows={mobileNavigation.mobile} reportsAvailable={!loading && !error} identities={fleetIdentity.identities} devices={filterDevices(data.devices, defaultFilters, fleetIdentity.identities).slice(0, 6)} allDevices={data.devices} onSelect={openDevice} overview/> : emptyFleet()}
+      {data.devices.length ? <DeviceTable compactRows={mobileNavigation.mobile} reportsAvailable={reportsAvailable} identities={fleetIdentity.identities} devices={filterDevices(data.devices, defaultFilters, fleetIdentity.identities).slice(0, 6)} allDevices={data.devices} onSelect={openDevice} overview/> : emptyFleet()}
       <div className="table-footer"><span>{data.devices.length > 6 ? `${Math.min(6, data.devices.length)} ${t("von")} ${data.devices.length} ${locale === 'de' ? 'Geräten' : 'devices'}` : (locale === 'de' ? 'Nach Gerätestatus sortiert' : 'Sorted by device status')}</span></div>
     </section> : null;
     const workspaceMode = operator.mode === 'lan' ? (locale === 'de' ? 'LAN-Test' : 'LAN test')
@@ -282,19 +285,21 @@ function WorkspaceApp() {
               </div>
               {groupsEnabled && <FleetGroupsControls key={fleetGroups.generation} resource={fleetGroups}/>}
               <div className="inventory-meta">
-                <span>{groupMembershipUnknown ? <span>{locale === 'de' ? 'Gerätezahl unbekannt' : 'Device count unknown'}</span> : filtered.length === 0 && <span>0 {t('Geräte')}</span>}{activeFilters > 0 && <><span>{activeFilters}{" " + t("Filter")}</span><button className="inline-reset" onClick={resetFilters}>{t("Zurücksetzen")}<X size={12}/></button></>}</span>
-                <label className="sort-select"><ListFilter size={14}/><select aria-label={t("Geräte sortieren")} value={filters.sort} onChange={event => patchFilters({ sort: event.target.value })}><option value="priority">{t("Aufmerksamkeit zuerst")}</option><option value="name">{t("Name A–Z")}</option><option value="seen">{t("Zuletzt gesehen")}</option></select><ChevronDown size={12}/></label>
+                <span>{(operator.mode === 'lan' || filters.noReport) && <label className="inventory-report-filter"><input type="checkbox" checked={filters.noReport} onChange={event => patchFilters({ noReport: event.target.checked })}/>{t('Noch keine Meldung')}</label>}
+                  {groupMembershipUnknown || reportFilterUnknown ? <span>{locale === 'de' ? 'Gerätezahl unbekannt' : 'Device count unknown'}</span> : filtered.length === 0 && <span>0 {t('Geräte')}</span>}{activeFilters > 0 && <><span>{activeFilters}{" " + t("Filter")}</span><button className="inline-reset" onClick={resetFilters}>{t("Zurücksetzen")}<X size={12}/></button></>}</span>
+                <label className="sort-select"><ListFilter size={14}/><select aria-label={t("Geräte sortieren")} value={filters.sort} onChange={event => patchFilters({ sort: event.target.value })}><option value="priority">{t("Aufmerksamkeit zuerst")}</option><option value="name">{t("Name A–Z")}</option><option value="seen">{t("Zuletzt gesehen")}</option><option value="oldest-report">{t("Ältester Bericht zuerst")}</option></select><ChevronDown size={12}/></label>
               </div>
               {showFleetIdentity && <FleetIdentityNotice resource={fleetIdentity}/>}
               {groupMembershipUnknown || groupHasNoVisibleMembers
                 ? <FleetGroupInventoryState resource={fleetGroups} managerAvailable={groupsEnabled} managerLoading={loading} onRefreshOverview={() => void load()}/>
+                : reportFilterUnknown ? <p role="status" className="panel-empty">{t("Meldungsstatus nicht verfügbar")}</p>
                 : !data.devices.length ? emptyFleet() : filtered.length
-                  ? <DeviceTable compactRows={mobileNavigation.mobile} reportsAvailable={!loading && !error} identities={fleetIdentity.identities} devices={filtered} allDevices={data.devices} onSelect={openDevice}/>
+                  ? <DeviceTable compactRows={mobileNavigation.mobile} reportsAvailable={reportsAvailable} identities={fleetIdentity.identities} devices={filtered} allDevices={data.devices} onSelect={openDevice}/>
                   : <EmptyState title={t("Keine passenden Geräte")} detail={t("Suche oder Filter anpassen.")} action={<button className="button" onClick={resetFilters}>{t("Filter zurücksetzen")}</button>}/>}
-              {!groupMembershipUnknown && <div className="table-footer"><span>{filtered.length}{" " + t("von") + " "}{data.devices.length}{" " + t("Geräten")}</span></div>}
+              {!groupMembershipUnknown && !reportFilterUnknown && <div className="table-footer"><span>{filtered.length}{" " + t("von") + " "}{data.devices.length}{" " + t("Geräten")}</span></div>}
             </section>
           </>} setup={onAttention => <>
-            <EnrollmentSection key={`enrollment-${operator.mode}-${operator.insecureTestMode}`} onAttention={onAttention} onChanged={load} onRefreshReports={() => load(false)} onDevice={id => navigate('devices', id)} deviceIds={data.devices.map(device => device.id)} devices={data.devices} reportsAvailable={!loading && !error}/>
+            <EnrollmentSection key={`enrollment-${operator.mode}-${operator.insecureTestMode}`} onAttention={onAttention} onChanged={load} onRefreshReports={() => load(false)} onDevice={id => navigate('devices', id)} deviceIds={data.devices.map(device => device.id)} devices={data.devices} reportsAvailable={reportsAvailable}/>
             <CustomerRecords revision={route.revision}/>
           </>} tools={groupsEnabled && <>
             <WindowsIncidentInbox complete key={`windows-inbox:${operator.expiresAt}:${route.revision}`} devices={data.devices} sessionKey={operator.expiresAt ?? null} admin={operator.hasExplicitMetadata === true && operator.loginMode === 'shared'}/>
