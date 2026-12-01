@@ -40,9 +40,9 @@ export function validWindowsCompleteIncidentItem(value: unknown, now: string): v
     // Historical opening/last-bad/recovery times never extend this deadline.
     return inventoryAge(item.statusValidUntil, now) > 0 && inventoryAge(item.statusValidUntil, item.currentSource.capturedAt) <= 300000 && inventoryAge(item.statusValidUntil, item.currentSource.receivedAt) <= 300000 && inventoryAge(item.currentSource.expiresAt, item.statusValidUntil) >= 0;
 }
-export function validWindowsCompleteIncidentInboxView(value: unknown, scope: WindowsIncidentScope, ack: WindowsIncidentAckFilter, offset: number, limit = WINDOWS_INCIDENT_PAGE_SIZE): value is WindowsCompleteIncidentInboxView {
+export function validWindowsCompleteIncidentInboxView(value: unknown, scope: WindowsIncidentScope, ack: WindowsIncidentAckFilter, offset: number, limit = WINDOWS_INCIDENT_PAGE_SIZE, oldestUnseen = false): value is WindowsCompleteIncidentInboxView {
     if (!object(value) || value.schemaVersion !== 'tracebolt.windows-incident-inbox.v2' || !Array.isArray(value.items) || !value.items.every(item => validWindowsCompleteIncidentItem(item, value.serverNow as string))) return false;
-    if (!validWindowsIncidentInboxView({ ...value, schemaVersion: 'tracebolt.windows-incident-inbox.v1', items: value.items.map(item => legacyShape({ ...item })) }, scope, ack, offset, limit)) return false;
+    if (!validWindowsIncidentInboxView({ ...value, schemaVersion: 'tracebolt.windows-incident-inbox.v1', items: value.items.map(item => legacyShape({ ...item })) }, scope, ack, offset, limit, oldestUnseen)) return false;
     return value.total as number <= 12500 && (value.counts as WindowsCompleteIncidentInboxView['counts']).total <= 12500 && new TextEncoder().encode(JSON.stringify(value)).byteLength <= WINDOWS_INCIDENT_INBOX_BYTES;
 }
 export function validWindowsCompleteIncidentAcknowledgement(value: unknown, key: string): value is WindowsCompleteIncidentAcknowledgement {

@@ -21,10 +21,10 @@ type Notice = 'acknowledged' | 'uncertain' | null;
 const noop: Commands = { refresh: () => {}, acknowledge: async () => {} };
 
 /** Private on-demand inbox. No source recapture, background action, or POST retry. */
-export function useWindowsIncidentInbox(enabled: boolean, sessionKey: string | null, admin: boolean, scope: WindowsIncidentScope, ack: WindowsIncidentAckFilter, offset: number, complete = false) {
+export function useWindowsIncidentInbox(enabled: boolean, sessionKey: string | null, admin: boolean, scope: WindowsIncidentScope, ack: WindowsIncidentAckFilter, offset: number, complete = false, oldestUnseen = false) {
     const [snapshot, setSnapshot] = useState<Snapshot | null>(null), [loading, setLoading] = useState(false), [writing, setWriting] = useState(false), [error, setError] = useState(false), [notice, setNotice] = useState<Notice>(null), [, tick] = useState(0);
     const uncertain = useRef(new Set<string>()), uncertaintySession = useRef(sessionKey);
-    const key = JSON.stringify([enabled, sessionKey, admin, scope, ack, offset, complete]), clockKey = JSON.stringify(['windows-incident-inbox', sessionKey, complete]);
+    const key = JSON.stringify([enabled, sessionKey, admin, scope, ack, offset, complete, oldestUnseen]), clockKey = JSON.stringify(['windows-incident-inbox', sessionKey, complete]);
     const live = useRef(key); live.current = key;
     const commands = useRef<Commands>(noop);
     useEffect(() => {
@@ -66,14 +66,15 @@ export function useWindowsIncidentInbox(enabled: boolean, sessionKey: string | n
                 return await Promise.race([fetch(), timeout]);
             } finally { window.clearTimeout(timer); pending.delete(controller); }
         };
-        const validView: (value: unknown, scope: WindowsIncidentScope, ack: WindowsIncidentAckFilter, offset: number) => value is WindowsInboxView = complete ? validWindowsCompleteIncidentInboxView : validWindowsIncidentInboxView;
+        const validView: (value: unknown, scope: WindowsIncidentScope, ack: WindowsIncidentAckFilter, offset: number, limit: number, oldestUnseen: boolean) => value is WindowsInboxView = complete ? validWindowsCompleteIncidentInboxView : validWindowsIncidentInboxView;
         const validAck: (value: unknown, key: string) => value is WindowsIncidentAcknowledgement | WindowsCompleteIncidentAcknowledgement = complete ? validWindowsCompleteIncidentAcknowledgement : validWindowsIncidentAcknowledgement;
         const read = async () => {
-            if (!baseActive() || reading || writingKey || !validWindowsIncidentQuery(scope, ack, offset, WINDOWS_INCIDENT_PAGE_SIZE)) return;
+            const limit = oldestUnseen ? 1 : WINDOWS_INCIDENT_PAGE_SIZE;
+            if (!baseActive() || reading || writingKey || !validWindowsIncidentQuery(scope, ack, offset, limit) || oldestUnseen && (scope !== 'active' || ack !== 'unacknowledged')) return;
             clear(); const run = operation; reading = true; setLoading(true);
             try {
-                const { value, started } = await fetchValue(`/fleet/windows-incidents${complete ? "/complete" : ""}?scope=${scope}&ack=${ack}&offset=${offset}&limit=${WINDOWS_INCIDENT_PAGE_SIZE}`, () => baseActive() && run === operation, WINDOWS_INCIDENT_INBOX_BYTES);
-                if (!validView(value, scope, ack, offset) || !acceptWindowsHealthClock(clockKey, epoch, value.serverNow, elapsed(started))) throw new Error('Invalid inbox');
+                const { value, started } = await fetchValue(`/fleet/windows-incidents${complete ? "/complete" : ""}?scope=${scope}&ack=${ack}&offset=${offset}&limit=${limit}${oldestUnseen ? '&sort=oldest-unseen' : ''}`, () => baseActive() && run === operation, WINDOWS_INCIDENT_INBOX_BYTES);
+                if (!validView(value, scope, ack, offset, limit, oldestUnseen) || !acceptWindowsHealthClock(clockKey, epoch, value.serverNow, elapsed(started))) throw new Error('Invalid inbox');
                 accepted = { key, epoch, started, view: value };
                 if (!viewActive()) throw new Error('Expired inbox');
                 setSnapshot(accepted); setError(false);
@@ -82,7 +83,7 @@ export function useWindowsIncidentInbox(enabled: boolean, sessionKey: string | n
         };
         const acknowledge = async (incidentKey: string) => {
             const row = accepted?.view.items.find(item => item.key === incidentKey);
-            if (!admin || !viewActive() || reading || writingKey || !row || row.acknowledgedAt !== null || uncertain.current.has(incidentKey)) return;
+            if (oldestUnseen || !admin || !viewActive() || reading || writingKey || !row || row.acknowledgedAt !== null || uncertain.current.has(incidentKey)) return;
             const run = operation; writingKey = incidentKey; setWriting(true); setNotice(null);
             try {
                 const { value, started } = await fetchValue(`/fleet/windows-incidents${complete ? '/complete' : ''}/acknowledge`, () => run === operation && viewActive(), WINDOWS_INCIDENT_ACK_BYTES, { key: incidentKey });
@@ -119,7 +120,7 @@ export function useWindowsIncidentInbox(enabled: boolean, sessionKey: string | n
             markUncertain(); alive = false; abort(); accepted = null; commands.current = noop; window.clearInterval(timer);
             window.removeEventListener(AUTH_REQUIRED_EVENT, lock); window.removeEventListener('blur', suspend); window.removeEventListener('focus', restore); window.removeEventListener('pagehide', suspend); window.removeEventListener('hashchange', navigation); window.removeEventListener('popstate', navigation); document.removeEventListener('visibilitychange', visibility);
         };
-    }, [enabled, key, clockKey, sessionKey, admin, scope, ack, offset, complete]);
+    }, [enabled, key, clockKey, sessionKey, admin, scope, ack, offset, complete, oldestUnseen]);
     const age = snapshot ? windowsHealthElapsed(clockKey, snapshot.epoch, snapshot.view.serverNow, elapsed(snapshot.started)) : Infinity;
     const available = enabled && snapshot?.key === key && snapshot.epoch === getProtectedRequestEpoch() && !hasLogoutIntent() && document.visibilityState !== 'hidden' && age < 120000 && validWindowsCapacityTimestamp(sessionKey) && inventoryAge(sessionKey, snapshot.view.serverNow) > age && inventoryAge(snapshot.view.authorityExpiresAt, snapshot.view.serverNow) > age;
     return { view: available ? snapshot.view : null, age, loading, writing, error, notice, isUncertain: (incidentKey: string) => uncertain.current.has(incidentKey), refresh: () => commands.current.refresh(), acknowledge: (incidentKey: string) => commands.current.acknowledge(incidentKey) };

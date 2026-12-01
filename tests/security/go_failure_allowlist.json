@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "b5993ce91481ce12947c90aeb21fcb9abf30e78c32fe9055f4170253f062da44",
+  "goSourceSha256": "7df80fa4470817458f7e83df7d9c9b656cee1f060de4da0861a92535563efc02",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -1284,6 +1284,9 @@
       "TestOfflineCatalogLogoutDuringBodyNeverMutates",
       "TestOfflineCatalogRealTLSAuthCASAndUnverifiedMetadata",
       "TestOfflineCatalogRejectsHeadersAndMalformedInputWithoutReplacing",
+      "TestOldestUnseenCompleteSourceRemainsReadOnlyAndDistinct",
+      "TestOldestUnseenLinuxIncidentsFiltersBeforePaging",
+      "TestOldestUnseenWindowsIncidentProjectionsFilterBeforeLimit",
       "TestOperationalReadDefaultsAreExplicitAndBounded",
       "TestPackageReadDefaultsAndProfileConsent",
       "TestPackageSourceRemainsUnassessedAndExcludedFromAI",

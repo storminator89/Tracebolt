@@ -194,7 +194,7 @@ func projectWindowsCompleteInbox(snapshot store.WindowsCompleteIncidentSnapshot,
 		if filtered[i].OpenedAt.Equal(filtered[j].OpenedAt) {
 			return filtered[i].Key < filtered[j].Key
 		}
-		return filtered[i].OpenedAt.After(filtered[j].OpenedAt)
+		return compareInboxOpenedAt(filtered[i].OpenedAt, filtered[j].OpenedAt, q.oldestUnseen)
 	})
 	view.Total = len(filtered)
 	start := min(q.Offset, len(filtered))

@@ -1,3 +1,4 @@
+import { inventoryAge } from './complete-packages-types';
 import { validJournalAISummary } from './journal-ai-types';
 import type { JournalAISummary } from './journal-ai-types';
 import { validHealthView } from './health-types';
@@ -16,10 +17,10 @@ export function incidentScope(incident: HealthIncident): Exclude<InvestigationSc
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fields = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).length === keys.length && keys.every(key => Object.hasOwn(v, key));
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) >= 0 && Number(v) <= 2500;
-export function validInvestigationsView(v: unknown, scope: InvestigationScope, offset: number): v is InvestigationsView {
+export function validInvestigationsView(v: unknown, scope: InvestigationScope, offset: number, oldestUnseen = false): v is InvestigationsView {
     if (!record(v) || !fields(v, ['schemaVersion', 'serverNow', 'scope', 'offset', 'total', 'counts', 'devices', 'items']) || v.schemaVersion !== 'tracebolt.investigations.v1' || v.scope !== scope || v.offset !== offset || !count(v.total)) return false;
     if (typeof v.serverNow !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(v.serverNow) || !Number.isFinite(Date.parse(v.serverNow)) || Number(v.serverNow.slice(0, 4)) < 1970 || new Date(Date.parse(v.serverNow)).toISOString().slice(0, 19) !== v.serverNow.slice(0, 19)) return false;
-    if (!record(v.counts) || !fields(v.counts, ['open', 'recovered', 'closed', 'all']) || !Object.values(v.counts).every(count) || Number(v.counts.open) + Number(v.counts.recovered) + Number(v.counts.closed) !== v.counts.all || v.total !== v.counts[scope]) return false;
+    if (!record(v.counts) || !fields(v.counts, ['open', 'recovered', 'closed', 'all']) || !Object.values(v.counts).every(count) || Number(v.counts.open) + Number(v.counts.recovered) + Number(v.counts.closed) !== v.counts.all || (oldestUnseen ? scope !== 'open' || v.total > Number(v.counts.open) : v.total !== v.counts[scope])) return false;
     if (!Array.isArray(v.devices) || v.devices.length > 25 || !Array.isArray(v.items) || v.items.length !== Math.min(50, Math.max(0, v.total - offset))) return false;
     const devices = new Map<string, HealthView>(), seen = new Set<string>(), openKeys = new Set<string>();
     if (Number(v.counts.all) > v.devices.length * 100) return false;
@@ -28,11 +29,14 @@ export function validInvestigationsView(v: unknown, scope: InvestigationScope, o
         devices.set(device.deviceId, device);
     }
     if (Number(v.counts.open) > [...devices.values()].reduce((sum, device) => sum + device.checks.length, 0)) return false;
+    let previous: HealthIncident | null = null;
     for (const item of v.items) {
         if (!record(item) || !fields(item, ['deviceId', 'incident', ...(Object.hasOwn(item, 'analysis') ? ['analysis'] : []), ...(Object.hasOwn(item, 'journalAI') ? ['journalAI'] : [])]) || typeof item.deviceId !== 'string' || !record(item.incident)) return false;
         const device = devices.get(item.deviceId);
         if (!device || !validHealthView({ ...device, incidents: [item.incident] }, item.deviceId) || typeof item.incident.id !== 'string' || !/^health_[a-f0-9]{16}$/.test(item.incident.id)) return false;
         const incident = item.incident as unknown as HealthIncident;
+        if (oldestUnseen && (incident.acknowledgedAt !== null || previous && inventoryAge(incident.openedAt, previous.openedAt) < 0)) return false;
+        previous = incident;
         if (Object.hasOwn(item, 'analysis') && !validInvestigationAnalysis(item.analysis, incident, v.serverNow)) return false;
         if (Object.hasOwn(item, 'journalAI') && !validJournalAISummary(item.journalAI)) return false;
         const key = `${item.deviceId}:${incident.id}`;
