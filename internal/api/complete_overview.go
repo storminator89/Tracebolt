@@ -157,9 +157,8 @@ func (h *operatorHandler) completeOverview(w http.ResponseWriter, r *http.Reques
 			fail(w, 409, "overview_not_configured", "Complete overview is not configured.")
 			return
 		}
-		devices, err := h.app.devices()
-		if err != nil {
-			h.app.internal(w)
+		devices, ok := h.app.readDevices(w, r)
+		if !ok {
 			return
 		}
 		for _, d := range devices {

@@ -55,9 +55,8 @@ func (h *operatorHandler) journal(w http.ResponseWriter, r *http.Request) {
 			fail(w, 409, "journal_not_configured", "On-demand journals require the complete profile and separate local consent.")
 			return
 		}
-		devices, e := h.app.devices()
-		if e != nil {
-			h.app.internal(w)
+		devices, ok := h.app.readDevices(w, r)
+		if !ok {
 			return
 		}
 		for _, d := range devices {

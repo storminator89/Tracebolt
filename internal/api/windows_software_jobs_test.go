@@ -83,7 +83,9 @@ func newSoftwareAPIFixture(t *testing.T, caps []operatorauth.Capability) softwar
 	}
 	app.mu.Lock()
 	app.lanOnly = true
-	app.lanDevices = func() ([]model.Device, error) { return []model.Device{{ID: namedDeviceID, Platform: "windows"}}, nil }
+	app.lanDevices = func(context.Context) ([]model.Device, error) {
+		return []model.Device{{ID: namedDeviceID, Platform: "windows"}}, nil
+	}
 	app.mu.Unlock()
 	h := &operatorHandler{app: app, auth: auth, origin: "https://manager.invalid", authority: "manager.invalid", cookieName: operatorauth.CookieName, windowsSoftwareJobs: m}
 	return softwareAPIFixture{h, session, a, selection, namedDeviceID, "software_" + strings.Repeat("6", 32)}

@@ -154,7 +154,7 @@ func newWindowsUpdateCommitFixture(t *testing.T, ttl time.Duration, checks ...fu
 	app := setup(t)
 	app.mu.Lock()
 	app.lanOnly = true
-	app.lanDevices = func() ([]model.Device, error) {
+	app.lanDevices = func(context.Context) ([]model.Device, error) {
 		return []model.Device{{ID: snapshot.Approval.DeviceID, Platform: "windows"}}, nil
 	}
 	app.mu.Unlock()

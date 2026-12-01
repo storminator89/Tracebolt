@@ -104,7 +104,7 @@ func newJournalHandlerFixture(t *testing.T) *journalHandlerFixture {
 	rootPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: issuer.RootDER()}))
 	registry, err := lantrust.NewRegistry(ctx, []byte(issuerPEM), lantrust.NewMemoryStore())
 	check(err)
-	handler, err := api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: origin, Auth: auth, Registry: registry, InsecureHTTPTest: true, Enrollment: f.service, EnrollmentBootstrap: api.EnrollmentBootstrap{SchemaVersion: "tracebolt.enrollment-bootstrap.v2", ManagerInstanceID: cfg.Binding.InstanceID, Profile: cfg.Binding.Profile, EnrollmentOrigin: origin, AgentOrigin: "http://127.0.0.1:19893", CollectionProfile: cfg.Binding.CollectionProfile, IssuerRootPEM: rootPEM, IssuerPEM: issuerPEM}, Devices: func() ([]model.Device, error) { return f.service.Devices(ctx, f.now()) }})
+	handler, err := api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: origin, Auth: auth, Registry: registry, InsecureHTTPTest: true, Enrollment: f.service, EnrollmentBootstrap: api.EnrollmentBootstrap{SchemaVersion: "tracebolt.enrollment-bootstrap.v2", ManagerInstanceID: cfg.Binding.InstanceID, Profile: cfg.Binding.Profile, EnrollmentOrigin: origin, AgentOrigin: "http://127.0.0.1:19893", CollectionProfile: cfg.Binding.CollectionProfile, IssuerRootPEM: rootPEM, IssuerPEM: issuerPEM}, Devices: func(ctx context.Context) ([]model.Device, error) { return f.service.Devices(ctx, f.now()) }})
 	check(err)
 	client.handler = handler
 	return client

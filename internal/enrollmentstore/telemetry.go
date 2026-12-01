@@ -200,6 +200,9 @@ func (s *Store) DeviceViews(ctx context.Context) ([]DeviceView, error) {
 	out := []DeviceView{}
 	err := s.transact(ctx, func(t *transaction) error {
 		for _, snapshot := range t.engine.Snapshots() {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if snapshot.Approval.DeviceID == "" {
 				continue
 			}

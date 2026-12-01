@@ -35,9 +35,8 @@ func (h *operatorHandler) systemInventory(w http.ResponseWriter, r *http.Request
 			fail(w, 409, "inventory_not_configured", "System inventory is not configured.")
 			return
 		}
-		devices, e := h.app.devices()
-		if e != nil {
-			h.app.internal(w)
+		devices, ok := h.app.readDevices(w, r)
+		if !ok {
 			return
 		}
 		for _, device := range devices {

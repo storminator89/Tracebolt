@@ -31,9 +31,8 @@ func (h *operatorHandler) resourceHistory(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if h.enrollment == nil {
-		ds, e := h.app.devices()
-		if e != nil {
-			h.app.internal(w)
+		ds, ok := h.app.readDevices(w, r)
+		if !ok {
 			return
 		}
 		for _, d := range ds {

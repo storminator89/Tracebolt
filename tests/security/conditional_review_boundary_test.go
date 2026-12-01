@@ -421,7 +421,7 @@ func TestIndependentConditionalReviewHTTPFreshLineageAuthorityAndSessions(t *tes
 			}
 			current = reviewCatalogRead(t, h, session)
 			before := operationalStoreRows(t, h.f.path)
-			beforeCases, err := cases.Cases()
+			beforeCases, err := cases.Cases(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -432,7 +432,7 @@ func TestIndependentConditionalReviewHTTPFreshLineageAuthorityAndSessions(t *tes
 			conditionalBoundaryNoAuthority(t, *got.Review)
 			// Repeating a read neither rewrites durable observations nor creates cases.
 			_ = get()
-			afterCases, err := cases.Cases()
+			afterCases, err := cases.Cases(context.Background())
 			if err != nil || !reflect.DeepEqual(beforeCases, afterCases) || !bytes.Equal(before, operationalStoreRows(t, h.f.path)) {
 				t.Fatal("review mutated durable facts or cases")
 			}

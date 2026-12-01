@@ -51,9 +51,8 @@ func (s *Server) securityReview(w http.ResponseWriter, r *http.Request) {
 	catalog, _, now := s.catalogState()
 	out := securityReviewView{SchemaVersion: "tracebolt.advisory-review-view.v1", DeviceID: parts[3], ServerNow: now, MaxAgeSeconds: int64(lanstore.SampleMaxAge / time.Second), CollectionStatus: "not_configured"}
 	if provider == nil || profile != enrollmentcrypto.CollectionProfilePackages || slots == nil || catalog == nil {
-		devices, e := s.devices()
-		if e != nil {
-			s.internal(w)
+		devices, ok := s.readDevices(w, r)
+		if !ok {
 			return
 		}
 		for _, d := range devices {

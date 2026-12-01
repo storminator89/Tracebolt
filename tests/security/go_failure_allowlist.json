@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "09681c099d8f586b897926676745f297adfea941cdf0edad73a1def483a3f03a",
+  "goSourceSha256": "3e8b1ea8caebe987954ba980c9c42db3d93c36381e111c2923cf635b97684ecd",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -1104,6 +1104,7 @@
       "TestCustomersAdminSessionCASAndPrivateCatalog",
       "TestDemoOnlyDoesNotAdoptLocalOrDeveloperTelemetry",
       "TestDemoOnlyRejectsMixedStateWithoutChangingIt",
+      "TestDeviceReadsFollowRequestAndSessionLifetime",
       "TestEndpointIdentityFinalOutputRechecksIdentityAndSession",
       "TestEndpointIdentityOperatorGuardsAndBoundedUnknown",
       "TestEndpointIdentityRechecksSessionAfterRead",

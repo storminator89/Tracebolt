@@ -25,7 +25,7 @@ func TestCustomerOrganizationAssignmentPreservesDataAndAuthority(t *testing.T) {
 	outside := source.devices[0]
 	outside.ID, outside.Name = "agent_"+strings.Repeat("e", 32), "Other customer fixture"
 	o.app.mu.Lock()
-	o.app.lanDevices = func() ([]model.Device, error) {
+	o.app.lanDevices = func(context.Context) ([]model.Device, error) {
 		return []model.Device{source.devices[0], outside}, nil
 	}
 	o.app.mu.Unlock()

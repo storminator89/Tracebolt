@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -37,7 +38,7 @@ func TestPrivateLANCARequiresHTTPSApprovalAndPreventsDowngrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	plain := httptest.NewUnstartedServer(nil)
-	handler, err := NewLANOperatorHandler(httpFixture.app, LANOperatorConfig{Origin: "http://" + plain.Listener.Addr().String(), Auth: auth, Registry: httpFixture.registry, InsecureHTTPTest: true, Devices: func() ([]model.Device, error) { return []model.Device{}, nil }})
+	handler, err := NewLANOperatorHandler(httpFixture.app, LANOperatorConfig{Origin: "http://" + plain.Listener.Addr().String(), Auth: auth, Registry: httpFixture.registry, InsecureHTTPTest: true, Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}

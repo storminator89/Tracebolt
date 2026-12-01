@@ -16,7 +16,7 @@ func TestCompleteUpdatesOperatorGuardsAndBoundedUnknown(t *testing.T) {
 	o := newOperatorFixture(t, time.Minute)
 	id := "agent_" + strings.Repeat("1", 32)
 	o.app.mu.Lock()
-	o.app.lanDevices = func() ([]model.Device, error) { return []model.Device{{ID: id}}, nil }
+	o.app.lanDevices = func(context.Context) ([]model.Device, error) { return []model.Device{{ID: id}}, nil }
 	o.app.mu.Unlock()
 	path := "/api/devices/" + id + "/inventory/complete-updates"
 	response, _ := o.call(t, "GET", path, nil, "", nil)
@@ -53,7 +53,10 @@ func TestCompleteUpdatesRechecksSessionAfterRead(t *testing.T) {
 	var active atomic.Bool
 	active.Store(true)
 	app.mu.Lock()
-	app.lanDevices = func() ([]model.Device, error) { active.Store(false); return []model.Device{{ID: id}}, nil }
+	app.lanDevices = func(context.Context) ([]model.Device, error) {
+		active.Store(false)
+		return []model.Device{{ID: id}}, nil
+	}
 	app.mu.Unlock()
 	h := operatorHandler{app: app}
 	r := httptest.NewRequest("GET", "/api/devices/"+id+"/inventory/complete-updates", nil)

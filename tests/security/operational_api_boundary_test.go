@@ -58,7 +58,7 @@ func operationalAPIHTTPFixture(t *testing.T, httpTest bool, collection string) (
 	}
 	h.config.Enrollment = h.f.service
 	h.config.EnrollmentBootstrap.CollectionProfile = collection
-	h.config.Devices = func() ([]model.Device, error) { return h.f.service.Devices(context.Background(), h.f.clock()) }
+	h.config.Devices = func(ctx context.Context) ([]model.Device, error) { return h.f.service.Devices(ctx, h.f.clock()) }
 	h.handler, err = api.NewLANOperatorHandler(h.app, h.config)
 	if err != nil {
 		t.Fatal("fixture operational handler failed")

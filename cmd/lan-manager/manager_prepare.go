@@ -386,8 +386,8 @@ func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material,
 		Auth:                      auth,
 		Registry:                  registry,
 		InsecureHTTPTest:          c.Profile == lanconfig.HTTPTest,
-		Devices: func() ([]model.Device, error) {
-			return trustStore.Devices(context.Background(), registry.List(), time.Now().UTC())
+		Devices: func(ctx context.Context) ([]model.Device, error) {
+			return trustStore.Devices(ctx, registry.List(), time.Now().UTC())
 		},
 	}
 	if enrolledService != nil {
@@ -411,7 +411,9 @@ func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material,
 			operatorConfig.EnrollmentBootstrap.SchemaVersion = "tracebolt.enrollment-bootstrap.renewable.v1"
 			operatorConfig.EnrollmentBootstrap.RenewalPolicy = "same-key-v1"
 		}
-		operatorConfig.Devices = func() ([]model.Device, error) { return enrolledService.Devices(context.Background(), time.Now().UTC()) }
+		operatorConfig.Devices = func(ctx context.Context) ([]model.Device, error) {
+			return enrolledService.Devices(ctx, time.Now().UTC())
+		}
 	}
 	if windowsService != nil {
 		b := windowsService.Binding()
@@ -422,8 +424,8 @@ func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material,
 			operatorConfig.WindowsEnrollmentBootstrap.SchemaVersion = "tracebolt.enrollment-bootstrap.renewable.v1"
 			operatorConfig.WindowsEnrollmentBootstrap.RenewalPolicy = "same-key-v1"
 		}
-		operatorConfig.Devices = func() ([]model.Device, error) {
-			return mergedWindowsDevices(context.Background(), enrolledService, windowsService, time.Now().UTC())
+		operatorConfig.Devices = func(ctx context.Context) ([]model.Device, error) {
+			return mergedWindowsDevices(ctx, enrolledService, windowsService, time.Now().UTC())
 		}
 	}
 	if macosService != nil {
@@ -434,8 +436,8 @@ func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material,
 			operatorConfig.MacOSEnrollmentBootstrap.SchemaVersion = "tracebolt.enrollment-bootstrap.renewable.v1"
 			operatorConfig.MacOSEnrollmentBootstrap.RenewalPolicy = "same-key-v1"
 		}
-		operatorConfig.Devices = func() ([]model.Device, error) {
-			return mergedMacOSDevices(context.Background(), enrolledService, windowsService, macosService, time.Now().UTC())
+		operatorConfig.Devices = func(ctx context.Context) ([]model.Device, error) {
+			return mergedMacOSDevices(ctx, enrolledService, windowsService, macosService, time.Now().UTC())
 		}
 	}
 	if macosInventoryService != nil {
@@ -446,8 +448,8 @@ func prepareManager(m lanconfig.Material, enrollment *enrollmentconfig.Material,
 			operatorConfig.MacOSInventoryEnrollmentBootstrap.SchemaVersion = "tracebolt.enrollment-bootstrap.renewable.v1"
 			operatorConfig.MacOSInventoryEnrollmentBootstrap.RenewalPolicy = "same-key-v1"
 		}
-		operatorConfig.Devices = func() ([]model.Device, error) {
-			return mergedMacOSInventoryDevices(context.Background(), enrolledService, windowsService, macosService, macosInventoryService, time.Now().UTC())
+		operatorConfig.Devices = func(ctx context.Context) ([]model.Device, error) {
+			return mergedMacOSInventoryDevices(ctx, enrolledService, windowsService, macosService, macosInventoryService, time.Now().UTC())
 		}
 	}
 	operator, e := api.NewLANOperatorHandler(app, operatorConfig)

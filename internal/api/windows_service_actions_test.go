@@ -54,7 +54,7 @@ func windowsActionOperator(t *testing.T) (operatorFixture, *windowsActionAPIFixt
 	h := o.server.Config.Handler.(*operatorHandler)
 	h.auth = auth
 	o.app.mu.Lock()
-	o.app.lanDevices = func() ([]model.Device, error) { return []model.Device{{ID: namedDeviceID}}, nil }
+	o.app.lanDevices = func(context.Context) ([]model.Device, error) { return []model.Device{{ID: namedDeviceID}}, nil }
 	o.app.mu.Unlock()
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{93}, 32))
 	at := time.Now().UTC()

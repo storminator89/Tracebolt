@@ -123,9 +123,8 @@ func (h *operatorHandler) linuxCVEAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	out := linuxCVEView{SchemaVersion: "tracebolt.linux-cve-view.v2", DeviceID: parts[3], ServerNow: now, Status: "not_configured", ReasonCodes: []string{"complete_inventory_required"}, Feeds: (&linuxcve.Store{}).View(now)}
 	if state == nil {
-		devices, err := h.app.devices()
-		if err != nil {
-			h.app.internal(w)
+		devices, ok := h.app.readDevices(w, r)
+		if !ok {
 			return
 		}
 		for _, d := range devices {

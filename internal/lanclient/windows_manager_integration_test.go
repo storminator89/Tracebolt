@@ -650,7 +650,7 @@ func testWindowsManagerPipelineOperatorHTTPBoundary(t *testing.T, withVolumes bo
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: f.config.Binding.Origin, Auth: auth, Registry: registry, InsecureHTTPTest: true, Enrollment: primary, EnrollmentBootstrap: bootstrap(primary), WindowsEnrollment: windows, WindowsEnrollmentBootstrap: bootstrap(windows), Devices: func() ([]model.Device, error) {
+	handler, err := api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: f.config.Binding.Origin, Auth: auth, Registry: registry, InsecureHTTPTest: true, Enrollment: primary, EnrollmentBootstrap: bootstrap(primary), WindowsEnrollment: windows, WindowsEnrollmentBootstrap: bootstrap(windows), Devices: func(ctx context.Context) ([]model.Device, error) {
 		return windows.Devices(ctx, windows.Now())
 	}})
 	if err != nil {

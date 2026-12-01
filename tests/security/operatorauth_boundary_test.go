@@ -70,7 +70,7 @@ func TestOperatorRejectsLogoutDuringBodyRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	origin := "https://operator.test"
-	handler, err := api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: origin, Auth: auth, Registry: registry, Devices: func() ([]model.Device, error) { return []model.Device{}, nil }})
+	handler, err := api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: origin, Auth: auth, Registry: registry, Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestOperatorLogoutCancelsOwnedProviderRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	origin := "https://operator.test"
-	handler, err := api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: origin, Auth: auth, Registry: registry, Devices: func() ([]model.Device, error) { return []model.Device{}, nil }})
+	handler, err := api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: origin, Auth: auth, Registry: registry, Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestOperatorHTTPTestProfileIsExplicitAndCookieDistinct(t *testing.T) {
 		t.Fatal(err)
 	}
 	origin := "http://127.0.0.1:18878"
-	config := api.LANOperatorConfig{Origin: origin, Auth: auth, Registry: registry, Devices: func() ([]model.Device, error) { return []model.Device{}, nil }}
+	config := api.LANOperatorConfig{Origin: origin, Auth: auth, Registry: registry, Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil }}
 	if _, err = api.NewLANOperatorHandler(app, config); err == nil {
 		t.Fatal("HTTP accepted without explicit test mode")
 	}
@@ -399,7 +399,7 @@ func TestOperatorSurfaceRealTLSCookieAndCSRFGates(t *testing.T) {
 	}
 	server := httptest.NewUnstartedServer(nil)
 	origin := "https://" + server.Listener.Addr().String()
-	handler, err := api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: origin, Auth: auth, Registry: registry, Devices: func() ([]model.Device, error) { return []model.Device{}, nil }})
+	handler, err := api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: origin, Auth: auth, Registry: registry, Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}

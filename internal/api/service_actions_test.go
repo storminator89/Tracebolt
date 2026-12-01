@@ -18,7 +18,7 @@ import (
 func TestServiceActionDefaultOffAndCapabilityGuards(t *testing.T) {
 	o, _ := namedOperatorFixture(t)
 	o.app.mu.Lock()
-	o.app.lanDevices = func() ([]model.Device, error) { return []model.Device{{ID: namedDeviceID}}, nil }
+	o.app.lanDevices = func(context.Context) ([]model.Device, error) { return []model.Device{{ID: namedDeviceID}}, nil }
 	o.app.mu.Unlock()
 	path := "/api/devices/" + namedDeviceID + "/service-actions"
 	if r, _ := o.call(t, "GET", path, nil, "", nil); r.StatusCode != 401 {

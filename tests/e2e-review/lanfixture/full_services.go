@@ -209,8 +209,8 @@ func newFullServicesFixture(origin, dir string, config *api.LANOperatorConfig) (
 	fsMust(f.apply(windowsfullservices.Message{SchemaVersion: windowsfullservices.MessageVersion, Operation: "scope", DeviceID: f.snap.Approval.DeviceID, Consent: f.consent}))
 	f.offset.Store(0) // Remaining operations, sessions and expiry use the real clock.
 	fsMust(f.sample("replace"))
-	config.Devices = func() ([]model.Device, error) {
-		rows, e := f.service.Devices(context.Background(), f.now())
+	config.Devices = func(ctx context.Context) ([]model.Device, error) {
+		rows, e := f.service.Devices(ctx, f.now())
 		for i := range rows {
 			rows[i].Name = "Synthetic complete Win32 service fixture"
 		}

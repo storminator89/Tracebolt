@@ -90,7 +90,7 @@ func newOperatorFixture(t *testing.T, ttl time.Duration) operatorFixture {
 		t.Fatal("fixture auth failed")
 	}
 	server := httptest.NewUnstartedServer(nil)
-	handler, err := NewLANOperatorHandler(app, LANOperatorConfig{Origin: "https://" + server.Listener.Addr().String(), Auth: auth, Registry: registry, Devices: func() ([]model.Device, error) { return []model.Device{}, nil }})
+	handler, err := NewLANOperatorHandler(app, LANOperatorConfig{Origin: "https://" + server.Listener.Addr().String(), Auth: auth, Registry: registry, Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil }})
 	if err != nil {
 		t.Fatal("fixture operator boundary failed")
 	}

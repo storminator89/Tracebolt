@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"localrmm/internal/fixtures"
 	"localrmm/internal/model"
@@ -89,8 +90,8 @@ func TestDemoOnlyRejectsExistingStateBeforeSeeding(t *testing.T) {
 	if err = seedDevelopmentFixtures(db, true, time.Now()); err == nil {
 		t.Fatal("mixed database was accepted")
 	}
-	devices, _ := db.Devices()
-	cases, _ := db.Cases()
+	devices, _ := db.Devices(context.Background())
+	cases, _ := db.Cases(context.Background())
 	if len(devices) != 1 || devices[0].ID != "existing-real" || len(cases) != 0 {
 		t.Fatal("rejected startup inserted fixtures into existing state")
 	}

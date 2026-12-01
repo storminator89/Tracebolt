@@ -209,7 +209,7 @@ func TestLinuxCVEOperatorGuardsAndDisabledProfile(t *testing.T) {
 	o := newOperatorFixture(t, 0)
 	id := "agent_" + strings.Repeat("1", 32)
 	o.app.mu.Lock()
-	o.app.lanDevices = func() ([]model.Device, error) { return []model.Device{{ID: id}}, nil }
+	o.app.lanDevices = func(context.Context) ([]model.Device, error) { return []model.Device{{ID: id}}, nil }
 	o.app.mu.Unlock()
 	path := "/api/devices/" + id + "/security/cves"
 	if r, _ := o.call(t, "GET", path, nil, "", nil); r.StatusCode != 401 {

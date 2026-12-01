@@ -143,7 +143,9 @@ func newCompleteReviewFixture(t *testing.T, name string) completeReviewFixture {
 	h.cookieName = operatorauth.CookieName
 	h.windowsActions = actions
 	h.app.lanOnly = true
-	h.app.lanDevices = func() ([]model.Device, error) { return []model.Device{{ID: row.DeviceID, Platform: "windows"}}, nil }
+	h.app.lanDevices = func(context.Context) ([]model.Device, error) {
+		return []model.Device{{ID: row.DeviceID, Platform: "windows"}}, nil
+	}
 	return completeReviewFixture{serviceReviewAPIFixture: serviceReviewAPIFixture{handler: h, session: session, key: row.Key, device: row.DeviceID}, full: f, action: actions, op: op}
 }
 func (f completeReviewFixture) path() string {

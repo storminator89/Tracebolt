@@ -290,7 +290,7 @@ func TestApplicationCheckSettingsUnavailableExternalAndConstructorBinding(t *tes
 			if err != nil {
 				t.Fatal(err)
 			}
-			c := LANOperatorConfig{ApplicationCheckSettings: s, Origin: o.server.URL, Auth: h.auth, Registry: o.registry, Devices: func() ([]model.Device, error) { return []model.Device{}, nil }}
+			c := LANOperatorConfig{ApplicationCheckSettings: s, Origin: o.server.URL, Auth: h.auth, Registry: o.registry, Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil }}
 			if mismatch == "both" {
 				c.ApplicationChecks = applicationcheck.New(applicationcheck.Config{})
 			}

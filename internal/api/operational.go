@@ -42,9 +42,8 @@ func (s *Server) operationalView(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, view)
 		return
 	}
-	devices, e := s.devices()
-	if e != nil {
-		s.internal(w)
+	devices, ok := s.readDevices(w, r)
+	if !ok {
 		return
 	}
 	for _, d := range devices {

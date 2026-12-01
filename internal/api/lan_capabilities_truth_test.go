@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"localrmm/internal/enrollmentcrypto"
 	"localrmm/internal/model"
@@ -82,7 +83,7 @@ func TestLANCapabilitiesRenewalPolicyComesFromEnrollment(t *testing.T) {
 		t.Fatal("configured renewal policy missing from capabilities")
 	}
 	h := f.server.Config.Handler.(*operatorHandler)
-	if _, err := NewLANOperatorHandler(f.app, LANOperatorConfig{Origin: f.server.URL, Auth: h.auth, Registry: f.registry, Devices: func() ([]model.Device, error) { return []model.Device{}, nil }}); err != nil {
+	if _, err := NewLANOperatorHandler(f.app, LANOperatorConfig{Origin: f.server.URL, Auth: h.auth, Registry: f.registry, Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil }}); err != nil {
 		t.Fatal(err)
 	}
 	if f.app.automaticCertificateRenewal || f.app.guidedEnrollment {

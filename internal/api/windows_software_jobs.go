@@ -205,9 +205,8 @@ func (h *operatorHandler) writeWindowsSoftwareJobs(w http.ResponseWriter, r *htt
 	}
 	manager := h.windowsSoftwareManager(device)
 	if manager == nil {
-		devices, e := h.app.devices()
-		if e != nil {
-			h.app.internal(w)
+		devices, ok := h.app.readDevices(w, r)
+		if !ok {
 			return
 		}
 		found := false

@@ -153,7 +153,9 @@ func newServiceReviewAPIFixture(t *testing.T, capability bool) serviceReviewAPIF
 	actions := &serviceReviewActionFixture{windowsActionAPIFixture: windowsActionAPIFixture{record: record, at: source.now, key: private}, source: source}
 	app.mu.Lock()
 	app.lanOnly = true
-	app.lanDevices = func() ([]model.Device, error) { return []model.Device{{ID: in.DeviceID, Platform: "windows"}}, nil }
+	app.lanDevices = func(context.Context) ([]model.Device, error) {
+		return []model.Device{{ID: in.DeviceID, Platform: "windows"}}, nil
+	}
 	app.mu.Unlock()
 	handler := &operatorHandler{app: app, auth: auth, origin: "https://manager.invalid", authority: "manager.invalid", cookieName: operatorauth.CookieName, windowsActions: actions}
 	return serviceReviewAPIFixture{handler, session, source, actions, key, in.DeviceID}

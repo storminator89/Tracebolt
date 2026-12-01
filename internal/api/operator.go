@@ -63,7 +63,7 @@ type LANOperatorConfig struct {
 	Origin                   string
 	Auth                     *operatorauth.Manager
 	Registry                 *lantrust.Registry
-	Devices                  func() ([]model.Device, error)
+	Devices                  func(context.Context) ([]model.Device, error)
 	// InsecureHTTPTest is a separate, explicitly opted-in plaintext profile.
 	InsecureHTTPTest             bool
 	Enrollment                   *enrollmentservice.Service
