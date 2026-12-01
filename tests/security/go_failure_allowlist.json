@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "4afcf443d1a3b865eb83862640621a73e1378efea7b4b920e32c8b5a1184f763",
+  "goSourceSha256": "292f7641127f8ad6676bf23e76bf451816de1b4998d6bd79a5a116370399126a",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -176,6 +176,7 @@
       "TestManagerWriterLeasePreparationFailureReleasesAfterStoreClose",
       "TestManagerWriterLeaseStartupFilesystemCompatibilityOnly",
       "TestOperationalThreeBinaryEnrollmentAndForeground",
+      "TestPackageAdmissionSeparatesLinuxServiceKeyBeforeOpeningState",
       "TestPackagePositiveEvidenceAcceptsBoundedObservations",
       "TestPackagePositiveEvidenceAcceptsMixedOperationalMeasurements",
       "TestPackagePositiveEvidenceAcceptsRealExporterCaps",
