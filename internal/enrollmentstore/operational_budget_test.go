@@ -177,13 +177,21 @@ type operationalBudgetFixture struct {
 
 func populatedOperationalBudget(t testing.TB) operationalBudgetFixture {
 	t.Helper()
+	return populatedOperationalBudgetAt(t, 25)
+}
+
+func populatedOperationalBudgetAt(t testing.TB, retained int) operationalBudgetFixture {
+	t.Helper()
+	if retained < 1 || retained > 25 {
+		t.Fatalf("unsupported retained identity count: %d", retained)
+	}
 	base := newFixture(t)
 	base.config.Binding.CollectionProfile = operational.CollectionProfile
 	base.challenge.CollectionProfile = operational.CollectionProfile
-	base.config.RecordLimit, base.config.InvitationLimit, base.config.PendingLimit = 25, 25, 25
+	base.config.RecordLimit, base.config.InvitationLimit, base.config.PendingLimit = retained, retained, retained
 	out := operationalBudgetFixture{fixture: base, samples: budgetOperationalSamples(t)}
 	out.store = base.open(t, filepath.Join(t.TempDir(), "private", "operational-budget.sqlite"))
-	for k := 1; k <= 25; k++ {
+	for k := 1; k <= retained; k++ {
 		f := base
 		f.requestOffset = k * 100
 		f.challenge.InvitationID = id("invite", k)
@@ -219,10 +227,11 @@ func populatedOperationalBudget(t testing.TB) operationalBudgetFixture {
 func checkOperationalBudget(t testing.TB, f operationalBudgetFixture) int {
 	t.Helper()
 	ctx := context.Background()
+	retained := len(f.identities)
 	total := 0
 	err := f.store.transact(ctx, func(tx *transaction) error {
-		if len(tx.credentials) != 25 || len(tx.operational) != 25 || len(tx.engine.Snapshots()) != 25 {
-			t.Fatal("budget fixture must retain exactly 25 identities")
+		if len(tx.credentials) != retained || len(tx.operational) != retained || len(tx.engine.Snapshots()) != retained {
+			t.Fatalf("budget fixture must retain exactly %d identities", retained)
 		}
 		seenFrames := make(map[string]bool)
 		for device, identity := range f.identities {
@@ -232,7 +241,7 @@ func checkOperationalBudget(t testing.TB, f operationalBudgetFixture) int {
 			}
 			c := tx.credentials[identity.InvitationID]
 			if seenFrames[c.Replay.PayloadHash] {
-				t.Fatal("budget frames must be distinct across all 25 identities")
+				t.Fatal("budget frames must be distinct across retained identities")
 			}
 			seenFrames[c.Replay.PayloadHash] = true
 			frame, err := lanstore.ValidateFrame(c.Frame, c.Replay.ReceivedAt)
@@ -258,7 +267,7 @@ func checkOperationalBudget(t testing.TB, f operationalBudgetFixture) int {
 		}
 		return nil
 	})
-	if err != nil || total != 25*OperationalDeviceQuota || total > OperationalGlobalQuota {
+	if err != nil || total != retained*OperationalDeviceQuota || total > OperationalGlobalQuota {
 		t.Fatal("operational budget verification failed", err)
 	}
 	return total
