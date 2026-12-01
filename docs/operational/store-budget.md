@@ -238,3 +238,39 @@ baseline and 191.854-second strict first-attempt passing run above remain
 unchanged and are not relabeled as results of the newer busy-handling contract.
 Use verbose or JSON test output when recording the aggregate run so its explicit
 first-attempt/busy/retry counts remain reviewable.
+
+## Repeatable mixed load: 1, 10 and 25 retained devices
+
+Run the offline Linux benchmark separately from the correctness suite:
+
+```sh
+go test ./internal/enrollmentstore -run '^$' -bench '^BenchmarkOperationalMixedLoad$' -benchtime=3x -count=1 -benchmem
+```
+
+Each timed batch launches an operational read, an authenticated-store ingest
+of a **new** sequence, and a first-time revocation together on **one manager
+store handle**. Each size starts with six synthetic generations per device
+and a distinct latest frame at the wire limit. A clean, closed temporary seed
+is copied and reopened before each iteration, so a revocation never becomes
+a no-op and an ingest never becomes a replay. Fixture setup, verification
+and cleanup are not timed. No network, external credentials or live device is
+used. At one device all three operations share a target: if revocation commits
+first, the ingest must be rejected. Successful ingests and that one expected
+rejection have separate counts and timings. At 10 and 25 devices the revocation
+uses another device; all three operations must succeed without retry. Every
+batch reads back the resulting sequence and authority.
+
+- Default `ns/op`, bytes and allocations are **per parallel batch**, not per
+  request. Per-operation times include queueing and execution. Pool waits are
+  separately reported using Go's `database/sql.DBStats` deltas across the
+  batch: `pool-waits/batch` is the mean count and `pool-wait-ms/batch` the mean
+  of the **sum** of waiting-request milliseconds. Overlapping waits can exceed
+  batch elapsed time; subtraction does **not** give SQLite transaction hold
+  time. There is no per-call SQLite lock instrumentation.
+- The smoke command reports sample counts and empirical median per outcome.
+  Use `-benchtime=100x` to collect more samples. Nearest-rank p95 is reported
+  only at 20+ samples **per outcome**, p99 only at 100+; those are minimum
+  reporting thresholds, not confidence guarantees or production SLOs. Split
+  one-device outcomes may still lack tails at 100 batches. Separate `-count`
+  runs are not pooled. Record toolchain, hardware, commit and bench flags
+  with any numbers; a fresh store per batch is not a long-lived soak test.

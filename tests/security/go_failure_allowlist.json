@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "65d2d144e93ee9140140d84cd9bb651435a02e107e2b140cdc4a660bf72fbb52",
+  "goSourceSha256": "47be1039d8736496bb39b69070882feaa540abe7abb53846f125dd178b951265",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -2477,6 +2477,7 @@
       "TestManagedReusableFreshStoreAndArtifactRetirement",
       "TestMetadataReadCohortCancellationAndCertificateWait",
       "TestMetadataReadCohortSharesMaintenanceHandoff",
+      "TestMixedLoadQuantile",
       "TestNativePackageRenewalPolicyFailsClosed",
       "TestNetworkContextBackendReviewExpiredPendingHasUnavailableStatus",
       "TestNetworkContextBackendReviewMissingSearchIndexCannotProveAbsence",
