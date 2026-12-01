@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "3cdd786cb9226d0c687e49983e65b74d2bb3c814fb6a8c2b410f9d282227044f",
+  "goSourceSha256": "6e34bfa95a5195d1d2240c746e767d71d4ab26c6be4c9c7a59b1d31744d2dd47",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -3832,6 +3832,7 @@
       "TestProfileValidation",
       "TestProtectedFiles",
       "TestStrictConfigAndSecretDiagnostics",
+      "TestTLSDefaultAppliesBeforeFeatureChecks",
       "TestWindowsManagedMSIConfigurationSeparateDefaultOff",
       "TestWindowsSoftwareJobsConfigurationIsSeparateDefaultOffTLSOnly",
       "TestWindowsUpdateJobsConfigurationIsSeparateDefaultOffTLSOnly"
