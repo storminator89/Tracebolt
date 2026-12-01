@@ -8,12 +8,17 @@ import (
 )
 
 func TestReplacementConnectionKeepsSQLitePolicy(t *testing.T) {
-	for _, profile := range []string{enrollmentcrypto.CollectionProfile, enrollmentcrypto.CollectionProfileComplete} {
+	for _, profile := range []string{
+		enrollmentcrypto.CollectionProfile,
+		enrollmentcrypto.CollectionProfileOperational,
+		enrollmentcrypto.CollectionProfilePackages,
+		enrollmentcrypto.CollectionProfileComplete,
+	} {
 		t.Run(profile, func(t *testing.T) {
 			f := newFixture(t)
 			f.config.Binding.CollectionProfile = profile
 			f.challenge.CollectionProfile = profile
-			if profile == enrollmentcrypto.CollectionProfileComplete {
+			if enrollmentcrypto.ManagedCollectionProfile(profile) {
 				f.config.RecordLimit = 25
 				f.config.InvitationLimit = 25
 				f.config.PendingLimit = 25
@@ -27,9 +32,13 @@ func TestReplacementConnectionKeepsSQLitePolicy(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer conn.Close()
-				for pragma, want := range map[string]int{
+				pragmas := map[string]int{
 					"busy_timeout": 5000, "foreign_keys": 1, "trusted_schema": 0, "synchronous": 2,
-				} {
+				}
+				if profile != enrollmentcrypto.CollectionProfileComplete {
+					pragmas["max_page_count"] = 49152
+				}
+				for pragma, want := range pragmas {
 					var got int
 					if err := conn.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil || got != want {
 						t.Errorf("%s = %d, want %d (err: %v)", pragma, got, want, err)
