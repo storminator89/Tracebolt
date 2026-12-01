@@ -102,15 +102,21 @@ func (s *inventorySender) Close() error {
 // 64 purpose operations, including conflict status/recovery operations. Ordinary
 // synchronous OS I/O still needs an external supervisor for a hard deadline.
 func (s *inventorySender) Burst(ctx context.Context) (inventoryReport, error) {
-	r := inventoryReport{Status: "pending_retained"}
 	if s == nil || ctx == nil {
-		return r, ErrConfiguration
+		return inventoryReport{Status: "pending_retained"}, ErrConfiguration
 	}
 	if _, ok := ctx.Deadline(); !ok {
-		return r, ErrConfiguration
+		return inventoryReport{Status: "pending_retained"}, ErrConfiguration
 	}
 	ctx, cancel := context.WithTimeout(ctx, inventoryBurstTimeout)
 	defer cancel()
+	return s.transferBurst(ctx)
+}
+
+// transferBurst advances at most inventoryMaxOperations using the caller's
+// bounded context. Burst is the production entry point and owns the time cap.
+func (s *inventorySender) transferBurst(ctx context.Context) (inventoryReport, error) {
+	r := inventoryReport{Status: "pending_retained"}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.state == nil {
@@ -145,7 +151,7 @@ func (s *inventorySender) Burst(ctx context.Context) (inventoryReport, error) {
 		}
 		a, err := s.state.Allocate(ctx, now)
 		if err != nil {
-			return r, inventoryStateError(ctx)
+			return r, inventoryStateError(ctx, err)
 		}
 		r.Sequence, r.Captured = a.Sequence, true
 		if err := s.capture(ctx, a); err != nil {
@@ -254,8 +260,8 @@ func (s *inventorySender) Burst(ctx context.Context) (inventoryReport, error) {
 	return r, ErrInventoryPending
 }
 
-func inventoryStateError(ctx context.Context) error {
-	if ctx.Err() != nil {
+func inventoryStateError(ctx context.Context, err error) error {
+	if errors.Is(err, inventorystate.ErrCanceled) && ctx.Err() != nil {
 		return ctx.Err()
 	}
 	return ErrState
@@ -282,8 +288,8 @@ func (s *inventorySender) capture(ctx context.Context, a inventorystate.Allocati
 	}
 	if buildErr != nil {
 		reason := inventoryFailureReason(sourceErr, buildErr)
-		if s.state.StageFailure(ctx, a, reason) != nil {
-			return inventoryStateError(ctx)
+		if err := s.state.StageFailure(ctx, a, reason); err != nil {
+			return inventoryStateError(ctx, err)
 		}
 		return nil
 	}
@@ -301,8 +307,8 @@ func (s *inventorySender) capture(ctx context.Context, a inventorystate.Allocati
 			return ErrState
 		}
 	}
-	if s.state.Stage(ctx, a, manifestRaw, rawChunks) != nil {
-		return inventoryStateError(ctx)
+	if err := s.state.Stage(ctx, a, manifestRaw, rawChunks); err != nil {
+		return inventoryStateError(ctx, err)
 	}
 	return nil
 }

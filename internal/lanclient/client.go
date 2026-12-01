@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"localrmm/internal/collector"
 	"localrmm/internal/lanclientstate"
@@ -237,16 +236,32 @@ func runPreparedAttemptWithSystem(ctx context.Context, m Material, state *lancli
 	if inventory == nil {
 		return report, nil
 	}
-	burstCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	status, inventoryErr := inventory.Burst(burstCtx)
-	cancel()
+	return runOptionalInventory(ctx, report, inventory.Burst)
+}
+
+// Keep successful primary telemetry when the optional inventory has used its
+// own budget. Parent cancellation and unrelated transfer errors still surface.
+func runOptionalInventory(ctx context.Context, report Report, burst func(context.Context) (inventoryReport, error)) (Report, error) {
+	burstCtx, cancel := context.WithTimeout(ctx, inventoryBurstTimeout)
+	defer cancel()
+	status, err := burst(burstCtx)
 	report.InventoryStatus = status.Status
 	report.InventorySequence = status.Sequence
 	report.InventoryOperations = uint8(status.Operations)
-	if errors.Is(inventoryErr, ErrInventoryPending) {
-		inventoryErr = nil
+	// Burst returns fixed errors. Never turn a state/receipt failure into a
+	// neutral stop just because the parent was canceled at the same instant.
+	switch err {
+	case nil, ErrInventoryPending, context.Canceled, context.DeadlineExceeded:
+		if ctx.Err() != nil {
+			return report, ctx.Err()
+		}
+	default:
+		return report, err
 	}
-	return report, inventoryErr
+	if err == ErrInventoryPending || (err == context.DeadlineExceeded && burstCtx.Err() == context.DeadlineExceeded) {
+		return report, nil
+	}
+	return report, err
 }
 
 // runUsingState preserves one exclusive ledger lock across foreground attempts.

@@ -325,6 +325,43 @@ func TestRedactionAllFormattingVerbsAndJSON(t *testing.T) {
 		}
 	}
 }
+
+type cancelBeforePack struct {
+	storage
+	cancel context.CancelFunc
+}
+
+func (s cancelBeforePack) publishPack(ctx context.Context, data []byte) error {
+	s.cancel()
+	return s.storage.publishPack(ctx, data)
+}
+
+func TestCancellationBeforePackPublicationKeepsFailureReceiptAvailable(t *testing.T) {
+	s, dir := newFixture(t)
+	a := reserve(t, s)
+	m, chunks := payloads(t, a, 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.inner.store = cancelBeforePack{s.inner.store, cancel}
+	if err := s.Stage(ctx, a, m, chunks); !errors.Is(err, ErrCanceled) {
+		t.Fatalf("pre-publication cancellation: %v", err)
+	}
+	first := next(t, s)
+	if first.Operation != "failure" || first.Sequence != a.Sequence || first.GenerationID != a.GenerationID {
+		t.Fatal("canceled reservation did not retain the failure report")
+	}
+	s = reopen(t, s, dir)
+	if retry := next(t, s); !sameWork(first, retry) {
+		t.Fatal("pending failure changed on restart")
+	}
+	if err := s.Acknowledge(first, receipt(t, first)); err != nil {
+		t.Fatal(err)
+	}
+	if got := reserve(t, s).Sequence; got != a.Sequence+1 {
+		t.Fatalf("reservation reused: got %d", got)
+	}
+}
+
 func TestCancellationAndPublicLimits(t *testing.T) {
 	s, _ := newFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "2e3a36081a2234c05b58c3073f96adff17d8268b8dc5bfd8b92d6e4a3ab59b2d",
+  "goSourceSha256": "200b1437596023dac5af1d8cc9f9e2b0d30730103efa11c7cc97a1f7c6774a84",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -2948,6 +2948,7 @@
       "TestCachedUpdatesStageFaultPhasesNeverRecollectOrExposePrefix",
       "TestCachedUpdatesStatusConflictAndAbortRemainExact",
       "TestCancellationAndPublicLimits",
+      "TestCancellationBeforePackPublicationKeepsFailureReceiptAvailable",
       "TestCollectionTimestampCannotBeRefreshed",
       "TestDurableAttemptCooldownAndAtomicStatusAbort",
       "TestFailureZeroRowsAndInvalidStage",
@@ -3235,9 +3236,11 @@
       "TestInventoryNativeDeadlineDuringTransportKeepsExactBytes",
       "TestInventoryNativeLostFinalizeStatusRetriesExactFinalize",
       "TestInventoryNativeNoDeadlineMissingStateLockAndBinding",
+      "TestInventoryNativePreparedAttemptOrdersMetricsBeforeCapture",
       "TestInventoryNativePreparedAttemptStopsBeforeInventoryOnMetricFailure",
       "TestInventoryNativeRejectsUnsafeResponsesWithoutStatusOrPayloadLeak",
       "TestInventoryNativeTLSAndHTTPExactRestartAll513Rows",
+      "TestInventoryStateErrorPreservesPublicationFailureAtDeadline",
       "TestJournalConsentAdminCreateOnlyAndExistingLedgersUntouched",
       "TestJournalConsentFreshBroadInitializesBothFloorsCreateOnly",
       "TestJournalConsentFreshBroadRejectsEitherExistingDomainAndRetainsChangedAttempt",
@@ -3280,6 +3283,7 @@
       "TestOperationalConfigAndLedgerIsolation",
       "TestOperationalSenderExactRetryAndSignature",
       "TestOperationalSequenceCeilingBeforeCollectionAndPending",
+      "TestOptionalInventoryBudgetPreservesPrimaryResult",
       "TestOriginBindingChangeFailsBeforeNetwork",
       "TestOverviewCanceledOrUnboundedBurstDoesNotCollect",
       "TestOverviewConflictsRequireSectionBoundStrictStatus",
