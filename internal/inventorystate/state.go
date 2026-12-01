@@ -320,7 +320,11 @@ func (s *State) Stage(ctx context.Context, a Allocation, manifest []byte, chunks
 		return ErrCanceled
 	}
 	if e = v.store.publishPack(ctx, pack.raw); e != nil {
-		v.failed = e
+		// ErrCanceled is returned only before creating the temporary pack.
+		// Once publication starts, ErrUncertain or storage errors stay latched.
+		if !errors.Is(e, ErrCanceled) {
+			v.failed = e
+		}
 		return e
 	}
 	// Once publication starts, finish the journal transition even if canceled.

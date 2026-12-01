@@ -25,6 +25,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -288,15 +289,42 @@ func TestInventoryNativeCooldownSurvivesRestartAndClockRollback(t *testing.T) {
 	}
 }
 
+// These large-payload fixtures measure operations, not wall-clock throughput.
+// Bound a hung test by the test runner; production Burst retains both limits.
+func operationBudgetContext(t *testing.T) context.Context {
+	t.Helper()
+	deadline, ok := t.Deadline()
+	if !ok {
+		deadline = time.Now().Add(5 * time.Minute)
+	}
+	ctx, cancel := context.WithDeadline(t.Context(), deadline)
+	t.Cleanup(cancel)
+	return ctx
+}
+
 func TestInventoryNativeBudgetResumesBeforeCapture(t *testing.T) {
 	s, _, calls := inventoryFixture(t, "tls", 8065)
+	ctx := operationBudgetContext(t)
+	first, err := s.transferBurst(ctx)
+	if !errors.Is(err, ErrInventoryPending) || first.Status != "pending_retained" || first.Operations != 64 || first.Sequence != 1 || calls.Load() != 1 {
+		t.Fatal("wrong operation-cap boundary", first, err)
+	}
+	s = reopenInventory(t, s)
+	r, err := s.transferBurst(ctx)
+	if err != nil || r.Status != "acknowledged" || r.Operations != 2 || !r.RetriedPending || r.Sequence != first.Sequence || calls.Load() != 1 {
+		t.Fatal("bounded remainder failed", r, err)
+	}
+}
+
+func TestInventoryNativePreparedAttemptOrdersMetricsBeforeCapture(t *testing.T) {
+	s, _, calls := inventoryFixture(t, "tls", 1)
 	metrics, err := openSenderState(s.material)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer metrics.Close()
 	metricCalls := 0
-	report, err := runPreparedAttempt(context.Background(), s.material, metrics, s, func(ctx context.Context, _ Material, state *lanclientstate.State) (Report, error) {
+	report, err := runPreparedAttempt(t.Context(), s.material, metrics, s, func(ctx context.Context, _ Material, state *lanclientstate.State) (Report, error) {
 		metricCalls++
 		deadline, ok := ctx.Deadline()
 		if !ok || time.Until(deadline) > 20*time.Second || calls.Load() != 0 || state != metrics {
@@ -304,13 +332,75 @@ func TestInventoryNativeBudgetResumesBeforeCapture(t *testing.T) {
 		}
 		return Report{Status: "acknowledged"}, nil
 	})
-	if err != nil || report.InventoryStatus != "pending_retained" || report.InventoryOperations != 64 || calls.Load() != 1 || metricCalls != 1 {
-		t.Fatal("healthy burst cap was converted into scheduler failure", report, err)
+	if err != nil || report.Status != "acknowledged" || report.InventoryStatus != "acknowledged" || report.InventoryOperations != 3 || calls.Load() != 1 || metricCalls != 1 {
+		t.Fatal("wrong prepared-attempt result", report, err)
 	}
-	s = reopenInventory(t, s)
-	r, err := burstInventory(s)
-	if err != nil || r.Status != "acknowledged" || r.Operations != 2 || !r.RetriedPending || calls.Load() != 1 {
-		t.Fatal("bounded remainder failed", r, err)
+}
+
+func TestOptionalInventoryBudgetPreservesPrimaryResult(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want error
+	}{
+		{"child deadline", nil}, {"operation cap", nil},
+		{"parent canceled", context.Canceled}, {"parent deadline", context.DeadlineExceeded},
+		{"unrelated deadline", context.DeadlineExceeded}, {"state failure at deadline", ErrState},
+		{"parent canceled with state failure", ErrState}, {"parent canceled with transport failure", ErrInventoryTransport},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				parent, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				if tc.name == "parent deadline" {
+					var stop context.CancelFunc
+					parent, stop = context.WithTimeout(parent, time.Second)
+					defer stop()
+				}
+				report, err := runOptionalInventory(parent, Report{Status: "acknowledged"}, func(ctx context.Context) (inventoryReport, error) {
+					status := inventoryReport{Status: "pending_retained", Sequence: 5, Operations: 1}
+					switch tc.name {
+					case "operation cap":
+						return status, ErrInventoryPending
+					case "parent canceled":
+						cancel()
+						return status, ErrInventoryPending // parent wins over ordinary pending progress
+					case "parent canceled with state failure":
+						cancel()
+						return status, ErrState
+					case "parent canceled with transport failure":
+						cancel()
+						return status, ErrInventoryTransport
+					case "unrelated deadline":
+						return status, context.DeadlineExceeded
+					}
+					start := time.Now()
+					<-ctx.Done() // virtual time only; no sleeps or transport calls
+					if tc.name != "parent deadline" && time.Since(start) != inventoryBurstTimeout {
+						t.Fatalf("child deadline = %s, want %s", time.Since(start), inventoryBurstTimeout)
+					}
+					if tc.name == "state failure at deadline" {
+						return status, ErrState
+					}
+					return status, ctx.Err()
+				})
+				if !errors.Is(err, tc.want) || report.Status != "acknowledged" || report.InventoryStatus != "pending_retained" || report.InventorySequence != 5 || report.InventoryOperations != 1 {
+					t.Fatalf("report %+v, error %v (want %v)", report, err, tc.want)
+				}
+			})
+		})
+	}
+}
+
+func TestInventoryStateErrorPreservesPublicationFailureAtDeadline(t *testing.T) {
+	ctx, cancel := context.WithDeadline(t.Context(), time.Time{})
+	defer cancel()
+	for _, err := range []error{inventorystate.ErrUncertain, inventorystate.ErrIO, inventorystate.ErrUnsafe, inventorystate.ErrCorrupt, inventorystate.ErrClosed} {
+		if got := inventoryStateError(ctx, err); !errors.Is(got, ErrState) {
+			t.Fatalf("storage error %v became %v", err, got)
+		}
+	}
+	if got := inventoryStateError(ctx, inventorystate.ErrCanceled); !errors.Is(got, context.DeadlineExceeded) {
+		t.Fatalf("clean cancellation became %v", got)
 	}
 }
 

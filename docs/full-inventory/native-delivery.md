@@ -27,8 +27,10 @@ whole lifetime and run the independent periodic metrics first.
 
 The returned report contains only a fixed status, sequence, operation count, and
 whether collection or pending replay occurred. `ErrInventoryPending` means the
-operation budget ended with retained work; normal healthy progress should keep
-the configured cadence, rather than accumulating transport-error backoff.
+operation budget ended with retained work. After successful metrics, reaching
+either the operation cap or the inventory stage’s own deadline preserves the
+normal reporting cadence. Expiration or cancellation of the parent still stops
+the attempt. An uncertain pack publication is a state error, not a timeout.
 Transport, receipt, unresolved conflict, and state errors remain distinct fixed
 errors without raw data, response bodies, OS errors, or credential material.
 

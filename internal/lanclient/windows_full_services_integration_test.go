@@ -108,7 +108,7 @@ func fullServicesLocal(t *testing.T, m Material) *fullServicesMemory {
 func TestWindowsFullServicesRealTLSAndSignedHTTP2049LostACKRestartPages(t *testing.T) {
 	for _, profile := range []string{"tls", "http-test"} {
 		t.Run(profile, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			f := newWindowsManagerFixtureForTransport(t, enrollmentcrypto.CollectionProfileWindowsInventory, "windows", profile)
 			if e := f.store.InitializeWindowsFullServices(ctx); e != nil {
 				t.Fatal(e)
@@ -150,8 +150,14 @@ func TestWindowsFullServicesRealTLSAndSignedHTTP2049LostACKRestartPages(t *testi
 					return nil, e
 				}
 				if m.Operation == "chunk" && m.Index == 3 {
-					receipt, _ := io.ReadAll(response.Body)
+					receipt, readErr := io.ReadAll(response.Body)
 					response.Body.Close()
+					if readErr != nil || response.StatusCode != http.StatusOK {
+						return nil, errors.New("fixture did not receive complete successful acknowledgement")
+					}
+					if _, err := windowsfullservices.DecodeReceipt(receipt, raw); err != nil {
+						t.Fatal("fixture cannot lose an invalid receipt", err)
+					}
 					if !lost {
 						lost = true
 						lostBody = bytes.Clone(raw)
@@ -166,8 +172,8 @@ func TestWindowsFullServicesRealTLSAndSignedHTTP2049LostACKRestartPages(t *testi
 				}
 				return response, nil
 			})
-			report, e := sender.Burst(ctx)
-			if e != windowsfullservices.ErrTransport || report.Status != "pending_retained" || calls != 1 || !lost {
+			report, e := retryFixtureBurstDeadline(t, ctx, sender.Burst, func() bool { return lost })
+			if (e != windowsfullservices.ErrTransport && !errors.Is(e, context.DeadlineExceeded)) || report.Status != "pending_retained" || calls != 1 || !lost {
 				t.Fatal("loss did not retain original capture", report, e, calls)
 			}
 			page, e := f.store.WindowsFullServicesPage(ctx, f.material.config.AgentID, windowsfullservices.Query{Sort: "name-asc", Limit: 100}, time.Now().UTC())
@@ -189,7 +195,7 @@ func TestWindowsFullServicesRealTLSAndSignedHTTP2049LostACKRestartPages(t *testi
 			}
 			defer sender.Close()
 			sender.client = client
-			report, e = sender.Burst(ctx)
+			report, e = retryFixtureBurstDeadline(t, ctx, sender.Burst, func() bool { return false })
 			if e != nil || report.Status != "complete" || !replayed || calls != 1 || report.Sequence != 1 {
 				t.Fatal("restart failed to drain exact pack", report, e)
 			}

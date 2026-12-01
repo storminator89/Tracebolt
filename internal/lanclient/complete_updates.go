@@ -76,8 +76,8 @@ func (s *inventorySender) captureCompleteUpdates(ctx context.Context, a inventor
 		if errors.Is(buildErr, updategeneration.ErrInvalid) {
 			reason = "source_invalid"
 		}
-		if s.state.StageFailure(ctx, a, reason) != nil {
-			return inventoryStateError(ctx)
+		if err := s.state.StageFailure(ctx, a, reason); err != nil {
+			return inventoryStateError(ctx, err)
 		}
 		return nil
 	}
@@ -95,8 +95,8 @@ func (s *inventorySender) captureCompleteUpdates(ctx context.Context, a inventor
 			return ErrState
 		}
 	}
-	if s.state.Stage(ctx, a, raw, rawChunks) != nil {
-		return inventoryStateError(ctx)
+	if err := s.state.Stage(ctx, a, raw, rawChunks); err != nil {
+		return inventoryStateError(ctx, err)
 	}
 	return nil
 }

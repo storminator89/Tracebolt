@@ -299,11 +299,12 @@ func TestCompleteUpdatesSharedBurstLimitAndCompletedRetryEndCapture(t *testing.T
 	s, h, calls, _ := completeUpdatesFixture(t, "tls", cachedupdates.MaxInstalledRows)
 	original := h.clock.now()
 	operations, bursts := 0, 0
+	ctx := operationBudgetContext(t)
 	for {
-		r, e := burstInventory(s)
+		r, e := s.transferBurst(ctx)
 		bursts++
 		operations += r.Operations
-		if r.Operations > inventoryMaxOperations || calls.Load() != 1 || bursts > 1 && !r.RetriedPending {
+		if r.Operations > inventoryMaxOperations || calls.Load() != 1 || r.Sequence != 1 || bursts > 1 && !r.RetriedPending {
 			t.Fatal("bounded retry recaptured or exceeded operation limit", e, r.Operations)
 		}
 		if e == nil {
@@ -312,13 +313,8 @@ func TestCompleteUpdatesSharedBurstLimitAndCompletedRetryEndCapture(t *testing.T
 			}
 			break
 		}
-		// Either cooperative time exhaustion or the operation cap can win under
-		// instrumentation/load. Both must retain exact work and bound this burst.
-		if !errors.Is(e, ErrInventoryPending) && !errors.Is(e, context.DeadlineExceeded) {
-			t.Fatal("unexpected bounded update failure", e)
-		}
-		if errors.Is(e, ErrInventoryPending) && r.Operations != inventoryMaxOperations {
-			t.Fatal("operation cap ended early")
+		if !errors.Is(e, ErrInventoryPending) || r.Status != "pending_retained" || r.Operations != inventoryMaxOperations {
+			t.Fatal("unexpected operation-cap boundary", e, r)
 		}
 		if bursts > updategeneration.MaxGenerationChunks+2 {
 			t.Fatal("bounded transfer made no progress")
