@@ -82,7 +82,7 @@ func TestManagerRequestDrainSharedAdmissionAndPanic(t *testing.T) {
 	}
 }
 
-func TestManagerRequestDrainTimeoutRetainsLeaseWithoutBlockingRun(t *testing.T) {
+func TestManagerRequestDrainPairingTimeoutRetainsLeaseWithoutBlockingRun(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "private-state")
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
@@ -99,7 +99,9 @@ func TestManagerRequestDrainTimeoutRetainsLeaseWithoutBlockingRun(t *testing.T) 
 	unblock := func() { unblockOnce.Do(func() { close(blocked) }) }
 	defer unblock()
 	lastWrite := make(chan struct{})
-	operator := httptest.NewServer(drain.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// This inert listener represents the optional pairing server. It never
+	// binds the product socket or performs any enrollment operation.
+	pairing := httptest.NewServer(drain.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		close(started)
 		// Deliberately ignore connection/context cancellation, as a slow local
 		// settings commit could. No cleanup may race the remaining owned work.
@@ -107,6 +109,8 @@ func TestManagerRequestDrainTimeoutRetainsLeaseWithoutBlockingRun(t *testing.T) 
 		close(lastWrite)
 		_, _ = io.WriteString(w, "synthetic completion")
 	})))
+	defer pairing.Close()
+	operator := httptest.NewServer(drain.Wrap(http.NotFoundHandler()))
 	defer operator.Close()
 	agent := httptest.NewServer(drain.Wrap(http.NotFoundHandler()))
 	defer agent.Close()
@@ -114,14 +118,14 @@ func TestManagerRequestDrainTimeoutRetainsLeaseWithoutBlockingRun(t *testing.T) 
 	defer unblock()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	clientDone := make(chan struct{})
+	clientDone := make(chan error, 1)
 	go func() {
-		defer close(clientDone)
-		request, _ := http.NewRequestWithContext(ctx, http.MethodGet, operator.URL, nil)
+		request, _ := http.NewRequestWithContext(ctx, http.MethodGet, pairing.URL, nil)
 		response, err := http.DefaultClient.Do(request)
 		if err == nil {
 			_ = response.Body.Close()
 		}
+		clientDone <- err
 	}()
 	select {
 	case <-started:
@@ -129,7 +133,7 @@ func TestManagerRequestDrainTimeoutRetainsLeaseWithoutBlockingRun(t *testing.T) 
 		t.Fatal("synthetic loopback request did not start")
 	}
 	begin := time.Now()
-	if err := stopManagerHTTP(operator.Config, agent.Config, drain, 20*time.Millisecond); err != errManagerHTTPDrainIncomplete {
+	if err := stopManagerHTTP(drain, 20*time.Millisecond, operator.Config, agent.Config, pairing.Config); err != errManagerHTTPDrainIncomplete {
 		t.Fatal("unfinished handler was reported as a clean shutdown", err)
 	}
 	if time.Since(begin) > 2*time.Second {
@@ -157,6 +161,14 @@ func TestManagerRequestDrainTimeoutRetainsLeaseWithoutBlockingRun(t *testing.T) 
 		}
 		t.Fatal("timed-out handler lost its writer ownership")
 	}
+	select {
+	case err := <-clientDone:
+		if err == nil || ctx.Err() != nil {
+			t.Fatal("timed-out connection was not terminated while its handler was still active", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("forced connection close did not settle client")
+	}
 	unblock()
 	select {
 	case <-cleaned:
@@ -168,17 +180,95 @@ func TestManagerRequestDrainTimeoutRetainsLeaseWithoutBlockingRun(t *testing.T) 
 		t.Fatal("completed cleanup retained ownership")
 	}
 	_ = other.Close()
+}
+
+func TestManagerRequestDrainGracefullyStopsAllListenersConcurrently(t *testing.T) {
+	drain := newManagerRequestDrain()
+	started, shuttingDown := make(chan struct{}, 2), make(chan struct{}, 3)
+	blocked := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(blocked) }) }
+	defer release()
+	inFlight := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		started <- struct{}{}
+		<-blocked
+		_, _ = io.WriteString(w, "synthetic completion")
+	})
+	fixture := func(handler http.Handler) *httptest.Server {
+		s := httptest.NewServer(drain.Wrap(handler))
+		t.Cleanup(s.Close)
+		s.Config.RegisterOnShutdown(func() { shuttingDown <- struct{}{} })
+		return s
+	}
+	operator, agent, pairing := fixture(inFlight), fixture(http.NotFoundHandler()), fixture(inFlight)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	responses := make(chan error, 2)
+	for _, target := range []*httptest.Server{operator, pairing} {
+		go func() {
+			request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.URL, nil)
+			if err != nil {
+				responses <- err
+				return
+			}
+			response, err := http.DefaultClient.Do(request)
+			if err != nil {
+				responses <- err
+				return
+			}
+			defer response.Body.Close()
+			body, err := io.ReadAll(response.Body)
+			if err == nil && (response.StatusCode != http.StatusOK || string(body) != "synthetic completion") {
+				err = errors.New("admitted request did not complete successfully")
+			}
+			responses <- err
+		}()
+	}
+	for range 2 {
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("inert request did not start")
+		}
+	}
+	stopped := make(chan error, 1)
+	go func() {
+		stopped <- stopManagerHTTP(drain, 5*time.Second, operator.Config, agent.Config, pairing.Config)
+	}()
+	for range 3 {
+		select {
+		case <-shuttingDown:
+		case err := <-stopped:
+			t.Fatal("shutdown completed before all listeners began draining", err)
+		case <-ctx.Done():
+			t.Fatal("not all listeners began shutdown while requests remained active")
+		}
+	}
+	release()
 	select {
-	case <-clientDone:
+	case err := <-stopped:
+		if err != nil || !drain.Drained() {
+			t.Fatal("graceful shutdown did not finish cleanly", err)
+		}
 	case <-ctx.Done():
-		t.Fatal("forced connection close did not settle client")
+		t.Fatal("shutdown did not complete after releasing handlers")
+	}
+	for range 2 {
+		select {
+		case err := <-responses:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-ctx.Done():
+			t.Fatal("graceful shutdown did not settle client")
+		}
 	}
 }
 
 func TestManagerRequestDrainCleanStopCleansSynchronously(t *testing.T) {
 	drain := newManagerRequestDrain()
 	operator, agent := &http.Server{}, &http.Server{}
-	if err := stopManagerHTTP(operator, agent, drain, time.Second); err != nil {
+	if err := stopManagerHTTP(drain, time.Second, operator, agent); err != nil {
 		t.Fatal(err)
 	}
 	closed := false

@@ -55,11 +55,12 @@ because a crashed process's OS lock became available again.
 
 ## Shutdown liveness and retained ownership
 
-Operator and endpoint HTTP handlers share one admission/drain gate. Shutdown
-closes admission atomically; later requests receive a fixed no-store 503 without
-entering authority code. Both servers retain the existing **total five-second
-graceful shutdown budget**. A timeout closes their connections, but connection
-closure alone is never treated as completion of a handler's local work.
+Operator, endpoint and optional local pairing HTTP handlers share one
+admission/drain gate. Shutdown closes admission atomically; later requests
+receive a fixed no-store 503 without entering authority code. The listeners
+shut down concurrently under the existing **total five-second graceful shutdown
+budget**. A timeout closes their connections, but connection closure alone is
+never treated as completion of a handler's local work.
 
 If an admitted handler still runs, shutdown returns a fixed **incomplete** error
 instead of success. There is no additional unbounded handler wait in `run`.
@@ -90,10 +91,12 @@ any durable guard, reconcile a job, retry a settlement or authorize restart.
 Non-GUI source fixtures cover same-/independent-process conflict, isolated child
 crash, close/exec ownership, protected paths/substitution, quarantine precedence,
 filesystem/mechanism classification, startup compatibility, preparation failure
-cleanup and shared HTTP admission. An actual disposable loopback handler ignores
-cancellation past a short fixture shutdown deadline: shutdown reports incomplete,
-the lease remains busy, and cleanup/reacquisition happens only after its last
-owned work finishes. No real manager state, credentials or backup is used.
+cleanup and shared HTTP admission. Inert loopback listeners exercise concurrent
+draining and response completion with an optional third server. A handler for
+that third server ignores cancellation past a short fixture shutdown deadline:
+shutdown reports incomplete, the connection closes but the lease remains busy,
+and cleanup/reacquisition happens only after the handler's last owned work.
+No real pairing socket, manager state, credentials or backup is used.
 
 Native supported-filesystem/container/upgrade/forced-exit acceptance, every
 standalone writer, the complete dependency graph, external custody freeze,

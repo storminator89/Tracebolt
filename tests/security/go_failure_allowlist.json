@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "3ef3978154c997eb962a94afc127cf7d8aa3a1f9e2b12cdadb7e0447c4befbb0",
+  "goSourceSha256": "b5993ce91481ce12947c90aeb21fcb9abf30e78c32fe9055f4170253f062da44",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -169,9 +169,10 @@
       "TestManagerReadinessSlowProbeRetainsRequestDrainOwnership",
       "TestManagerReadinessWorkerEvidenceIsRequired",
       "TestManagerRequestDrainCleanStopCleansSynchronously",
+      "TestManagerRequestDrainGracefullyStopsAllListenersConcurrently",
+      "TestManagerRequestDrainPairingTimeoutRetainsLeaseWithoutBlockingRun",
       "TestManagerRequestDrainPropagatesSettlementError",
       "TestManagerRequestDrainSharedAdmissionAndPanic",
-      "TestManagerRequestDrainTimeoutRetainsLeaseWithoutBlockingRun",
       "TestManagerWriterLeaseBlocksBeforeProfileOrDatabase",
       "TestManagerWriterLeasePreparationFailureReleasesAfterStoreClose",
       "TestManagerWriterLeaseStartupFilesystemCompatibilityOnly",
