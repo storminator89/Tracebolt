@@ -126,15 +126,15 @@ function ageLabel(age: number | null): string {
 function CheckRow({ row, view, elapsedMs, canAnalyze, onAICompleted }: { row: ApplicationCheckRow; view: ApplicationChecksStatus; elapsedMs: number; canAnalyze: boolean; onAICompleted: (history: NetworkReviewHistory) => void }) {
     const [locale] = useLocale();
     const [interruptedAI, setInterruptedAI] = useState(false);
-    const result = projectApplicationCheck(view, row, elapsedMs), tls = isHTTPApplicationCheck(result) ? result.tls : null;
+    const tls = isHTTPApplicationCheck(row) ? row.tls : null;
     const rowHeaderId = `application-check-${row.id}`;
     const kindLabel = isHTTPApplicationCheck(row) ? row.targetScheme === 'http' ? t('HTTP · unverschlüsselt') : 'HTTPS' : row.kind.toUpperCase();
     const certificate = tls === null ? (locale === 'de' ? 'Entfällt' : 'Not applicable') : tls.state === 'not_applicable' ? t('Kein TLS') : tls.state === 'unknown' ? t('Unbekannt') : tls.state === 'expired' ? t('Abgelaufen') : tls.state === 'expiring' ? t('Läuft bald ab') : t('Ablauf > 30 Tage');
     return <tr role="row">
         <th id={rowHeaderId} scope="row" role="rowheader" headers="application-checks-application"><span className="application-id">{row.id}</span><small className={isHTTPApplicationCheck(row) && row.targetScheme === 'http' ? 'application-plaintext' : ''}>{kindLabel}</small></th>
-        <td role="cell" headers={`${rowHeaderId} application-checks-result`}><span className="application-mobile-label" aria-hidden="true">{t(view.schemaVersion === 'tracebolt.application-checks.v2' ? 'Prüfergebnis' : 'HTTP-Ergebnis')}</span><span className="application-cell-value"><span className={`application-result application-${result.state === 'ok' ? 'ok' : result.state === 'unknown' ? 'unknown' : 'failed'}`}>{resultLabel(result)}</span></span></td>
+        <td role="cell" headers={`${rowHeaderId} application-checks-result`}><span className="application-mobile-label" aria-hidden="true">{t(view.schemaVersion === 'tracebolt.application-checks.v2' ? 'Prüfergebnis' : 'HTTP-Ergebnis')}</span><span className="application-cell-value"><span className={`application-result application-${row.state === 'ok' ? 'ok' : row.state === 'unknown' ? 'unknown' : 'failed'}`}>{resultLabel(row)}</span></span></td>
         <td role="cell" headers={`${rowHeaderId} application-checks-certificate`}><span className="application-mobile-label" aria-hidden="true">{t('Blattzertifikat')}</span><span className="application-cell-value"><span className={`application-result application-tls-${tls?.state ?? 'not_applicable'}`} role={tls === null ? 'img' : undefined} aria-label={tls === null ? t('Zertifikat nicht Teil dieser Prüfung') : undefined}>{tls === null ? <><span className="application-certificate-mark">{certificate}</span><span className="application-mobile-certificate" aria-hidden="true">{t('Zertifikat nicht Teil dieser Prüfung')}</span></> : certificate}</span>{tls?.expiresAt && <time className="application-expiry" dateTime={tls.expiresAt} title={new Date(tls.expiresAt).toLocaleString(dateLocale())}>{new Date(tls.expiresAt).toLocaleDateString(dateLocale())}</time>}</span></td>
-        <td role="cell" headers={`${rowHeaderId} application-checks-observed`}><span className="application-mobile-label" aria-hidden="true">{t('Beobachtet')}</span><span className="application-cell-value">{row.observedAt ? <time dateTime={row.observedAt} title={new Date(row.observedAt).toLocaleString(dateLocale())}>{ageLabel(applicationObservationAge(view, row, elapsedMs))}</time> : <span>{t('Unbekannt')}</span>}</span>{canAnalyze && !isHTTPApplicationCheck(result) && result.state !== 'unknown' && <ApplicationNetworkAI key={JSON.stringify(result)} row={result} onCompleted={onAICompleted} onInterrupted={() => setInterruptedAI(true)}/>} {interruptedAI && <p role="status">{t('Die Beobachtung änderte sich während der KI-Anfrage. Daten können bereits übertragen worden sein. Kein Ergebnis übernommen.')}</p>}</td>
+        <td role="cell" headers={`${rowHeaderId} application-checks-observed`}><span className="application-mobile-label" aria-hidden="true">{t('Beobachtet')}</span><span className="application-cell-value">{row.observedAt ? <time dateTime={row.observedAt} title={new Date(row.observedAt).toLocaleString(dateLocale())}>{ageLabel(applicationObservationAge(view, row, elapsedMs))}</time> : <span>{t('Unbekannt')}</span>}</span>{canAnalyze && !isHTTPApplicationCheck(row) && row.state !== 'unknown' && <ApplicationNetworkAI key={JSON.stringify(row)} row={row} onCompleted={onAICompleted} onInterrupted={() => setInterruptedAI(true)}/>} {interruptedAI && <p role="status">{t('Die Beobachtung änderte sich während der KI-Anfrage. Daten können bereits übertragen worden sein. Kein Ergebnis übernommen.')}</p>}</td>
     </tr>;
 }
 // Fixed, reviewed source documentation only. Never derive a link from a target or status.
@@ -157,6 +157,14 @@ const reasonHelp: Partial<Record<ApplicationCheckRow['reason'], TranslationKey>>
     redirect_blocked: 'Weiterleitungen werden nicht verfolgt. Eine freigegebene, direkte Ressource konfigurieren.',
     http_status: 'HTTP-Fehler: Die Ressource antwortete außerhalb von 2xx. Dies ist keine vollständige Anwendungsdiagnose.',
 };
+// Rank the same projected observation the row displays; an old failure must not
+// outlive its evidence. Do not equate a successful check with service health.
+function checkPriority(row: ApplicationCheckRow): 0 | 1 | 2 | 3 {
+    if (row.state === 'unknown') return 2;
+    const certificate = isHTTPApplicationCheck(row) ? row.tls.state : null;
+    if (row.state !== 'ok' || certificate === 'expired') return 0;
+    return certificate === 'expiring' ? 1 : 3;
+}
 function ApplicationChecksContent({ canManage, canAnalyze }: { canManage: boolean; canAnalyze: boolean }) {
     const [locale] = useLocale(), entry = applicationCheckEntryCopy[locale];
     const { snapshot, elapsed, refreshing, locked, notice, refresh } = useApplicationChecks();
@@ -165,7 +173,14 @@ function ApplicationChecksContent({ canManage, canAnalyze }: { canManage: boolea
     useEffect(() => { if (locked || hasLogoutIntent()) setAIHistory(null); }, [locked]);
     const view = snapshot?.view;
     const storageNote = locale === 'de' ? 'Aktueller Status und Prüfbeobachtungen bleiben im Arbeitsspeicher. Nur nach separater Zustimmung werden lokale Vorfallsdaten für 30 Tage gespeichert; keine externen Benachrichtigungen.' : 'Current status and recent check observations stay in memory. Only separately approved local incident metadata is retained for 30 days; no external notifications.';
-    const help = view?.enabled ? [...new Set(view.items.map(row => reasonHelp[projectApplicationCheck(view, row, elapsed).reason]).filter((key): key is TranslationKey => key !== undefined))] : [];
+    const rows = view?.enabled ? view.items.map(raw => {
+        const row = projectApplicationCheck(view, raw, elapsed);
+        return { row, priority: checkPriority(row) };
+    }).sort((a, b) => a.priority - b.priority) : [];
+    const help = [...new Set(rows.map(({ row }) => reasonHelp[row.reason]).filter((key): key is TranslationKey => key !== undefined))];
+    const priorityLabels = locale === 'de' ? ['Jetzt prüfen', 'Demnächst prüfen', 'Unbekannt'] : ['Review now', 'Review soon', 'Unknown'];
+    const counts = [0, 0, 0, 0];
+    for (const { priority } of rows) counts[priority]++;
     return <section className="panel application-checks" aria-labelledby="application-checks-heading">
         <header className="application-checks-heading">
             <h2 id="application-checks-heading">{t('Anwendungsprüfungen')}</h2>
@@ -191,8 +206,10 @@ function ApplicationChecksContent({ canManage, canAnalyze }: { canManage: boolea
             </details>
         </>}
         {view?.enabled && <>
-
-            <div className="application-checks-table"><table role="table"><thead role="rowgroup"><tr role="row"><th id="application-checks-application" scope="col" role="columnheader">{t('Anwendung')}</th><th id="application-checks-result" scope="col" role="columnheader">{t(view.schemaVersion === 'tracebolt.application-checks.v2' ? 'Prüfergebnis' : 'HTTP-Ergebnis')}</th><th id="application-checks-certificate" scope="col" role="columnheader">{t('Blattzertifikat')}</th><th id="application-checks-observed" scope="col" role="columnheader">{t('Beobachtet')}</th></tr></thead><tbody role="rowgroup">{view.items.map(row => <CheckRow key={row.id} row={row} view={view} elapsedMs={elapsed} canAnalyze={canAnalyze} onAICompleted={setAIHistory}/>)}</tbody></table></div>
+            {rows.length > 1 && counts[3] < rows.length && <div className="application-checks-summary" role="group" aria-label={locale === 'de' ? 'Prüfstatus' : 'Check status'}>
+                {priorityLabels.map((label, index) => counts[index] > 0 && <span key={index}>{label}: <strong>{counts[index]}</strong></span>)}
+            </div>}
+            <div className="application-checks-table"><table role="table"><thead role="rowgroup"><tr role="row"><th id="application-checks-application" scope="col" role="columnheader">{t('Anwendung')}</th><th id="application-checks-result" scope="col" role="columnheader">{t(view.schemaVersion === 'tracebolt.application-checks.v2' ? 'Prüfergebnis' : 'HTTP-Ergebnis')}</th><th id="application-checks-certificate" scope="col" role="columnheader">{t('Blattzertifikat')}</th><th id="application-checks-observed" scope="col" role="columnheader">{t('Beobachtet')}</th></tr></thead><tbody role="rowgroup">{rows.map(({ row }) => <CheckRow key={row.id} row={row} view={view} elapsedMs={elapsed} canAnalyze={canAnalyze} onAICompleted={setAIHistory}/>)}</tbody></table></div>
             <ApplicationCheckHistory/>
             <details className="application-checks-details"><summary>{t('Beobachtungsumfang')}</summary>
                 <p>{t(view.schemaVersion === 'tracebolt.application-checks.v1' ? 'HTTP/TLS-Prüfung vom Manager.' : 'Prüfung vom Manager: HTTP/TLS, DNS, TCP.')}</p>
