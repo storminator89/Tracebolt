@@ -51,6 +51,8 @@
     scroll-margin-block-start: var(--space-md);
     margin: 0 0 var(--space-sm);
 }
+.incident-triage-toggle { min-height: 44px; margin-block-end: var(--space-xs); }
+.incident-triage-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .incident-queue-toolbar {
     display: flex;
     flex-wrap: wrap;

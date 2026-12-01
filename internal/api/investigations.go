@@ -128,7 +128,7 @@ func (h *operatorHandler) investigations(w http.ResponseWriter, r *http.Request)
 				view.Counts.Closed++
 			}
 			view.Counts.All++
-			if scope == "all" || scope == bucket {
+			if (scope == "all" || scope == bucket) && (!query.oldestUnseen || incident.AcknowledgedAt == nil) {
 				items = append(items, investigationItem{DeviceID: id, Incident: incident})
 			}
 		}
@@ -137,7 +137,7 @@ func (h *operatorHandler) investigations(w http.ResponseWriter, r *http.Request)
 	// every response rechecks authority and reports its own counts and timestamp.
 	sort.Slice(items, func(i, j int) bool {
 		if !items[i].Incident.OpenedAt.Equal(items[j].Incident.OpenedAt) {
-			return items[i].Incident.OpenedAt.After(items[j].Incident.OpenedAt)
+			return compareInboxOpenedAt(items[i].Incident.OpenedAt, items[j].Incident.OpenedAt, query.oldestUnseen)
 		}
 		if items[i].DeviceID != items[j].DeviceID {
 			return items[i].DeviceID < items[j].DeviceID
@@ -241,8 +241,9 @@ func (h *operatorHandler) investigations(w http.ResponseWriter, r *http.Request)
 }
 
 type investigationQuery struct {
-	scope  string
-	offset int
+	scope        string
+	offset       int
+	oldestUnseen bool
 }
 
 func parseInvestigationQuery(r *http.Request) (investigationQuery, error) {
@@ -272,9 +273,17 @@ func parseInvestigationQuery(r *http.Request) (investigationQuery, error) {
 				return out, health.ErrInvalid
 			}
 			out.offset = n
+		case "sort":
+			if value[0] != oldestUnseenInboxSort {
+				return out, health.ErrInvalid
+			}
+			out.oldestUnseen = true
 		default:
 			return out, health.ErrInvalid
 		}
+	}
+	if out.oldestUnseen && out.scope != "open" {
+		return out, health.ErrInvalid
 	}
 	return out, nil
 }

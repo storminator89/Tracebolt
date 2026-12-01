@@ -1,3 +1,4 @@
+import { inventoryAge } from './complete-packages-types';
 import type { InvestigationItem, InvestigationsView } from './investigations-types';
 import type { WindowsInboxItem, WindowsInboxView } from './windows-complete-incident-inbox-types';
 import { incidentLifecycle } from './incident-timeline-model';
@@ -44,6 +45,16 @@ export function filterIncidentQueue(rows: QueueRow[], platform: QueuePlatform, s
 }
 
 /** Page-local categories, not new source totals or lifecycle state. */
+export function oldestUnseenIncident(rows: QueueRow[]): QueueRow[] {
+    let oldest: QueueRow | null = null;
+    for (const row of rows) {
+        if (row.seenAt !== null || incidentLifecycle(row) !== 'open') continue;
+        const age = oldest ? inventoryAge(row.openedAt, oldest.openedAt) : 0;
+        if (!oldest || age < 0 || age === 0 && row.identity < oldest.identity) oldest = row;
+    }
+    return oldest ? [oldest] : [];
+}
+
 export function incidentQueueLifecycleCounts(rows: QueueRow[]): Record<IncidentLifecycle, number> {
     const counts = { open: 0, recovered: 0, stopped: 0 };
     for (const row of rows) counts[incidentLifecycle(row)]++;

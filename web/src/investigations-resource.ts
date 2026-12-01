@@ -10,10 +10,10 @@ function elapsed(anchor: Anchor): number {
     const mono = performance.now() - anchor.mono, wall = Date.now() - anchor.wall;
     return Number.isFinite(mono) && mono >= 0 && Math.abs(wall - mono) <= 1500 ? mono : Infinity;
 }
-export function useInvestigations(enabled: boolean, sessionKey: string | null, route: string, scope: InvestigationScope = 'open', offset = 0, retainNavigation = false) {
+export function useInvestigations(enabled: boolean, sessionKey: string | null, route: string, scope: InvestigationScope = 'open', offset = 0, retainNavigation = false, oldestUnseen = false) {
     // Navigation is owned by the React route key. Unconditionally suspending on
     // hashchange can deadlock equivalent or rapidly coalesced Back/Forward events.
-    const key = JSON.stringify(retainNavigation ? [sessionKey, scope, offset] : [enabled, sessionKey, route, scope, offset]);
+    const key = JSON.stringify(retainNavigation ? [sessionKey, scope, offset, oldestUnseen] : [enabled, sessionKey, route, scope, offset, oldestUnseen]);
     type Snapshot = { key: string; epoch: number; view: InvestigationsView; anchor: Anchor };
     // Bounded in-memory workspace snapshots. No log bodies or persisted state.
     const retained = useRef(new Map<string, Snapshot>());
@@ -48,9 +48,9 @@ export function useInvestigations(enabled: boolean, sessionKey: string | null, r
                 return true;
             };
             try {
-                const value = await request<unknown>(`/investigations?scope=${scope}&offset=${offset}`, { signal: controller.signal }, INVESTIGATIONS_BYTES);
+                const value = await request<unknown>(`/investigations?scope=${scope}&offset=${offset}${oldestUnseen ? '&sort=oldest-unseen' : ''}`, { signal: controller.signal }, INVESTIGATIONS_BYTES);
                 if (!active()) return;
-                if (!validInvestigationsView(value, scope, offset)) { clear('invalid'); return; }
+                if (!validInvestigationsView(value, scope, offset, oldestUnseen)) { clear('invalid'); return; }
                 const clock = retainNavigation && workspaceClock.current?.sessionKey === sessionKey && workspaceClock.current.epoch === accessEpoch ? workspaceClock.current : null;
                 if (latestServer && Date.parse(value.serverNow) < Date.parse(latestServer) || clock && Date.parse(value.serverNow) < Date.parse(clock.serverNow)) { clear('clock'); return; }
                 // Keep the original age when the server clock has not advanced.
@@ -104,7 +104,7 @@ export function useInvestigations(enabled: boolean, sessionKey: string | null, r
             window.removeEventListener(AUTH_REQUIRED_EVENT, lock); window.removeEventListener('pagehide', suspend); window.removeEventListener('pageshow', show);
             window.removeEventListener('blur', suspend); window.removeEventListener('focus', restore); document.removeEventListener('visibilitychange', visibility);
         };
-    }, [enabled, key, route, scope, offset, retainNavigation]);
+    }, [enabled, key, route, scope, offset, retainNavigation, oldestUnseen]);
     const available = snapshot?.key === key && snapshot.epoch === getProtectedRequestEpoch() && !hasLogoutIntent() && elapsed(snapshot.anchor) <= 45000;
     const view = enabled && available ? ageInvestigations(snapshot.view, elapsed(snapshot.anchor)) : null;
     return { view, counts: available ? snapshot.view.counts : null, readiness: available ? 'ready' as const : failure ? 'unavailable' as const : 'unknown' as const, pending: enabled && pending, failure: enabled ? failure : null, locked, refresh: () => refresh.current() };

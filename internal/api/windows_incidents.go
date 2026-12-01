@@ -22,11 +22,23 @@ type windowsIncidentAuthoritySource interface {
 	WithWindowsIncidentAuthority(context.Context, windowscontact.Input, func(func(time.Time) error) error) error
 }
 
+// Opt-in read preset. Sort is query-only; established inbox response bytes and
+// the original defaults remain unchanged.
+const oldestUnseenInboxSort = "oldest-unseen"
+
+func compareInboxOpenedAt(a, b time.Time, oldestUnseen bool) bool {
+	if oldestUnseen {
+		return a.Before(b)
+	}
+	return a.After(b)
+}
+
 type windowsInboxQuery struct {
-	Scope  string `json:"scope"`
-	Ack    string `json:"ack"`
-	Offset int    `json:"offset"`
-	Limit  int    `json:"limit"`
+	oldestUnseen bool
+	Scope        string `json:"scope"`
+	Ack          string `json:"ack"`
+	Offset       int    `json:"offset"`
+	Limit        int    `json:"limit"`
 }
 type windowsInboxItem struct {
 	Key                 string     `json:"key"`
@@ -87,6 +99,11 @@ func parseWindowsInboxQuery(u *url.URL) (windowsInboxQuery, bool) {
 			q.Scope = v[0]
 		case "ack":
 			q.Ack = v[0]
+		case "sort":
+			if v[0] != oldestUnseenInboxSort {
+				return q, false
+			}
+			q.oldestUnseen = true
 		case "offset", "limit":
 			n, e := strconv.Atoi(v[0])
 			if e != nil || strconv.Itoa(n) != v[0] {
@@ -100,6 +117,9 @@ func parseWindowsInboxQuery(u *url.URL) (windowsInboxQuery, bool) {
 		default:
 			return q, false
 		}
+	}
+	if q.oldestUnseen && (q.Scope != "active" || q.Ack != "unacknowledged") {
+		return q, false
 	}
 	return q, (q.Scope == "active" || q.Scope == "recent" || q.Scope == "resolved" || q.Scope == "all") && (q.Ack == "all" || q.Ack == "acknowledged" || q.Ack == "unacknowledged") && q.Offset >= 0 && q.Offset <= store.MaxWindowsInboxIncidents && q.Limit >= 1 && q.Limit <= 50
 }
@@ -331,7 +351,7 @@ func projectWindowsInbox(snapshot store.WindowsIncidentSnapshot, authority map[s
 		if filtered[i].OpenedAt.Equal(filtered[j].OpenedAt) {
 			return filtered[i].Key < filtered[j].Key
 		}
-		return filtered[i].OpenedAt.After(filtered[j].OpenedAt)
+		return compareInboxOpenedAt(filtered[i].OpenedAt, filtered[j].OpenedAt, q.oldestUnseen)
 	})
 	view.Total = len(filtered)
 	start := min(q.Offset, len(filtered))

@@ -78,9 +78,12 @@ function WorkspaceApp() {
     const [caseScope, setCaseScope] = useState('active');
     const [linuxIncidentOffset, setLinuxIncidentOffset] = useState(0);
     const queueScope = caseScope === 'all' ? 'all' : 'active';
+    const queueKey = JSON.stringify([operator.actorId, operator.expiresAt, route.revision]);
+    const [triageKey, setTriageKey] = useState<string | null>(null);
+    const oldestUnseen = route.view === 'cases' && triageKey === queueKey;
     // One guarded Linux workspace reader owns counts, readiness and source pages.
     // The overview always uses open page one; the queue keeps its exact query.
-    const investigations = useInvestigations(operator.mode === 'lan' && operator.authenticated && (route.view === 'overview' || route.view === 'cases'), operator.expiresAt ?? null, String(fleetRevision), route.view === 'cases' ? queueSourceScopes(queueScope).linux : 'open', route.view === 'cases' ? linuxIncidentOffset : 0, true);
+    const investigations = useInvestigations(operator.mode === 'lan' && operator.authenticated && (route.view === 'overview' || route.view === 'cases'), operator.expiresAt ?? null, String(fleetRevision), route.view === 'cases' && !oldestUnseen ? queueSourceScopes(queueScope).linux : 'open', route.view === 'cases' && !oldestUnseen ? linuxIncidentOffset : 0, true, oldestUnseen);
     const showFleetIdentity = operator.mode === 'lan' && operator.authenticated && (route.view === 'settings' || !!data && (route.view === 'overview' || route.view === 'devices' && !route.id));
     const fleetIdentity = useFleetIdentity(showFleetIdentity, operator.expiresAt ?? null, String(fleetRevision), true);
     const [error, setError] = useState('');
@@ -152,7 +155,7 @@ function WorkspaceApp() {
     const reviewDeviceSetup = () => { setupFocusRequested.current = true; changeView('devices'); };
     const setupAdmin = operator.hasExplicitMetadata === true && operator.loginMode === 'shared';
     const emptyFleet = (withSetup = false) => <FleetEmptyState lan={operator.mode === 'lan'} loading={loading} failed={Boolean(error)} admin={setupAdmin} named={operator.loginMode === 'named'} onSetup={withSetup ? reviewDeviceSetup : undefined}/>;
-    const openInvestigations = () => { setCaseScope('active'); setLinuxIncidentOffset(0); changeView('cases'); };
+    const openInvestigations = () => { setTriageKey(null); setCaseScope('active'); setLinuxIncidentOffset(0); changeView('cases'); };
     const openDevice = (device: Device) => navigate('devices', device.id);
     const openCase = (item: Case) => navigate('cases', item.id);
     const goActivity = (item: ActivityType) => {
@@ -245,7 +248,7 @@ function WorkspaceApp() {
       <main id="main-content" tabIndex={-1} className={`main-content ${route.view === 'cases' && route.id ? 'case-main' : route.view === 'devices' && route.id ? 'device-main' : ''}`}>
         {error && (route.view === 'overview' || route.view === 'devices' && !route.id) && <div className="error-banner" role="alert"><TriangleAlert size={20}/><div><strong>{data ? t("Aktualisierung fehlgeschlagen") : t("Keine Verbindung zum lokalen Manager")}</strong><p>{ui(error)} {data ? t("Die angezeigten Daten stammen aus dem letzten erfolgreichen Abruf.") : t("Es werden keine Ersatz-Demodaten eingeblendet.")}</p></div><button className="button small" onClick={() => void load()} disabled={loading}>{t("Erneut versuchen")}</button></div>}
         {route.view === 'settings' ? <SettingsPage theme={theme} onTheme={setTheme} fleetIdentity={fleetIdentity} investigationReadiness={investigations.readiness} applicationCheckEntry={route.id === applicationCheckSetupId}/>
-        : route.view === 'cases' && operator.mode === 'lan' ? <IncidentWorkQueue key={`incident-work-queue:${operator.actorId}:${operator.expiresAt}:${route.revision}`} devices={data?.devices ?? []} sessionKey={operator.expiresAt ?? null} linux={investigations} scope={queueScope} onScope={setCaseScope} linuxOffset={linuxIncidentOffset} onLinuxPage={setLinuxIncidentOffset}/>
+        : route.view === 'cases' && operator.mode === 'lan' ? <IncidentWorkQueue key={queueKey} devices={data?.devices ?? []} sessionKey={operator.expiresAt ?? null} linux={investigations} scope={queueScope} onScope={setCaseScope} linuxOffset={linuxIncidentOffset} onLinuxPage={setLinuxIncidentOffset} oldestUnseen={oldestUnseen} onOldestUnseen={value => setTriageKey(value ? queueKey : null)}/>
         : route.view === 'cases' && route.id ? <RouteDetailBoundary key={route.id} onBack={() => navigate('cases')} backLabel={t("Alle Untersuchungen")}><CaseDetail id={route.id} onBack={() => navigate('cases')} onDevice={id => navigate('devices', id)} onChanged={() => void load()} onSettings={() => navigate('settings')}/></RouteDetailBoundary>
         : route.view === 'devices' && route.id ? <RouteDetailBoundary key={`${route.id}:${route.revision}`} onBack={() => navigate('devices')} backLabel={locale === 'de' ? 'Zurück zu Geräten' : 'Back to devices'}>
             <DeviceDetail id={route.id} initialTab={route.tab} initialInventorySection={route.inventorySection} initialUnit={route.unit} onSelectRoute={recordDeviceSelection} onClose={() => navigate('devices')} onCase={id => navigate('cases', id)}/>
