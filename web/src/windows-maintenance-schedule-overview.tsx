@@ -1,3 +1,4 @@
+import { useId, useState } from 'react';
 import { useLocale } from './i18n';
 import { WindowsLocalTime } from './windows-local-time';
 import { windowsMaintenanceScheduleState } from './windows-maintenance-schedule-types';
@@ -7,7 +8,9 @@ const copy = {
     en: {
         title: 'Upcoming and active schedules',
         scope: 'Fleet-wide scheduled windows only. Immediate maintenance is shown separately. Device search and group filters do not narrow this list.',
-        pending: 'Upcoming', active: 'Active', unknown: 'Refresh status',
+        pending: 'Upcoming', active: 'Active', unknown: 'Refresh needed',
+        filterLabel: 'Filter by status', allWindows: 'All', noMatch: 'No windows match this status.',
+        shown: (visible: number, total: number) => `${visible} of ${total} windows shown.`,
         empty: 'No upcoming or active scheduled windows in this snapshot.',
         refresh: 'A scheduled start has passed since this read. Refresh schedule to confirm its current state.',
         checked: 'Manager snapshot', starts: 'Starts', ends: 'Ends', view: 'View window',
@@ -17,7 +20,9 @@ const copy = {
     de: {
         title: 'Bevorstehende und aktive Wartungspläne',
         scope: 'Nur geplante Fenster der gesamten Flotte. Sofortige Wartung wird separat angezeigt. Gerätesuche und Gruppenfilter grenzen diese Liste nicht ein.',
-        pending: 'Bevorstehend', active: 'Aktiv', unknown: 'Status aktualisieren',
+        pending: 'Bevorstehend', active: 'Aktiv', unknown: 'Aktualisierung nötig',
+        filterLabel: 'Nach Status filtern', allWindows: 'Alle', noMatch: 'Keine Fenster mit diesem Status.',
+        shown: (visible: number, total: number) => `${visible} von ${total} Fenstern angezeigt.`,
         empty: 'Keine bevorstehenden oder aktiven geplanten Fenster in diesem Stand.',
         refresh: 'Ein geplanter Start ist seit diesem Abruf verstrichen. Wartungsplan aktualisieren, um den aktuellen Zustand zu bestätigen.',
         checked: 'Manager-Stand', starts: 'Beginn', ends: 'Ende', view: 'Fenster ansehen',
@@ -25,6 +30,9 @@ const copy = {
         uncertain: 'Eine Änderung ist unbestätigt. Dies sind gespeicherte Werte, keine Bestätigung dieser Änderung.',
     },
 };
+
+const statusFilters = ['allWindows', 'active', 'pending', 'unknown'] as const;
+type StatusFilter = typeof statusFilters[number];
 
 // Inputs are the existing validated, currently authorized schedule projection.
 // UTC fractional seconds are padded only for ordering, never for presentation.
@@ -54,24 +62,34 @@ export function WindowsMaintenanceScheduleOverview({ view, age, label, isUncerta
     onSelect: (key: string) => void;
 }) {
     const [locale] = useLocale(), c = copy[locale];
+    const [filter, setFilter] = useState<StatusFilter>('allWindows');
+    const resultsId = useId();
     const rows = scheduledMaintenanceOverviewRows(view, age);
+    const counts = { allWindows: rows.length, active: 0, pending: 0, unknown: 0 };
+    for (const row of rows) counts[row.state]++;
+    const visible = filter === 'allWindows' ? rows : rows.filter(row => row.state === filter);
     return <section className="windows-maintenance-schedule-overview" aria-label={c.title}>
         <h3>{c.title}</h3>
         <p>{c.scope}</p>
         <p>{c.checked}: <WindowsLocalTime value={view.serverNow} locale={locale} exact/></p>
-        <p className="windows-maintenance-schedule-counts">{(['active', 'pending', 'unknown'] as const).map(state => <span key={state}>{c[state]}: {rows.filter(row => row.state === state).length}</span>)}</p>
-        {rows.length === 0 ? <p>{c.empty}</p> : <ul className="windows-maintenance-schedule-list" aria-label={c.title} tabIndex={0}>
-            {rows.map(({ target, window, state }) => <li key={`${target.key}:${window.id}`}>
-                <div className="windows-maintenance-label"><strong>{label(target.deviceId)}</strong><span className="windows-maintenance-identity">{target.deviceId}</span><span>{c[target.domain]}</span></div>
-                <div className="windows-maintenance-label-state">
-                    <span className={`windows-maintenance-badge is-${state}`}>{c[state]}</span>
-                    <span>{c.starts}: <WindowsLocalTime value={window.startsAt} locale={locale}/></span>
-                    <span>{c.ends}: <WindowsLocalTime value={window.endsAt} locale={locale}/></span>
-                    {state === 'unknown' && <p>{c.refresh}</p>}
-                    {isUncertain(target) && <p>{c.uncertain}</p>}
-                    <button type="button" className="text-button" disabled={disabled} aria-label={`${c.view}: ${label(target.deviceId)} · ${target.deviceId} · ${c[target.domain]}`} onClick={() => onSelect(target.key)}>{c.view}</button>
-                </div>
-            </li>)}
-        </ul>}
+        <div className="windows-maintenance-schedule-counts" role="group" aria-label={c.filterLabel}>
+            {statusFilters.map(status => <button key={status} type="button" className="button small" aria-pressed={status === filter} aria-controls={resultsId} onClick={() => setFilter(status)}>{c[status]}: {counts[status]}</button>)}
+        </div>
+        <div id={resultsId}>
+            <p className={visible.length ? 'sr-only' : undefined} role="status">{visible.length ? c.shown(visible.length, rows.length) : rows.length ? c.noMatch : c.empty}</p>
+            {visible.length > 0 && <ul key={filter} className="windows-maintenance-schedule-list" aria-label={c.title} tabIndex={0}>
+                {visible.map(({ target, window, state }) => <li key={`${target.key}:${window.id}`}>
+                    <div className="windows-maintenance-label"><strong>{label(target.deviceId)}</strong><span className="windows-maintenance-identity">{target.deviceId}</span><span>{c[target.domain]}</span></div>
+                    <div className="windows-maintenance-label-state">
+                        <span className={`windows-maintenance-badge is-${state}`}>{c[state]}</span>
+                        <span>{c.starts}: <WindowsLocalTime value={window.startsAt} locale={locale}/></span>
+                        <span>{c.ends}: <WindowsLocalTime value={window.endsAt} locale={locale}/></span>
+                        {state === 'unknown' && <p>{c.refresh}</p>}
+                        {isUncertain(target) && <p>{c.uncertain}</p>}
+                        <button type="button" className="text-button" disabled={disabled} aria-label={`${c.view}: ${label(target.deviceId)} · ${target.deviceId} · ${c[target.domain]}`} onClick={() => onSelect(target.key)}>{c.view}</button>
+                    </div>
+                </li>)}
+            </ul>}
+        </div>
     </section>;
 }
