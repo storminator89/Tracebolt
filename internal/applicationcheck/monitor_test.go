@@ -67,6 +67,38 @@ func TestMonitorNilAndDisabledDoNoWork(t *testing.T) {
 	}
 }
 
+func TestMonitorStatusSamplesClockUnderObservationReadLock(t *testing.T) {
+	m := New(monitorConfig())
+	now := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
+	observed := now.Add(-time.Second)
+	status := 200
+	m.items[0] = Result{ID: m.config.targets[0].ID, Scheme: "https", State: "ok", Reason: "http_2xx", ObservedAt: &observed, HTTPStatus: &status}
+	sampled, release := make(chan struct{}), make(chan struct{})
+	m.now = func() time.Time {
+		close(sampled)
+		<-release
+		return now
+	}
+	done := make(chan View, 1)
+	go func() { done <- m.Status() }()
+	<-sampled
+	// If Status samples outside its read lock, a concurrent publication can
+	// replace a row between the clock and the row reads. Force that interleave
+	// when it is possible, without relying on goroutine timing or a sleep.
+	published := m.mu.TryLock()
+	if published {
+		later := now.Add(time.Millisecond)
+		m.items[0].ObservedAt = &later
+		m.mu.Unlock()
+	}
+	close(release)
+	v := <-done
+	item := v.Items[0]
+	if published || !v.ServerNow.Equal(now) || item.ObservedAt == nil || !item.ObservedAt.Equal(observed) || item.State != "ok" || item.HTTPStatus == nil || *item.HTTPStatus != status {
+		t.Fatalf("status clock and rows came from different snapshots: time=%v, row=%+v", v.ServerNow, item)
+	}
+}
+
 func TestMonitorSequentialCompletionBasedCadence(t *testing.T) {
 	m := New(monitorConfig())
 	start := time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC)

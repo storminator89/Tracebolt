@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "6e34bfa95a5195d1d2240c746e767d71d4ab26c6be4c9c7a59b1d31744d2dd47",
+  "goSourceSha256": "3ef3978154c997eb962a94afc127cf7d8aa3a1f9e2b12cdadb7e0447c4befbb0",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -1588,6 +1588,7 @@
       "TestMonitorRejectsConcurrentRunAndCanRestartAfterCancellation",
       "TestMonitorSequentialCompletionBasedCadence",
       "TestMonitorSnapshotCopiesAllPointers",
+      "TestMonitorStatusSamplesClockUnderObservationReadLock",
       "TestParseConfigBoundsBindingAndOmission",
       "TestParseConfigExternalSchemasWithoutIO",
       "TestProbeCancellation",
