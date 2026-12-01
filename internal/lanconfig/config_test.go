@@ -113,6 +113,79 @@ func TestLoadConfigReadsOnlyTheStrictConfiguration(t *testing.T) {
 	}
 }
 
+func TestTLSDefaultAppliesBeforeFeatureChecks(t *testing.T) {
+	dir := t.TempDir()
+	path := func(name string) string { return filepath.Join(dir, name) }
+	base := Config{
+		SchemaVersion:  SchemaVersion,
+		OperatorListen: "127.0.0.1:8080", AgentListen: "127.0.0.1:8081",
+		OperatorOrigin: "https://127.0.0.1:8080", AgentOrigin: "https://127.0.0.1:8081",
+		TLSCertificateFile: path("cert"), TLSPrivateKeyFile: path("key"),
+		AgentClientCAFile: path("ca"), OperatorAuthFile: path("auth"),
+		StateDirectory: path("state"), WebDirectory: path("web"),
+		WindowsInventoryEnabled: true,
+	}
+	features := []struct {
+		name string
+		set  func(*Config)
+	}{
+		{"none", func(*Config) {}},
+		{"macOS basic", func(c *Config) { c.MacOSBasicEnabled = true }},
+		{"macOS inventory", func(c *Config) { c.MacOSInventoryEnabled = true }},
+		{"Windows account updates", func(c *Config) { c.WindowsAccountUpdatesEnabled = true }},
+		{"Windows update jobs", func(c *Config) { c.WindowsUpdateJobsConfigFile = path("update-jobs.json") }},
+		{"Windows software jobs", func(c *Config) { c.WindowsSoftwareJobsConfigFile = path("software-jobs.json") }},
+		{"Windows managed MSI", func(c *Config) { c.WindowsManagedMSIConfigFile = path("managed-msi.json") }},
+	}
+	profiles := []struct {
+		name, profile          string
+		httpFields             bool
+		accept, acceptFeatures bool
+	}{
+		{"omitted", "", false, true, true},
+		{"explicit TLS", TLS, false, true, true},
+		{"explicit HTTP test", HTTPTest, true, true, false},
+		{"omitted with HTTP test fields", "", true, false, false},
+		{"explicit unknown", "typo", false, false, false},
+	}
+	for _, profile := range profiles {
+		for _, feature := range features {
+			t.Run(profile.name+"/"+feature.name, func(t *testing.T) {
+				c := base
+				c.Profile = profile.profile
+				if profile.httpFields {
+					c.OperatorOrigin = "http://127.0.0.1:8080"
+					c.AgentOrigin = "http://127.0.0.1:8081"
+					c.TLSCertificateFile, c.TLSPrivateKeyFile = "", ""
+					c.InsecureHTTPAcknowledged = true
+				}
+				feature.set(&c)
+				raw, err := json.Marshal(struct {
+					Config
+					Profile string `json:"profile,omitempty"`
+				}{c, c.Profile})
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := Parse(raw)
+				if !profile.accept || (feature.name != "none" && !profile.acceptFeatures) {
+					if err != ErrConfiguration {
+						t.Fatalf("want invalid configuration, got %v", err)
+					}
+					return
+				}
+				want := c
+				if c.Profile == "" {
+					want.Profile = TLS
+				}
+				if err != nil || got != want {
+					t.Fatalf("valid configuration did not retain the expected profile and fields: %v", err)
+				}
+			})
+		}
+	}
+}
+
 func TestWindowsUpdateJobsConfigurationIsSeparateDefaultOffTLSOnly(t *testing.T) {
 	base := Config{SchemaVersion: SchemaVersion, Profile: TLS, OperatorListen: "127.0.0.1:8080", AgentListen: "127.0.0.1:8081", OperatorOrigin: "https://manager.invalid:8080", AgentOrigin: "https://manager.invalid:8081", TLSCertificateFile: "/tmp/cert", TLSPrivateKeyFile: "/tmp/key", AgentClientCAFile: "/tmp/ca", OperatorAuthFile: "/tmp/auth", StateDirectory: "/tmp/state", WebDirectory: "/tmp/web", WindowsInventoryEnabled: true}
 	if base.Validate() != nil || base.WindowsUpdateJobsConfigFile != "" {

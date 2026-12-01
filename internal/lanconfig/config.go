@@ -145,6 +145,10 @@ func validListen(raw string) bool {
 	return e == nil && ne == nil && net.ParseIP(h) != nil && n > 0 && n <= 65535 && strconv.Itoa(n) == p
 }
 func (c *Config) Validate() error {
+	// Omission defaults to TLS for both transport and TLS-only features.
+	if c.Profile == "" {
+		c.Profile = TLS
+	}
 	if (c.MacOSBasicEnabled || c.MacOSInventoryEnabled) && c.Profile != TLS {
 		return ErrConfiguration
 	}
@@ -171,9 +175,6 @@ func (c *Config) Validate() error {
 	}
 	if c.SchemaVersion != SchemaVersion {
 		return ErrConfiguration
-	}
-	if c.Profile == "" {
-		c.Profile = TLS
 	}
 	scheme := "https"
 	if c.Profile == HTTPTest {
