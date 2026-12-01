@@ -48,7 +48,7 @@ type Server struct {
 	lanOnly             bool
 	guidedEnrollment    bool
 	insecureHTTPTest    bool
-	lanDevices          func() ([]model.Device, error)
+	lanDevices          func(context.Context) ([]model.Device, error)
 	lanOperational      func(context.Context, string, time.Time) (enrollmentstore.OperationalView, error)
 	lanPackages         func(context.Context, string, time.Time) (enrollmentstore.PackageView, error)
 	aiCollectionProfile string
@@ -174,15 +174,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.static(w, r)
 }
-func (s *Server) devices() ([]model.Device, error) {
+func (s *Server) devices(ctx context.Context) ([]model.Device, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	provider := s.lanDevices
 	demoOnly := s.demoOnly
 	s.mu.RUnlock()
 	if provider != nil {
-		return provider()
+		return provider(ctx)
 	}
-	ds, err := s.store.Devices()
+	ds, err := s.store.Devices(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -190,6 +193,22 @@ func (s *Server) devices() ([]model.Device, error) {
 		return ds, nil
 	}
 	return append(ds, s.sampleDevice()), nil
+}
+
+// Keep device-backed reads tied to the HTTP request and the LAN session that
+// admitted them. A canceled or stale session takes precedence over a store
+// error, and a provider finishing concurrently with revocation cannot return
+// its snapshot unchecked.
+func (s *Server) readDevices(w http.ResponseWriter, r *http.Request) ([]model.Device, bool) {
+	devices, err := s.devices(r.Context())
+	if !operatorStillActive(w, r) {
+		return nil, false
+	}
+	if err != nil {
+		s.internal(w)
+		return nil, false
+	}
+	return devices, true
 }
 func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
@@ -237,14 +256,16 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		}
 		write(w, 200, map[string]any{"mode": s.mode(), "version": model.Version, "syntheticFleet": true, "demoOnly": s.demoOnlyEnabled(), "realCollector": s.collectorDescription(), "remoteEnrollment": false, "shellExecution": false, "aiConnected": false, "aiConfigured": s.aiConfigured(), "managedPreview": s.managedPreviewEnabled(), "persistence": "SQLite", "limitations": s.developmentLimitations()})
 	case "/api/devices":
-		ds, e := s.devices()
-		if e != nil {
-			s.internal(w)
+		ds, ok := s.readDevices(w, r)
+		if !ok {
 			return
 		}
 		write(w, 200, map[string]any{"items": ds, "total": len(ds)})
 	case "/api/cases":
-		cs, e := s.store.Cases()
+		cs, e := s.store.Cases(r.Context())
+		if !operatorStillActive(w, r) {
+			return
+		}
 		if e != nil {
 			s.internal(w)
 			return
@@ -254,14 +275,15 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		bs := rules.Runbooks()
 		write(w, 200, map[string]any{"items": bs, "total": len(bs)})
 	case "/api/overview":
-		ds, e := s.devices()
-		if e != nil {
-			s.internal(w)
+		ds, ok := s.readDevices(w, r)
+		if !ok {
 			return
 		}
-		cs, e := s.store.Cases()
+		cs, e := s.store.Cases(r.Context())
 		if e != nil {
-			s.internal(w)
+			if operatorStillActive(w, r) {
+				s.internal(w)
+			}
 			return
 		}
 		stats := model.Stats{TotalDevices: len(ds)}
@@ -289,7 +311,9 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		if len(activity) > 12 {
 			activity = activity[:12]
 		}
-		write(w, 200, model.Overview{Product: "Tracebolt", Mode: s.mode(), DemoOnly: s.demoOnlyEnabled(), GeneratedAt: time.Now().UTC(), Stats: stats, Devices: ds, Cases: cs, Activity: activity})
+		if operatorStillActive(w, r) {
+			write(w, 200, model.Overview{Product: "Tracebolt", Mode: s.mode(), DemoOnly: s.demoOnlyEnabled(), GeneratedAt: time.Now().UTC(), Stats: stats, Devices: ds, Cases: cs, Activity: activity})
+		}
 	default:
 		if strings.HasPrefix(p, "/api/devices/") && strings.HasSuffix(p, "/security/review") {
 			s.securityReview(w, r)
@@ -313,9 +337,8 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 				fail(w, 404, "not_found", "Device not found.")
 				return
 			}
-			ds, e := s.devices()
-			if e != nil {
-				s.internal(w)
+			ds, ok := s.readDevices(w, r)
+			if !ok {
 				return
 			}
 			for _, d := range ds {

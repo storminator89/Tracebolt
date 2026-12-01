@@ -148,8 +148,8 @@ func (s *Store) Seed(devices []model.Device, cases []model.Case) error {
 	}
 	return tx.Commit()
 }
-func (s *Store) Devices() ([]model.Device, error) {
-	rows, err := s.db.Query("SELECT body FROM devices ORDER BY rowid LIMIT 1000")
+func (s *Store) Devices(ctx context.Context) ([]model.Device, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT body FROM devices ORDER BY rowid LIMIT 1000")
 	if err != nil {
 		return nil, err
 	}
@@ -168,8 +168,8 @@ func (s *Store) Devices() ([]model.Device, error) {
 	}
 	return out, rows.Err()
 }
-func (s *Store) Cases() ([]model.Case, error) {
-	rows, err := s.db.Query("SELECT body FROM cases ORDER BY rowid LIMIT 1000")
+func (s *Store) Cases(ctx context.Context) ([]model.Case, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT body FROM cases ORDER BY rowid LIMIT 1000")
 	if err != nil {
 		return nil, err
 	}

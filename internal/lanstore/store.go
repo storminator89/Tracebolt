@@ -237,10 +237,16 @@ func (s *Store) SaveObservation(ctx context.Context, agent lantrust.Agent, seque
 func (s *Store) Devices(ctx context.Context, agents []lantrust.Agent, now time.Time) ([]model.Device, error) {
 	result := []model.Device{}
 	for _, agent := range agents {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		metric := model.Metric{Unit: "%", Quality: "unknown", Source: "Awaiting authenticated agent observation"}
 		d := model.Device{ID: agent.ID, Name: agent.Label, Platform: "unknown", OS: "Awaiting agent", Site: "Local network", Group: "Managed devices", Source: "lan", Status: "unknown", AgentVersion: "unknown", CPU: metric, Memory: metric, Disk: metric, Uptime: "Unknown", Tags: []string{"lan", "read-only"}, Capabilities: []model.Capability{}, Evidence: []model.Evidence{}, Trend: []float64{}, CaseIDs: []string{}}
 		var raw, receivedText string
 		err := s.db.QueryRowContext(ctx, "SELECT body,received_at FROM lan_samples WHERE agent_id=?", agent.ID).Scan(&raw, &receivedText)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if err == nil {
 			if json.Unmarshal([]byte(raw), &d) != nil {
 				return nil, ErrStorage
@@ -285,6 +291,9 @@ func (s *Store) Devices(ctx context.Context, agents []lantrust.Agent, now time.T
 		}
 		d.Capabilities = append(d.Capabilities, model.Capability{ID: "agent_identity", Name: "Agent certificate identity", Status: trust, Detail: detail})
 		result = append(result, d)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return result, nil
 }

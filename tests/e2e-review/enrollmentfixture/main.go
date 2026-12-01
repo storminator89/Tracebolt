@@ -212,7 +212,7 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	operator := api.LANOperatorConfig{Origin: cfg.Binding.Origin, Auth: auth, Registry: registry, InsecureHTTPTest: true, Devices: func() ([]model.Device, error) { return service.Devices(context.Background(), time.Now()) }}
+	operator := api.LANOperatorConfig{Origin: cfg.Binding.Origin, Auth: auth, Registry: registry, InsecureHTTPTest: true, Devices: func(ctx context.Context) ([]model.Device, error) { return service.Devices(ctx, time.Now()) }}
 	if *enabled {
 		operator.Enrollment = service
 		operator.EnrollmentBootstrap = api.EnrollmentBootstrap{SchemaVersion: enrollmentclient.BootstrapVersion, ManagerInstanceID: cfg.Binding.InstanceID, Profile: "http-test", EnrollmentOrigin: cfg.Binding.Origin, AgentOrigin: "http://127.0.0.1:19890", CollectionProfile: cfg.Binding.CollectionProfile, ServerCAPEM: "", IssuerRootPEM: rootPEM, IssuerPEM: issuerPEM}

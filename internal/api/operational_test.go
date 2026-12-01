@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"localrmm/internal/enrollmentstore"
@@ -36,7 +37,7 @@ func TestManagedSourcePolicyCannotBeRelabeledForAIExport(t *testing.T) {
 		s.mu.Lock()
 		s.aiCollectionProfile = "managed-operations-v1"
 		s.mu.Unlock()
-		cases, e := s.store.Cases()
+		cases, e := s.store.Cases(context.Background())
 		if e != nil {
 			t.Fatal(e)
 		}

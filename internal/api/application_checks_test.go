@@ -131,7 +131,7 @@ func TestApplicationCheckStatusIsAnInertRedactedSnapshot(t *testing.T) {
 	existing := o.server.Config.Handler.(*operatorHandler)
 	handler, err := NewLANOperatorHandler(o.app, LANOperatorConfig{
 		ApplicationChecks: monitor, Origin: o.server.URL, Auth: existing.auth, Registry: o.registry,
-		Devices: func() ([]model.Device, error) { return []model.Device{}, nil },
+		Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -181,7 +181,7 @@ func TestApplicationCheckOperatorConstructorRejectsMismatchedBinding(t *testing.
 			app := setup(t)
 			handler, err := NewLANOperatorHandler(app, LANOperatorConfig{
 				ApplicationChecks: monitor, Origin: o.server.URL, Auth: existing.auth, Registry: o.registry,
-				Devices: func() ([]model.Device, error) { return []model.Device{}, nil },
+				Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil },
 			})
 			if handler != nil || !errors.Is(err, applicationcheck.ErrConfiguration) {
 				t.Fatal("operator adopted monitor for a different binding", err)

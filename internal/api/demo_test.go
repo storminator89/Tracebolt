@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"localrmm/internal/model"
 	"localrmm/internal/telemetry"
@@ -82,7 +83,7 @@ func TestDemoOnlyRejectsMixedStateWithoutChangingIt(t *testing.T) {
 				t.Fatal("mixed state accepted as a pure demonstration")
 			}
 			if kind == "device" {
-				rows, _ := base.store.Devices()
+				rows, _ := base.store.Devices(context.Background())
 				if len(rows) != 8 {
 					t.Fatal("rejection changed existing devices")
 				}

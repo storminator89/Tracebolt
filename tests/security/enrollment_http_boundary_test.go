@@ -87,7 +87,7 @@ func independentEnrollmentHTTPNew(t *testing.T, httpTest, failSigner bool) *inde
 	if !httpTest {
 		bootstrap.ServerCAPEM = string(ca.pem)
 	}
-	h.config = api.LANOperatorConfig{Origin: h.origin, Auth: h.auth, Registry: registry, Devices: func() ([]model.Device, error) { return []model.Device{}, nil }, InsecureHTTPTest: httpTest, Enrollment: h.f.service, EnrollmentBootstrap: bootstrap}
+	h.config = api.LANOperatorConfig{Origin: h.origin, Auth: h.auth, Registry: registry, Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil }, InsecureHTTPTest: httpTest, Enrollment: h.f.service, EnrollmentBootstrap: bootstrap}
 	h.handler, err = api.NewLANOperatorHandler(h.app, h.config)
 	if err != nil {
 		t.Fatal("valid enrollment HTTP boundary rejected")

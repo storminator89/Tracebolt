@@ -136,9 +136,8 @@ func (h *operatorHandler) writeServiceActions(w http.ResponseWriter, r *http.Req
 	view := serviceActionView{SchemaVersion: "tracebolt.service-action-view.v1", DeviceID: device, ServerNow: now, Reason: "not_configured", Services: []serviceActionTarget{}}
 	// Even the unavailable response resolves the device instead of inventing it.
 	if h.actions == nil {
-		devices, e := h.app.devices()
-		if e != nil {
-			h.app.internal(w)
+		devices, ok := h.app.readDevices(w, r)
+		if !ok {
 			return
 		}
 		found := false

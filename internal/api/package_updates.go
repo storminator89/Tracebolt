@@ -61,7 +61,7 @@ func (h *operatorHandler) packageUpdates(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if read {
-		if !h.packageUpdateDevice(w, device) {
+		if !h.packageUpdateDevice(w, r, device) {
 			return
 		}
 		var view packageupdate.View
@@ -91,7 +91,7 @@ func (h *operatorHandler) packageUpdates(w http.ResponseWriter, r *http.Request)
 	}
 	// Never retain the session lease across client I/O or device reads.
 	release()
-	if !h.packageUpdateDevice(w, device) {
+	if !h.packageUpdateDevice(w, r, device) {
 		return
 	}
 	var prepare packageupdate.PrepareRequest
@@ -155,10 +155,9 @@ func (h *operatorHandler) packageUpdates(w http.ResponseWriter, r *http.Request)
 	}
 	write(w, 200, view)
 }
-func (h *operatorHandler) packageUpdateDevice(w http.ResponseWriter, device string) bool {
-	devices, e := h.app.devices()
-	if e != nil {
-		h.app.internal(w)
+func (h *operatorHandler) packageUpdateDevice(w http.ResponseWriter, r *http.Request, device string) bool {
+	devices, ok := h.app.readDevices(w, r)
+	if !ok {
 		return false
 	}
 	for _, d := range devices {

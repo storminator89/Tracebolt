@@ -283,9 +283,8 @@ func (h *operatorHandler) writeWindowsUpdateJobs(w http.ResponseWriter, r *http.
 	}
 	manager := h.windowsUpdateManager(device)
 	if manager == nil {
-		devices, e := h.app.devices()
-		if e != nil {
-			h.app.internal(w)
+		devices, ok := h.app.readDevices(w, r)
+		if !ok {
 			return
 		}
 		found := false

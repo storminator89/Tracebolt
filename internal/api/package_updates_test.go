@@ -25,7 +25,7 @@ func packageOperatorFixture(t *testing.T, caps ...operatorauth.Capability) opera
 	}
 	o.server.Config.Handler.(*operatorHandler).auth = auth
 	o.app.mu.Lock()
-	o.app.lanDevices = func() ([]model.Device, error) { return []model.Device{{ID: namedDeviceID}}, nil }
+	o.app.lanDevices = func(context.Context) ([]model.Device, error) { return []model.Device{{ID: namedDeviceID}}, nil }
 	o.app.mu.Unlock()
 	return o
 }

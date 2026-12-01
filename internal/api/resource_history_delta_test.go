@@ -94,7 +94,7 @@ func TestResourceHistoryDeltaOuterOperatorAdmission(t *testing.T) {
 	o := newOperatorFixture(t, time.Minute)
 	id := namedDeviceID
 	o.app.mu.Lock()
-	o.app.lanDevices = func() ([]model.Device, error) { return []model.Device{{ID: id}}, nil }
+	o.app.lanDevices = func(context.Context) ([]model.Device, error) { return []model.Device{{ID: id}}, nil }
 	o.app.mu.Unlock()
 	path := "/api/devices/" + id + "/resource-history"
 	if r, _ := o.call(t, "GET", path+"?afterSequence=1", nil, "", nil); r.StatusCode != 401 {

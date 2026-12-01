@@ -24,6 +24,9 @@ func (s *Service) Devices(ctx context.Context, now time.Time) ([]model.Device, e
 	macosContacts := make(map[string]enrollmentstore.MacOSInventoryContact, len(views))
 	renewals := make(map[string]enrollmentstore.RenewalView, len(views))
 	for _, view := range views {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		snapshots = append(snapshots, view.Snapshot)
 		if view.MacOSInventoryContact != nil {
 			macosContacts[view.Snapshot.Approval.DeviceID] = *view.MacOSInventoryContact
@@ -39,6 +42,9 @@ func (s *Service) Devices(ctx context.Context, now time.Time) ([]model.Device, e
 	}
 	result := []model.Device{}
 	for _, snapshot := range snapshots {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		id := snapshot.Approval.DeviceID
 		if id == "" {
 			continue

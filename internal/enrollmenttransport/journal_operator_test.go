@@ -86,7 +86,7 @@ func journalOperatorFixtureNew(t *testing.T, f *fixture, h *Ingress) *journalOpe
 	if o.profile == "tls" {
 		bootstrap.ServerCAPEM = string(root)
 	}
-	o.handler, e = api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: o.origin, Auth: auth, Registry: registry, Devices: func() ([]model.Device, error) { return o.service.Devices(context.Background(), now()) }, InsecureHTTPTest: o.profile == "http-test", Enrollment: o.service, EnrollmentBootstrap: bootstrap})
+	o.handler, e = api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: o.origin, Auth: auth, Registry: registry, Devices: func(ctx context.Context) ([]model.Device, error) { return o.service.Devices(ctx, now()) }, InsecureHTTPTest: o.profile == "http-test", Enrollment: o.service, EnrollmentBootstrap: bootstrap})
 	if e != nil {
 		t.Fatal(e)
 	}

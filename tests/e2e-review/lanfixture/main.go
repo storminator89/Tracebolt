@@ -91,7 +91,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	operatorConfig := api.LANOperatorConfig{Origin: "http://" + *listen, Auth: auth, Registry: registry, InsecureHTTPTest: true, Devices: func() ([]model.Device, error) { return []model.Device{contract.Device}, nil }}
+	operatorConfig := api.LANOperatorConfig{Origin: "http://" + *listen, Auth: auth, Registry: registry, InsecureHTTPTest: true, Devices: func(context.Context) ([]model.Device, error) { return []model.Device{contract.Device}, nil }}
 	var complete *fullServicesFixture
 	if *fullServices {
 		complete, err = newFullServicesFixture(operatorConfig.Origin, filepath.Dir(*db), &operatorConfig)

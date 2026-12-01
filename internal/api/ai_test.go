@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"localrmm/internal/analysis"
@@ -288,9 +289,9 @@ func TestAITimeoutAndInvalidProviderResponsesAreExplicit(t *testing.T) {
 
 func TestAIConfiguredProviderIsNotPersistedIntoCases(t *testing.T) {
 	s := setup(t)
-	before, _ := s.store.Cases()
+	before, _ := s.store.Cases(context.Background())
 	configure(t, s, "http://127.0.0.1:11434/v1", "fake-key-nopersist")
-	after, _ := s.store.Cases()
+	after, _ := s.store.Cases(context.Background())
 	a, _ := json.Marshal(before)
 	b, _ := json.Marshal(after)
 	if string(a) != string(b) {

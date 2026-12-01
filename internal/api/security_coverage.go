@@ -148,9 +148,8 @@ func (s *Server) securityCoverage(w http.ResponseWriter, r *http.Request) {
 		}
 		view = actual
 	} else {
-		devices, e := s.devices()
-		if e != nil {
-			s.internal(w)
+		devices, ok := s.readDevices(w, r)
+		if !ok {
 			return
 		}
 		found := false

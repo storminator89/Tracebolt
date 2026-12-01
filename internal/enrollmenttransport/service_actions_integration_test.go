@@ -156,7 +156,7 @@ func actionOperatorNew(t *testing.T, f *fixture, manager *actionmanager.Manager,
 	if f.config.Binding.Profile == "tls" {
 		bootstrap.ServerCAPEM = string(root)
 	}
-	handler, e := api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: origin, Auth: auth, Registry: registry, Devices: func() ([]model.Device, error) { return service.Devices(ctx, time.Now().UTC()) }, InsecureHTTPTest: f.config.Binding.Profile == "http-test", Enrollment: service, EnrollmentBootstrap: bootstrap, ServiceActions: manager})
+	handler, e := api.NewLANOperatorHandler(app, api.LANOperatorConfig{Origin: origin, Auth: auth, Registry: registry, Devices: func(ctx context.Context) ([]model.Device, error) { return service.Devices(ctx, time.Now().UTC()) }, InsecureHTTPTest: f.config.Binding.Profile == "http-test", Enrollment: service, EnrollmentBootstrap: bootstrap, ServiceActions: manager})
 	if e != nil {
 		t.Fatal(e)
 	}

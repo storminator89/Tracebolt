@@ -181,7 +181,7 @@ func newWindowsEventOperatorFixtureWithIssuerLifetime(t *testing.T, named bool, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := NewLANOperatorHandler(o.app, LANOperatorConfig{Origin: o.server.URL, Auth: auth, Registry: o.registry, Devices: func() ([]model.Device, error) { return []model.Device{}, nil }, Enrollment: linux, EnrollmentBootstrap: linuxBootstrap, WindowsEnrollment: service, WindowsEnrollmentBootstrap: windowsBootstrap})
+	handler, err := NewLANOperatorHandler(o.app, LANOperatorConfig{Origin: o.server.URL, Auth: auth, Registry: o.registry, Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil }, Enrollment: linux, EnrollmentBootstrap: linuxBootstrap, WindowsEnrollment: service, WindowsEnrollmentBootstrap: windowsBootstrap})
 	if err != nil {
 		t.Fatal("configured operator boundary", err)
 	}

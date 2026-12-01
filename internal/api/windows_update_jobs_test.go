@@ -103,7 +103,9 @@ func newUpdateAPIFixture(t *testing.T, caps []operatorauth.Capability, schedulin
 	}
 	app.mu.Lock()
 	app.lanOnly = true
-	app.lanDevices = func() ([]model.Device, error) { return []model.Device{{ID: namedDeviceID, Platform: "windows"}}, nil }
+	app.lanDevices = func(context.Context) ([]model.Device, error) {
+		return []model.Device{{ID: namedDeviceID, Platform: "windows"}}, nil
+	}
 	app.mu.Unlock()
 	h := &operatorHandler{app: app, auth: auth, origin: "https://manager.invalid", authority: "manager.invalid", cookieName: operatorauth.CookieName, windowsUpdateJobs: m}
 	return updateAPIFixture{s, h, session, a, selection, namedDeviceID, "update_" + strings.Repeat("6", 32)}

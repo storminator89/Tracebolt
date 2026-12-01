@@ -172,7 +172,7 @@ func TestNamedCapabilitySeamRequiresCSRFCurrentSessionAndServerActor(t *testing.
 
 func TestNamedHTTPTestKeepsSeparateCookieAndPlaintextWarning(t *testing.T) {
 	o, auth := namedOperatorFixture(t)
-	h, err := NewLANOperatorHandler(o.app, LANOperatorConfig{Origin: "http://operator.test", Auth: auth, Registry: o.registry, InsecureHTTPTest: true, Devices: func() ([]model.Device, error) { return []model.Device{}, nil }})
+	h, err := NewLANOperatorHandler(o.app, LANOperatorConfig{Origin: "http://operator.test", Auth: auth, Registry: o.registry, InsecureHTTPTest: true, Devices: func(context.Context) ([]model.Device, error) { return []model.Device{}, nil }})
 	if err != nil {
 		t.Fatal("named HTTP-test handler rejected")
 	}

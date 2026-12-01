@@ -26,9 +26,8 @@ func (h *operatorHandler) endpointIdentity(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if h.enrollment == nil || h.enrollment.Binding().CollectionProfile != enrollmentcrypto.CollectionProfileComplete {
-		devices, e := h.app.devices()
-		if e != nil {
-			h.app.internal(w)
+		devices, ok := h.app.readDevices(w, r)
+		if !ok {
 			return
 		}
 		for _, d := range devices {
