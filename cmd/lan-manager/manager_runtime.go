@@ -149,8 +149,14 @@ func runManager(ctx context.Context, m lanconfig.Material, enrollment *enrollmen
 		}()
 		defer func() { stopMaintenance(); <-maintenanceDone }()
 	}
-	operators, agents := server(drain.Wrap(p.operator)), server(drain.Wrap(p.agent))
-	results := make(chan error, 3)
+	type endpoint struct {
+		listener net.Listener
+		handler  http.Handler
+	}
+	endpoints := []endpoint{
+		{listener: operator, handler: p.operator},
+		{listener: agent, handler: p.agent},
+	}
 	if localPairing {
 		if p.localPairing == nil || m.Config.StateDirectory != "/data/state" {
 			return errors.New("local pairing requires a supported guided HTTP test Docker manager")
@@ -159,13 +165,18 @@ func runManager(ctx context.Context, m lanconfig.Material, enrollment *enrollmen
 		if pairingErr != nil {
 			return pairingErr
 		}
-		pairing := server(drain.Wrap(p.localPairing))
 		defer listener.Close()
-		defer pairing.Close()
-		go func() { results <- pairing.Serve(listener) }()
+		endpoints = append(endpoints, endpoint{listener: listener, handler: p.localPairing})
 	}
-	go func() { results <- operators.Serve(operator) }()
-	go func() { results <- agents.Serve(agent) }()
+	// Start accepting only after all configured listeners have opened. Use the
+	// same server set to stop every ingress, including optional local pairing.
+	servers := make([]*http.Server, 0, len(endpoints))
+	results := make(chan error, len(endpoints))
+	for _, ingress := range endpoints {
+		srv := server(drain.Wrap(ingress.handler))
+		servers = append(servers, srv)
+		go func() { results <- srv.Serve(ingress.listener) }()
+	}
 	if m.Config.Profile == lanconfig.HTTPTest {
 		log.Print("WARNING: UNENCRYPTED LAN TEST. Passwords, sessions and telemetry are exposed. Signed telemetry does not authenticate the server or UI. Use disposable test material.")
 	}
@@ -178,7 +189,7 @@ func runManager(ctx context.Context, m lanconfig.Material, enrollment *enrollmen
 	case <-ctx.Done():
 	case err = <-results:
 	}
-	if shutdownErr := stopManagerHTTP(operators, agents, drain, 5*time.Second); shutdownErr != nil {
+	if shutdownErr := stopManagerHTTP(drain, 5*time.Second, servers...); shutdownErr != nil {
 		return shutdownErr
 	}
 	if err == http.ErrServerClosed {

@@ -12,7 +12,7 @@ import (
 var errManagerHTTPDrainIncomplete = errors.New("manager HTTP shutdown is incomplete; state ownership retained until handlers finish or process exits")
 var errManagerHTTPShutdownInterrupted = errors.New("manager HTTP shutdown required connection termination")
 
-// Both operator and endpoint ingress use the same admission/ownership gate.
+// Every manager HTTP listener uses the same admission/ownership gate.
 // Closing admission and observing zero active handlers share one mutex, so a
 // later request cannot race a drain and regain access to closing state.
 type managerRequestDrain struct {
@@ -96,23 +96,34 @@ func (d *managerRequestDrain) CloseAfterDrain(closeState func() error) error {
 	return d.cleanupErr
 }
 
-// Preserve the existing total graceful-shutdown budget. Timeout closes both
-// servers' connections, but Close is not a handler join. A hung/slow handler
+// Preserve one total graceful-shutdown budget. Timeout closes all servers'
+// connections, but Close is not a handler join. A hung/slow handler
 // therefore produces a fixed failure and cannot release ownership prematurely.
-func stopManagerHTTP(operators, agents *http.Server, drain *managerRequestDrain, budget time.Duration) error {
+func stopManagerHTTP(drain *managerRequestDrain, budget time.Duration, servers ...*http.Server) error {
 	drain.Stop()
 	shutdown, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
-	operatorErr := operators.Shutdown(shutdown)
-	agentErr := agents.Shutdown(shutdown)
-	if operatorErr != nil || agentErr != nil {
-		_ = operators.Close()
-		_ = agents.Close()
+	results := make(chan error, len(servers))
+	for _, srv := range servers {
+		// Stop accepting on every listener and let all admitted requests settle
+		// in parallel. One slow server cannot spend another's grace period.
+		go func() { results <- srv.Shutdown(shutdown) }()
+	}
+	interrupted := false
+	for range servers {
+		if <-results != nil {
+			interrupted = true
+		}
+	}
+	if interrupted {
+		for _, srv := range servers {
+			_ = srv.Close()
+		}
 	}
 	if !drain.Drained() {
 		return errManagerHTTPDrainIncomplete
 	}
-	if operatorErr != nil || agentErr != nil {
+	if interrupted {
 		return errManagerHTTPShutdownInterrupted
 	}
 	return nil
