@@ -200,7 +200,7 @@ describe('loaded-page incident investigation workflow', () => {
         fireEvent.change(screen.getByRole('combobox', { name: locale === 'en' ? 'Episode outcome on loaded pages' : 'Episodenausgang auf geladenen Seiten' }), { target: { value: 'stopped' } });
         expect(queue.querySelectorAll('.incident-queue-entry')).toHaveLength(0);
         fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Refresh work queue' : 'Arbeitsliste aktualisieren' })); expect(onLinuxPage).toHaveBeenCalledWith(0);
-        expect(useWindowsIncidentInbox).toHaveBeenLastCalledWith(true, 'session', false, 'all', 'all', 0, true);
+        expect(useWindowsIncidentInbox).toHaveBeenLastCalledWith(true, 'session', false, 'all', 'all', 0, true, false);
         expect(request).not.toHaveBeenCalled(); expect(mutate).not.toHaveBeenCalled(); expect(windows.acknowledge).not.toHaveBeenCalled();
     });
     it('removes an expanded timeline when its source is cleared and does not invent an empty-success source count', () => {
