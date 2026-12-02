@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"localrmm/internal/actionpermit"
@@ -21,6 +22,8 @@ import (
 )
 
 const ConfigVersion = "tracebolt.windows-prepared-msi-manager-config.v1"
+
+const maxMemberBytes = 8192
 
 var ErrConfiguration = errors.New("windows_software_manager_configuration_invalid")
 
@@ -34,9 +37,39 @@ type Config struct {
 	SetupRegistrationDigest string                     `json:"setupRegistrationDigest,omitempty"`
 }
 
-func validConfig(c Config) bool {
-	return c.Version == ConfigVersion && c.Enabled && windowssoftwarejob.ValidBinding(c.Binding) && filepath.IsAbs(c.PrivateKeyFile) && filepath.Clean(c.PrivateKeyFile) == c.PrivateKeyFile && (!hasSetupReceipt(c) || filepath.IsAbs(c.SetupReceiptFile) && filepath.Clean(c.SetupReceiptFile) == c.SetupReceiptFile && actionpermit.ValidDigest(c.SetupPlanDigest) && actionpermit.ValidDigest(c.SetupRegistrationDigest))
+// A file reference names a possible file, not just a lexically clean path.
+// Symlinks, permissions and file type remain the protected reader’s job.
+func validFileReference(p string) bool {
+	return filepath.IsAbs(p) && filepath.Clean(p) == p && filepath.Dir(p) != p && !strings.ContainsRune(p, 0)
 }
+
+func validConfig(c Config) bool {
+	return c.Version == ConfigVersion && c.Enabled && windowssoftwarejob.ValidBinding(c.Binding) &&
+		validFileReference(c.PrivateKeyFile) && (!hasSetupReceipt(c) || validFileReference(c.SetupReceiptFile) && c.SetupReceiptFile != c.PrivateKeyFile &&
+		actionpermit.ValidDigest(c.SetupPlanDigest) && actionpermit.ValidDigest(c.SetupRegistrationDigest))
+}
+
+// ParseMemberConfig describes one prepared-MSI ledger binding and its key and
+// optional setup receipt references. It performs no I/O. Pass the manager ID
+// of the selected Windows TLS enrollment configuration, never an ID inferred
+// from this document. The references are private metadata, not trusted files.
+// Legacy receipt-free configs need not be canonical; setup receipts bind the
+// exact canonical config. Neither successful parsing nor a digest grants access.
+func ParseMemberConfig(raw []byte, managerID string) (Config, error) {
+	var c Config
+	if len(raw) == 0 || len(raw) > maxMemberBytes || strictManagerObject(raw, &c) != nil ||
+		!validConfig(c) || c.Binding.ManagerID != managerID {
+		return Config{}, ErrConfiguration
+	}
+	if hasSetupReceipt(c) {
+		canonical, err := json.Marshal(c)
+		if err != nil || !bytes.Equal(raw, canonical) {
+			return Config{}, ErrConfiguration
+		}
+	}
+	return c, nil
+}
+
 func Load(ctx context.Context, store *enrollmentstore.Store, path string, forbidden ...ed25519.PublicKey) (*windowssoftwarejob.Manager, error) {
 	return load(ctx, store, path, false, nil, forbidden...)
 }
@@ -44,19 +77,13 @@ func load(ctx context.Context, store *enrollmentstore.Store, path string, regist
 	if store == nil || ctx == nil || path == "" || !filepath.IsAbs(path) || filepath.Clean(path) != path || store.Config().Binding.Profile != "tls" || store.Config().Binding.CollectionProfile != enrollmentcrypto.CollectionProfileWindowsInventory {
 		return nil, ErrConfiguration
 	}
-	raw, e := lanconfig.ReadProtected(path, true, 8192)
+	raw, e := lanconfig.ReadProtected(path, true, maxMemberBytes)
 	if e != nil {
 		return nil, ErrConfiguration
 	}
-	var c Config
-	if strictManagerObject(raw, &c) != nil || !validConfig(c) || c.Binding.ManagerID != store.Config().Binding.InstanceID {
+	c, e := ParseMemberConfig(raw, store.Config().Binding.InstanceID)
+	if e != nil || checkSetupReceipt(c) != nil {
 		return nil, ErrConfiguration
-	}
-	if hasSetupReceipt(c) {
-		canonical, _ := json.Marshal(c)
-		if !bytes.Equal(raw, canonical) || checkSetupReceipt(c) != nil {
-			return nil, ErrConfiguration
-		}
 	}
 	key, e := lanconfig.ReadProtected(c.PrivateKeyFile, true, ed25519.PrivateKeySize)
 	if e != nil || len(key) != ed25519.PrivateKeySize {
@@ -83,7 +110,7 @@ func load(ctx context.Context, store *enrollmentstore.Store, path string, regist
 				return e
 			}
 		}
-		current, e := lanconfig.ReadProtected(path, true, 8192)
+		current, e := lanconfig.ReadProtected(path, true, maxMemberBytes)
 		if e != nil || !bytes.Equal(current, raw) {
 			return ErrConfiguration
 		}
