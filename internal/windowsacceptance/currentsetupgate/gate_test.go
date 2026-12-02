@@ -103,6 +103,10 @@ func currentGateFrameProgressFixture() fixture.CurrentObservation {
 		s.LastFrameSHA256 = strings.Repeat("b", 64)
 		s.Status = "observed"
 		s.Qualities.Denied = 1
+		if s.Scope == "windows-inventory-v1" {
+			s.Frames, s.Samples = o.AcceptedFrames, o.AcceptedFrames
+			s.LastSequence, s.LastFrameSHA256 = o.LastSequence, o.LastFrameSHA256
+		}
 		if s.Kind == "independent" {
 			s.Frames = 2
 			s.Status = "source_failed"
@@ -159,5 +163,44 @@ func TestCurrentGateRetainsUnknownProviderTruth(t *testing.T) {
 		if bad.Ready() {
 			t.Fatal("missing source promoted")
 		}
+	}
+}
+
+func TestCurrentOrdinaryReceiptsDescribeOneFrameStream(t *testing.T) {
+	// Gaps and independent sequences/digests are legitimate: only ordinary
+	// observations are projections of a shared stream.
+	base := currentGateFrameProgressFixture()
+	base.LastSequence = 9
+	base.Sources[0].LastSequence = 9
+	base.Sources[6].LastSequence = 9
+	base.Sources[6].LastFrameSHA256 = strings.Repeat("c", 64)
+	if !base.Ready() {
+		t.Fatal("coherent sparse frame stream rejected")
+	}
+	cases := map[string]func(*fixture.CurrentObservation){
+		"missing mandatory inventory":         func(p *fixture.CurrentObservation) { p.Sources[0] = fixture.ZeroCurrentObservation().Sources[0] },
+		"inventory missed a frame":            func(p *fixture.CurrentObservation) { p.Sources[0].Frames, p.Sources[0].Samples = 1, 1 },
+		"stale inventory sequence":            func(p *fixture.CurrentObservation) { p.Sources[0].LastSequence = 8 },
+		"inventory digest disagrees":          func(p *fixture.CurrentObservation) { p.Sources[0].LastFrameSHA256 = strings.Repeat("c", 64) },
+		"latest ordinary digest disagrees":    func(p *fixture.CurrentObservation) { p.Sources[1].LastSequence = 9 },
+		"earlier ordinary digests disagree":   func(p *fixture.CurrentObservation) { p.Sources[1].LastFrameSHA256 = strings.Repeat("c", 64) },
+		"more frames than positive sequences": func(p *fixture.CurrentObservation) { p.LastSequence, p.Sources[0].LastSequence = 1, 1 },
+		"source has more frames than positive sequences": func(p *fixture.CurrentObservation) {
+			p.AcceptedFrames, p.Sources[0].Frames, p.Sources[0].Samples = 3, 3, 3
+			p.Sources[1].Frames, p.Sources[1].Samples = 2, 2
+		},
+		"older source claims every frame": func(p *fixture.CurrentObservation) {
+			p.Sources[1].Frames, p.Sources[1].Samples, p.Sources[1].LastSequence = 2, 2, 8
+		},
+		"too many distinct ordinary sequences": func(p *fixture.CurrentObservation) { p.Sources[1].LastSequence = 8 },
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := base
+			change(&p)
+			if p.Validate() == nil || p.Ready() {
+				t.Fatal("inconsistent ordinary frame evidence accepted")
+			}
+		})
 	}
 }

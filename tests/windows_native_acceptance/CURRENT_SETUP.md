@@ -69,6 +69,10 @@ validators. At least two accepted ordinary frames, v16 transport and terminal
 observations from all four independent domains are required. Independent sequence,
 original capture/expiry, chunk order/full digest and exact retry checks remain.
 All expected ordinary provider domains must actually appear before protocol pass.
+Inventory is present in every accepted ordinary frame, so its count, last sequence
+and digest must match the receiver totals. Ordinary sources last seen in the same
+frame must name the same digest. Independent captures are not compared on this
+basis; their sequence numbers belong to different streams.
 
 Reported provider qualities are finite counts, original request/frame hashes and
 finite status labels only. Denied, missing, unknown, unsupported, bounded and
