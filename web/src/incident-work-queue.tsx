@@ -12,6 +12,7 @@ import { useWindowsIncidentInbox } from './windows-incident-inbox-resource';
 import { WindowsIncidentReadOnlyRow } from './windows-incident-inbox';
 import { WINDOWS_INCIDENT_PAGE_SIZE } from './windows-incident-inbox-types';
 import { windowsDeviceLabel } from './windows-device-label';
+import { filterQueueCurrentCheck, type QueueCurrentCheck } from './incident-current-check-filter';
 import { IncidentTimeline } from './incident-timeline';
 import { IncidentComparison } from './incident-comparison';
 import { comparisonEpisodes, comparisonSelection, MAX_COMPARISON_EPISODES, toggleComparison } from './incident-comparison-model';
@@ -24,6 +25,7 @@ import './incident-work-queue.css';
 
 const copy = {
     en: {
+        currentCheck: 'Current check', allCurrentChecks: 'All current checks', unknownCurrent: 'Missing or stale', attentionCurrent: 'Needs attention', pendingCurrent: 'Awaiting confirmation', inactiveCurrent: 'Monitoring disabled or removed',
         oldest: 'Oldest unseen', oldestHeading: 'Oldest open, unseen incident', oldestPending: 'Checking incident sources…', oldestPartial: 'Some incident sources are incomplete.', oldestNone: 'No open, unseen incident in the retained records.', oldestUnknown: 'No match in the available records. Some sources are incomplete.',
         compare: 'Compare episode', title: 'Investigations', refresh: 'Refresh work queue', areas: 'Investigation sections', deviceIncidents: 'Device incidents', applicationIncidents: 'Application incidents', sources: 'Sources & monitoring', moreFilters: 'More filters', clear: 'Clear',
         scope: 'Status', lifecycle: 'Episode outcome on loaded pages', allOutcomes: 'All episode outcomes', openOutcome: 'Still open', recoveredOutcome: 'Check recovery or reports resumed', stoppedOutcome: 'Closed without confirmed recovery', search: 'Search loaded incidents', searchHint: 'Search this page by device or check', reset: 'Clear page filters', active: 'Open', all: 'All retained', platform: 'Platform on loaded pages', source: 'Source on loaded pages', seen: 'Seen on loaded pages', allPlatforms: 'Linux and Windows', allSources: 'All sources', allSeen: 'Seen and unseen', acknowledged: 'Seen', unacknowledged: 'Not seen',
@@ -33,6 +35,7 @@ const copy = {
         loading: 'Reading Windows incidents…', failed: 'Windows incidents unavailable or expired. Their counts and rows are unknown.', noLinux: 'No current Linux investigation data.', noWindows: 'No current Windows incident data.', queue: 'Incident work queue', shown: 'On loaded pages', partial: 'Some sources are unavailable. The list is incomplete.', empty: 'No matching incidents on the loaded pages.', incompleteEmpty: 'No matching rows from the available pages. Missing source rows and totals remain unknown.', changed: 'This live page is now empty although matching history remains. Return to its first page.', unavailableTime: 'Not available', unnamed: 'Windows device',
     },
     de: {
+        currentCheck: 'Aktuelle Prüfung', allCurrentChecks: 'Alle aktuellen Prüfungen', unknownCurrent: 'Fehlend oder veraltet', attentionCurrent: 'Aktuell auffällig', pendingCurrent: 'Bestätigung ausstehend', inactiveCurrent: 'Überwachung deaktiviert oder entfernt',
         oldest: 'Ältester ungesehener Vorfall', oldestHeading: 'Ältester offener, ungesehener Vorfall', oldestPending: 'Vorfallquellen werden geprüft …', oldestPartial: 'Einige Vorfallquellen sind unvollständig.', oldestNone: 'Kein offener, ungesehener Vorfall gespeichert.', oldestUnknown: 'Kein Treffer in den verfügbaren Daten. Einige Quellen sind unvollständig.',
         compare: 'Episode vergleichen', title: 'Untersuchungen', refresh: 'Arbeitsliste aktualisieren', areas: 'Untersuchungsbereiche', deviceIncidents: 'Gerätevorfälle', applicationIncidents: 'Anwendungsvorfälle', sources: 'Quellen & Monitoring', moreFilters: 'Weitere Filter', clear: 'Leeren',
         scope: 'Status', lifecycle: 'Episodenausgang auf geladenen Seiten', allOutcomes: 'Alle Episodenausgänge', openOutcome: 'Weiter offen', recoveredOutcome: 'Prüfung erholt oder Berichte fortgesetzt', stoppedOutcome: 'Ohne bestätigte Erholung geschlossen', search: 'Geladene Vorfälle durchsuchen', searchHint: 'Diese Seite nach Gerät oder Prüfung durchsuchen', reset: 'Seitenfilter zurücksetzen', active: 'Offen', all: 'Alle gespeicherten', platform: 'Plattform auf geladenen Seiten', source: 'Quelle auf geladenen Seiten', seen: 'Kenntnisnahme auf geladenen Seiten', allPlatforms: 'Linux und Windows', allSources: 'Alle Quellen', allSeen: 'Gesehen und ungesehen', acknowledged: 'Gesehen', unacknowledged: 'Ungesehen',
@@ -52,17 +55,20 @@ export function IncidentWorkQueue({ devices, sessionKey, linux, scope, onScope, 
     const [locale] = useLocale(), c = copy[locale];
     const [platform, setPlatform] = useState<QueuePlatform>('all'), [source, setSource] = useState<QueueSource>('all'), [seen, setSeen] = useState<QueueSeen>('all');
     const [lifecycle, setLifecycle] = useState<QueueLifecycle>('all'), [query, setQuery] = useState('');
+    const [currentCheck, setCurrentCheck] = useState<QueueCurrentCheck>('all');
     const [windowsOffset, setWindowsOffset] = useState(0), scopes = queueSourceScopes(scope);
     // Deliberately read-only even for shared administrators. Existing inbox owns writes.
     const windows = useWindowsIncidentInbox(true, sessionKey, false, oldestUnseen ? 'active' : scopes.windows, oldestUnseen ? 'unacknowledged' : 'all', oldestUnseen ? 0 : windowsOffset, true, oldestUnseen);
     const linuxView = linux.view, windowsView = windows.view, complete = !!linuxView && !!windowsView;
     const searchNames = new Map(devices.filter(device => device.source === 'lan' && !device.synthetic).map(device => [`${device.platform}:${device.id}`, device.name]));
     const sourceRows = incidentQueueRows(linuxView, windowsView);
-    const rows = oldestUnseen ? oldestUnseenIncident(sourceRows) : filterIncidentQueue(sourceRows, platform, source, seen, lifecycle, query, searchNames);
+    const rows = oldestUnseen ? oldestUnseenIncident(sourceRows) : filterQueueCurrentCheck(
+        filterIncidentQueue(sourceRows, platform, source, seen, lifecycle, query, searchNames), currentCheck, linuxView, windowsView?.serverNow ?? null, windows.age,
+    );
     const outcomes = incidentQueueLifecycleCounts(rows);
     // Store only opaque choices. Every render resolves them against the visible,
     // guarded live rows; scope/source loss cannot leave cached private content.
-    const comparisonScope = JSON.stringify([sessionKey, scope, linuxOffset, windowsOffset, platform, source, seen, lifecycle, query, linux.locked, oldestUnseen]);
+    const comparisonScope = JSON.stringify([sessionKey, scope, linuxOffset, windowsOffset, platform, source, seen, lifecycle, query, currentCheck, linux.locked, oldestUnseen]);
     const [selection, setSelection] = useState({ scope: comparisonScope, ids: [] as string[], expanded: false });
     const selected = comparisonSelection(selection.scope === comparisonScope && !linux.locked ? selection.ids : [], rows);
     const visibleIdentities = JSON.stringify(rows.map(row => row.identity));
@@ -78,7 +84,7 @@ export function IncidentWorkQueue({ devices, sessionKey, linux, scope, onScope, 
         const ids = toggleComparison(current.scope === comparisonScope ? current.ids : [], rows, identity);
         return { scope: comparisonScope, ids, expanded: current.scope === comparisonScope && current.expanded && ids.length >= 2 };
     });
-    const resetFilters = () => { setPlatform('all'); setSource('all'); setSeen('all'); setLifecycle('all'); setQuery(''); };
+    const resetFilters = () => { setPlatform('all'); setSource('all'); setSeen('all'); setLifecycle('all'); setQuery(''); setCurrentCheck('all'); };
     const names = new Map(devices.filter(device => device.platform === 'windows' && device.source === 'lan' && !device.synthetic).map(device => [device.id, device.name]));
     const comparisonNames = new Map(devices.filter(device => device.source === 'lan' && !device.synthetic).map(device => [device.id, device.name]));
     const deviceIds = [...names.keys(), ...(windowsView?.items.map(item => item.deviceId) ?? [])];
@@ -101,7 +107,7 @@ export function IncidentWorkQueue({ devices, sessionKey, linux, scope, onScope, 
         { id: 'application-incidents-heading', title: c.applicationIncidents, label: locale === 'de' ? 'Anwendungen' : 'Applications' },
         { id: 'incident-sources-heading', title: c.sources, label: locale === 'de' ? 'Quellen' : 'Sources' },
     ];
-    const advancedCount = [source, seen, lifecycle].filter(value => value !== 'all').length;
+    const advancedCount = [source, seen, lifecycle, currentCheck].filter(value => value !== 'all').length;
     const focusSection = (id: string) => {
         const target = document.getElementById(id);
         target?.focus({ preventScroll: true });
@@ -129,6 +135,7 @@ export function IncidentWorkQueue({ devices, sessionKey, linux, scope, onScope, 
                     <label><span aria-hidden="true">{locale === 'de' ? 'Quelle' : 'Source'}</span><select aria-label={c.source} value={source} onChange={event => setSource(event.target.value as QueueSource)}><option value="all">{c.allSources}</option>{(['linux-health', 'windows-assessment', 'windows-full-services'] as const).map(value => <option value={value} key={value}>{c[value]}</option>)}</select></label>
                     <label><span aria-hidden="true">{locale === 'de' ? 'Kenntnisnahme' : 'Seen'}</span><select aria-label={c.seen} value={seen} onChange={event => setSeen(event.target.value as QueueSeen)}><option value="all">{c.allSeen}</option><option value="seen">{c.acknowledged}</option><option value="unseen">{c.unacknowledged}</option></select></label>
                     <label><span aria-hidden="true">{locale === 'de' ? 'Ausgang' : 'Outcome'}</span><select aria-label={c.lifecycle} value={lifecycle} onChange={event => setLifecycle(event.target.value as QueueLifecycle)}><option value="all">{c.allOutcomes}</option><option value="open">{c.openOutcome}</option><option value="recovered">{c.recoveredOutcome}</option><option value="stopped">{c.stoppedOutcome}</option></select></label>
+                    <label>{c.currentCheck}<select value={currentCheck} onChange={event => setCurrentCheck(event.target.value as QueueCurrentCheck)}><option value="all">{c.allCurrentChecks}</option><option value="unknown">{c.unknownCurrent}</option><option value="attention">{c.attentionCurrent}</option><option value="pending">{c.pendingCurrent}</option><option value="inactive">{c.inactiveCurrent}</option></select></label>
                     <button className="text-button" onClick={resetFilters} disabled={advancedCount === 0 && platform === 'all' && query === ''}>{c.reset}</button>
                 </div>
                 <p className="incident-filter-scope">{c.paging}</p>
