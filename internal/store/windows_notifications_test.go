@@ -405,3 +405,74 @@ func TestWindowsNotificationsFinalWriteClockCannotOutliveSourceOrQueue(t *testin
 		})
 	}
 }
+
+func TestWindowsNotificationsDoNotDependOnInboxSeenMetadata(t *testing.T) {
+	for _, domain := range []string{"disk", "service-complete"} {
+		t.Run(domain, func(t *testing.T) {
+			ctx := context.Background()
+			s := contactStore(t)
+			configureAlarm(t, s, &alarmBinding)
+			// A recognisable fixture, not an actual or usable acknowledgement.
+			seen := []byte(`{"fixture":"unreadable seen record"}`)
+			if _, err := s.db.Exec("INSERT INTO windows_incident_acknowledgements(key,body) VALUES('fixture',?)", seen); err != nil {
+				t.Fatal(err)
+			}
+			if domain == "disk" {
+				notificationEnable(t, s, domain)
+				st := capacityOpen(t, s)
+				if len(st.Incidents) != 1 || st.Incidents[0].ResolvedAt != nil {
+					t.Fatal("disk incident did not open")
+				}
+			} else {
+				in := completeNotificationConfigure(t, s, "FixtureService")
+				completeNotificationEnable(t, s, in)
+				completeNotificationOpen(t, s, &in)
+				st, err := s.WindowsServiceState(ctx, in.DeviceID)
+				if err != nil || len(st.Incidents) != 1 || st.Incidents[0].ResolvedAt != nil {
+					t.Fatal("complete service incident did not open", err)
+				}
+			}
+			if c := notificationCounts(t, s); c.Queued != 1 {
+				t.Fatalf("want one captured opening, got %+v", c)
+			}
+			if _, err := s.WindowsIncidentSnapshot(ctx); !errors.Is(err, ErrWindowsIncident) {
+				t.Fatal("legacy inbox accepted unreadable seen metadata", err)
+			}
+			if _, err := s.WindowsCompleteIncidentSnapshot(ctx); !errors.Is(err, ErrWindowsIncident) {
+				t.Fatal("combined inbox accepted unreadable seen metadata", err)
+			}
+			var retained []byte
+			if err := s.db.QueryRow("SELECT body FROM windows_incident_acknowledgements WHERE key='fixture'").Scan(&retained); err != nil || !bytes.Equal(retained, seen) {
+				t.Fatal("source evaluation changed seen metadata", err)
+			}
+		})
+	}
+}
+
+func TestWindowsNotificationRetentionRequiresValidEpisodeSources(t *testing.T) {
+	ctx := context.Background()
+	s := contactStore(t)
+	configureAlarm(t, s, &alarmBinding)
+	notificationEnable(t, s, "disk")
+	in := capacityInput(1, 0, 95)
+	if _, err := s.ConfigureWindowsCapacity(ctx, in, true, 90, 0, contactAt); err != nil {
+		t.Fatal(err)
+	}
+	for _, sec := range []int{0, 30} {
+		in = capacityInput(1, sec, 95)
+		if _, err := s.EvaluateWindowsCapacity(ctx, in, in.ReceivedAt, contactEpoch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := capacityRaw(t, s, in.DeviceID)
+	if _, err := s.db.Exec("INSERT INTO windows_contact_devices(id,body) VALUES(?,?)", contactInput(2).DeviceID, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	in = capacityInput(1, 60, 95)
+	if _, err := s.EvaluateWindowsCapacity(ctx, in, in.ReceivedAt, contactEpoch); err == nil {
+		t.Fatal("unreadable retention source accepted")
+	}
+	if !bytes.Equal(before, capacityRaw(t, s, in.DeviceID)) || notificationCounts(t, s).Queued != 0 {
+		t.Fatal("unconfirmed retention committed assessment or notification")
+	}
+}

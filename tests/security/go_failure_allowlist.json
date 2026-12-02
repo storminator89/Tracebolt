@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "a05993a4091834a1c6f03df17160a960b6eae08b37adb250edd3f76088c25dab",
+  "goSourceSha256": "d7bb165214a7ebfdad64f19cf08df2a0df5cb25459700392e2f9e3c83825e497",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -4788,8 +4788,10 @@
       "TestWindowsMaintenanceScheduleStartsDuringFinalNotificationGuard",
       "TestWindowsMaintenanceScopeOverlapIdentityAndNoEvidenceRequired",
       "TestWindowsMaintenanceTransactionWaitAndFinalGuard",
+      "TestWindowsNotificationRetentionRequiresValidEpisodeSources",
       "TestWindowsNotificationsContactReportsResumedAndServiceRunning",
       "TestWindowsNotificationsDefaultOffNoBackfillAndReadOnly",
+      "TestWindowsNotificationsDoNotDependOnInboxSeenMetadata",
       "TestWindowsNotificationsFinalWriteClockCannotOutliveSourceOrQueue",
       "TestWindowsNotificationsInFlightMaintenancePreservesTruthAndStopsRetry",
       "TestWindowsNotificationsMaintenanceConsumesWithoutChangingEvidenceOrBacklog",
