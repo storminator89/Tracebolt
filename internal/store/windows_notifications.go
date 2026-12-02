@@ -361,7 +361,7 @@ func enqueueWindowsNotifications(ctx context.Context, tx *sql.Tx, before, after 
 	return nil
 }
 func pruneWindowsNotifications(ctx context.Context, tx *sql.Tx, at time.Time) error {
-	snapshot, e := readWindowsIncidentSnapshot(ctx, tx)
+	snapshot, e := readWindowsIncidentSources(ctx, tx)
 	if e != nil {
 		return e
 	}

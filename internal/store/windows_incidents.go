@@ -97,8 +97,11 @@ func (s *Store) WindowsIncidentSnapshot(ctx context.Context) (WindowsIncidentSna
 	err = tx.Commit()
 	return v, err
 }
-func readWindowsIncidentSnapshot(ctx context.Context, tx *sql.Tx) (WindowsIncidentSnapshot, error) {
-	v := WindowsIncidentSnapshot{Contacts: map[string]windowscontact.State{}, Capacities: map[string]windowscapacity.State{}, Resources: []windowsresource.State{}, Services: map[string]windowsservicehealth.State{}, Acknowledgements: map[string]WindowsIncidentAcknowledgement{}}
+
+// readWindowsIncidentSources reads only the bounded source ledgers. Notification
+// retention depends on the retained episode identities, not the operator's seen marks.
+func readWindowsIncidentSources(ctx context.Context, tx *sql.Tx) (WindowsIncidentSnapshot, error) {
+	v := WindowsIncidentSnapshot{Contacts: map[string]windowscontact.State{}, Capacities: map[string]windowscapacity.State{}, Resources: []windowsresource.State{}, Services: map[string]windowsservicehealth.State{}}
 	// Query names are fixed source domains, never interpolated caller input.
 	for _, table := range []string{"windows_contact_devices", "windows_capacity_devices", "windows_resource_devices", "windows_service_devices"} {
 		query := "SELECT id, '', body FROM " + table + " ORDER BY id LIMIT 26"
@@ -155,6 +158,15 @@ func readWindowsIncidentSnapshot(ctx context.Context, tx *sql.Tx) (WindowsIncide
 			return v, err
 		}
 	}
+	return v, nil
+}
+
+func readWindowsIncidentSnapshot(ctx context.Context, tx *sql.Tx) (WindowsIncidentSnapshot, error) {
+	v, err := readWindowsIncidentSources(ctx, tx)
+	if err != nil {
+		return v, err
+	}
+	v.Acknowledgements = make(map[string]WindowsIncidentAcknowledgement)
 	rows, err := tx.QueryContext(ctx, "SELECT key,body FROM windows_incident_acknowledgements ORDER BY key LIMIT 12501")
 	if err != nil {
 		return v, err
