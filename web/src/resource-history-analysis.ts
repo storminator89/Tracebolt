@@ -1,8 +1,10 @@
 import type { ResourceHistory, ResourceKey } from './resource-history-types';
 
+import { originalNanoseconds, resourceObservations, type HistoryInterval } from './resource-history-observations';
+export type { HistoryInterval } from './resource-history-observations';
+
 export const historyHours = [1, 6, 12, 24] as const;
 export type HistoryHours = typeof historyHours[number];
-export type HistoryInterval = { start: string; end: string; endInclusive: boolean };
 export type ResourceSummary = {
     reports: number;
     usable: number;
@@ -17,13 +19,6 @@ export type ResourceSummary = {
     maximum: number | null;
     longestGapMs: number;
 };
-
-/** Both periods use the original manager snapshot, never a browser clock.
- * The shared boundary belongs only to the current interval. */
-function originalNanoseconds(at: string): bigint {
-    const [whole, fraction = ''] = at.slice(0, -1).split('.');
-    return BigInt(Date.parse(`${whole}Z`)) * 1000000n + BigInt(fraction.padEnd(9, '0'));
-}
 
 // Subtracting whole hours preserves the exact original fractional second.
 function beforeHours(at: string, hours: number): string {
@@ -48,29 +43,18 @@ export function inHistoryInterval(at: string, interval: HistoryInterval): boolea
  * Repeated metric timestamps count once. Contradictory values at one original
  * timestamp are withheld, rather than choosing a favorable value. */
 export function summarizeResource(history: ResourceHistory, key: ResourceKey, interval: HistoryInterval): ResourceSummary {
-    const observations = new Map<bigint, { value: number | null; conflict: boolean }>();
-    let reports = 0, unavailable = 0, repeated = 0;
-    for (const point of history.points) {
-        if (inHistoryInterval(point.collectedAt, interval)) reports++;
-        const metric = point[key], at = originalNanoseconds(metric.collectedAt);
-        if (!inHistoryInterval(metric.collectedAt, interval)) continue;
-        if (metric.quality !== 'healthy' || metric.value === null) { unavailable++; continue; }
-        const existing = observations.get(at);
-        if (existing) {
-            repeated++;
-            if (existing.value !== metric.value) existing.conflict = true;
-        } else observations.set(at, { value: metric.value, conflict: false });
-    }
-    const samples = [...observations].filter(([, item]) => !item.conflict).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-    const values = samples.map(([, item]) => item.value!).sort((a, b) => a - b);
+    const { segments, reports, unavailable, repeated, conflicts } = resourceObservations(history, key, interval);
+    const samples = segments.flat();
+    const times = samples.map(sample => originalNanoseconds(sample.collectedAt)).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+    const values = samples.map(sample => sample.value!).sort((a, b) => a - b);
     const count = values.length;
     const start = originalNanoseconds(interval.start), end = originalNanoseconds(interval.end), minute = 60000000000n;
     let previous = start, longestGap = 0n;
-    for (const [at] of samples) { if (at - previous > longestGap) longestGap = at - previous; previous = at; }
+    for (const at of times) { if (at - previous > longestGap) longestGap = at - previous; previous = at; }
     if (end - previous > longestGap) longestGap = end - previous;
     return {
-        reports, usable: count, unavailable, repeated, conflicts: observations.size - count,
-        minuteBuckets: new Set(samples.map(([at]) => at / minute)).size,
+        reports, usable: count, unavailable, repeated, conflicts,
+        minuteBuckets: new Set(times.map(at => at / minute)).size,
         expectedBuckets: Number((interval.endInclusive ? end / minute + 1n : (end + minute - 1n) / minute) - start / minute),
         minimum: count ? values[0] : null,
         median: count ? count % 2 ? values[(count - 1) / 2] : (values[count / 2 - 1] + values[count / 2]) / 2 : null,
