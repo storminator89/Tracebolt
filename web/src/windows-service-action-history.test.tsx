@@ -76,3 +76,32 @@ it('renders a genuinely empty retained set without fabricating a receipt',async(
  vi.mocked(request).mockImplementation(async path=>structuredClone(path===base+'/history'?{...history,jobs:[]}:respond(path)) as never);
  await open();await expand();expect(screen.getByText('No saved approvals for this service grant.')).toBeVisible();expect(screen.queryByRole('button',{name:/Read receipt/})).toBeNull();expect(mutateRaw).not.toHaveBeenCalled();
 });
+
+it('filters the loaded Windows snapshot locally and discards a late detail response on filter change', async () => {
+ setLocale('de', false); const {container} = await open();
+ fireEvent.click(screen.getByRole('button', {name:'Gespeicherte Aktionshistorie'})); await flush();
+ const states=screen.getByRole('combobox',{name:'Gespeicherter Status'}), search=screen.getByRole('searchbox',{name:'Aktions-ID oder Belegnummer'});
+ const loaded=vi.mocked(request).mock.calls.length;
+ fireEvent.change(states,{target:{value:'complete'}});
+ expect(screen.getByText('2 von 3 Belegen')).toBeVisible();
+ expect(screen.getAllByRole('button',{name:/Beleg lesen/}).map(b=>b.textContent)).toEqual(['Beleg lesen #3','Beleg lesen #1']);
+ expect(container.querySelector('.windows-service-action-history-list li time')).toHaveAttribute('datetime',history.jobs[0].approvedAt);
+ expect(request).toHaveBeenCalledTimes(loaded);
+ let finish!:(v:unknown)=>void;
+ vi.mocked(request).mockImplementation(async path=>path.endsWith(history.jobs[0].identity.jobId)?await new Promise(resolve=>{finish=resolve}):respond(path) as never);
+ fireEvent.click(screen.getByRole('button',{name:'Beleg lesen #3'})); await flush();
+ const afterDetailRead=vi.mocked(request).mock.calls.length;
+ fireEvent.change(search,{target:{value:'#2'}}); expect(screen.getByText('Keine passenden Belege.')).toBeVisible();
+ await act(async()=>finish(golden.details[0])); fireEvent.click(screen.getByRole('button',{name:'Filter löschen'}));
+ expect(search).toHaveFocus(); expect(screen.getByText('3 von 3 Belegen')).toBeVisible(); expect(container.querySelector('.windows-service-action-history-receipt')).toBeNull();
+ expect(request).toHaveBeenCalledTimes(afterDetailRead); expect(mutateRaw).not.toHaveBeenCalled();
+});
+it('keeps an unconfirmed claim visible even when the summary has an interim outcome',async()=>{
+ const h=structuredClone(history);h.jobs[0].state='claimed';h.jobs[0].outcome='not-requested';
+ expect(validWindowsActionHistory(h,golden.deviceId)).toBe(true);
+ vi.mocked(request).mockImplementation(async path=>structuredClone(path===base+'/history'?h:respond(path)) as never);
+ await open();await expand();fireEvent.change(screen.getByRole('combobox',{name:'Saved status'}),{target:{value:'claimed'}});
+ const row=screen.getByRole('button',{name:'Read receipt #3'}).closest('li');
+ expect(row).toHaveTextContent('Claimed; execution unconfirmed'); expect(row).toHaveTextContent('No native request confirmed');
+ expect(row).not.toHaveTextContent('Completed broker observation'); expect(mutateRaw).not.toHaveBeenCalled();
+});

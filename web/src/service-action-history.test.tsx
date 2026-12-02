@@ -9,6 +9,7 @@ import { ServiceActionHistoryPanel } from './service-action-history';
 import { ServiceActionPanel } from './service-actions';
 import type { useServiceActions } from './service-action-resource';
 import type { ServiceActionHistory } from './service-action-history-types';
+import { validServiceActionHistory } from './service-action-history-types';
 vi.mock('./service-action-history-api', () => ({ readServiceActionHistory: vi.fn() }));
 const flush = () => act(async () => {});
 const open = async () => { fireEvent.click(screen.getByRole('button', { name: 'Saved service-action history' })); await flush(); };
@@ -34,6 +35,31 @@ describe('deliberate retained Linux action investigation', () => {
     it('distinguishes no saved approval from missing reports and a pending claim', async () => {
         vi.mocked(readServiceActionHistory).mockResolvedValue({ ...actionHistory(), jobs: [] }); const mounted = mount(); await open(); expect(screen.getByText('No saved service-action approvals.')).toBeVisible(); mounted.unmount();
         vi.mocked(readServiceActionHistory).mockResolvedValue(actionHistory()); mount(); await open(); fireEvent.click(screen.getByRole('button', { name: 'Read receipt #1' })); expect(screen.getByText('No delivery claim recorded.')).toBeVisible(); expect(screen.getByText('No agent result report received.')).toBeVisible();
+    });
+    it('filters only saved receipts within the current Linux snapshot without changing their sequence or rereading', async () => {
+        const h = completedActionHistory(), pending = actionHistory().jobs[0];
+        pending.sequence = '2'; pending.job.id = `action_${'e'.repeat(32)}`;
+        pending.job.approvedAt = '2026-10-05T12:00:09Z'; h.jobs.unshift(pending);
+        expect(validServiceActionHistory(h, actionDevice, actionAccess.actorId)).toBe(true);
+        vi.mocked(readServiceActionHistory).mockResolvedValue(h); mount(); await open();
+        const status = screen.getByRole('combobox', { name: 'Saved status' });
+        const search = screen.getByRole('searchbox', { name: 'Action ID or receipt number' });
+        expect([...screen.getAllByRole('button', { name: /Read receipt/ })].map(button => button.textContent)).toEqual(['Read receipt #2', 'Read receipt #1']);
+        fireEvent.change(status, { target: { value: 'approved' } });
+        expect(screen.getByText('1 of 2 receipts')).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Read receipt #2' }));
+        expect(screen.getByText('No agent result report received.')).toBeVisible();
+        fireEvent.change(search, { target: { value: '#1' } }); expect(screen.getByText('No matching receipts.')).toBeVisible();
+        expect(screen.queryByText('No agent result report received.')).not.toBeInTheDocument();
+        fireEvent.change(status, { target: { value: '' } }); expect(screen.getByRole('button', { name: 'Read receipt #1' })).toBeVisible();
+        fireEvent.change(search, { target: { value: pending.job.id.toUpperCase() } }); expect(screen.getByRole('button', { name: 'Read receipt #2' })).toBeVisible();
+        expect(readServiceActionHistory).toHaveBeenCalledTimes(1);
+        act(() => window.dispatchEvent(new Event('blur'))); expect(screen.queryByRole('searchbox')).toBeNull();
+        act(() => window.dispatchEvent(new Event('focus'))); expect(screen.queryByRole('searchbox')).toBeNull();
+        vi.mocked(readServiceActionHistory).mockResolvedValue({ ...h, serverNow: '2026-10-05T12:00:11Z' });
+        fireEvent.click(screen.getByRole('button', { name: 'Refresh history' })); await flush();
+        expect(screen.getByRole('searchbox')).toHaveValue(''); expect(screen.getByText('2 of 2 receipts')).toBeVisible();
+        expect(screen.queryByText('No agent result report received.')).toBeNull();
     });
     it('shows full-capacity history without offering another approval', async () => {
         const h = completedActionHistory(), row = h.jobs[0]; h.jobs = Array.from({ length: 64 }, (_, n) => ({ ...structuredClone(row), sequence: String(64 - n), job: { ...row.job, id: `action_${(n + 1).toString(16).padStart(32, '0')}` } })); vi.mocked(readServiceActionHistory).mockResolvedValue(h); mount(); await open(); expect(screen.getByText(/All 64 retained approval slots/)).toBeVisible(); expect(screen.getAllByRole('button', { name: /Read receipt/ })).toHaveLength(64);

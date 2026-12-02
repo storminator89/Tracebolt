@@ -1,0 +1,6 @@
+.service-receipt-filter { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; }
+.service-receipt-filter label { display: grid; gap: .25rem; min-width: 0; max-width: 100%; }
+.service-receipt-filter :is(input, select) { min-width: 0; max-width: 100%; }
+@media (max-width: 600px) {
+    .service-receipt-filter label, .service-receipt-filter :is(input, select) { width: 100%; box-sizing: border-box; }
+}

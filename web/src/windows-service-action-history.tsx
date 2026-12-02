@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ServiceReceiptFilter } from './service-receipt-filter';
 import './windows-service-action-history.css';
 import { getProtectedRequestEpoch, request } from './api';
 import { hasLogoutIntent, validOperatorSession } from './auth';
@@ -43,8 +44,10 @@ export function WindowsServiceActionHistory({deviceId,actor,sessionKey,insecure,
   {open&&<div className="windows-service-action-history-content">
    <p className="windows-inventory-exclusions">{c.scope}</p>
    {busy&&<p role="status">{l.pending}</p>}{error&&<p role="alert">{c.error}</p>}
-   {history&&<><p className="windows-inventory-exclusions">{c.at}: <time dateTime={history.serverNow}>{fullDate(history.serverNow)}</time></p>{history.jobs.length===history.limit&&<p role="status">{c.capacity}</p>}{history.jobs.length===0?<p>{c.empty}</p>:<ol className="windows-service-action-history-list">{history.jobs.map(row=><li key={row.identity.jobId}>
-    <p><strong>{l[row.outcome??row.state]}</strong> · {l[row.operation]} · <time dateTime={row.approvedAt}>{fullDate(row.approvedAt)}</time></p>
+   {history&&<><p className="windows-inventory-exclusions">{c.at}: <time dateTime={history.serverNow}>{fullDate(history.serverNow)}</time></p>{history.jobs.length===history.limit&&<p role="status">{c.capacity}</p>}{history.jobs.length===0?<p>{c.empty}</p>:<ServiceReceiptFilter rows={history.jobs} locale={locale}
+    idOf={row=>row.identity.jobId} sequenceOf={row=>row.identity.sequence} stateOf={row=>row.state}
+    label={state=>l[state]} closeReceipt={cancel}>{rows=><ol className="windows-service-action-history-list">{rows.map(row=><li key={row.identity.jobId}>
+    <p><strong>{l[row.state]}</strong>{row.outcome&&<> · {l[row.outcome]}</>} · {l[row.operation]} · <time dateTime={row.approvedAt}>{fullDate(row.approvedAt)}</time></p>
     <button className="button small" aria-expanded={selected===row.identity.jobId} onClick={()=>{if(selected===row.identity.jobId)cancel();else void read(row)}}>{selected===row.identity.jobId?c.close:c.read} #{row.identity.sequence}</button>
     {selected===row.identity.jobId&&j&&detail&&<div className="windows-service-action-history-receipt">
      <p><strong>{l[j.result?.outcome??j.state]}</strong> · {l[j.operation]}: {j.target}</p>
@@ -56,7 +59,7 @@ export function WindowsServiceActionHistory({deviceId,actor,sessionKey,insecure,
      <p>{c.actor}: {j.actorId}</p><p>{c.job}: {j.identity.jobId}</p>
      <p>{c.at}: <time dateTime={detail.serverNow}>{fullDate(detail.serverNow)}</time></p>
     </div>}
-   </li>)}</ol>}</>}
+   </li>)}</ol>}</ServiceReceiptFilter>}</>}
   </div>}
  </div>;
 }

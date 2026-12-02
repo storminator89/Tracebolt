@@ -6,6 +6,7 @@ import { journalAge } from './journal-types';
 import type { ServiceActionAccess } from './service-action-api';
 import { readServiceActionHistory } from './service-action-history-api';
 import type { ServiceActionHistory, ServiceActionHistoryEntry } from './service-action-history-types';
+import { ServiceReceiptFilter } from './service-receipt-filter';
 import './service-action-history.css';
 
 const copy = {
@@ -67,9 +68,11 @@ function History({ deviceId, access }: { deviceId: string; access: ServiceAction
     return <section className="service-action-history" aria-labelledby={id}>
         <header><button className="button small" id={id} aria-expanded={open} onClick={() => { clear(); setError(null); setOpen(!open); if (!open) void read(); }}>{open ? c.close : c.title}</button>{open && <button className="button small" disabled={busy || locked.current || suspended.current} onClick={() => void read()}>{c.refresh}</button>}</header>
         {open && <><p className="package-note">{c.scope}</p>{busy && <p role="status">{c.loading}</p>}{error && <p role="alert">{c[error]}</p>}
-            {history && <><p>{c.snapshot}: <time dateTime={history.serverNow}>{history.serverNow}</time></p>{history.jobs.length === 64 && <p role="status">{c.capacity}</p>}{history.jobs.length === 0 ? <p>{c.empty}</p> : <ol>{history.jobs.map(entry => <li key={entry.job.id}><strong>{entry.job.unit}</strong> · {label(entry.job.state)}<br/><time dateTime={entry.job.approvedAt}>{entry.job.approvedAt}</time> <button className="button small" aria-expanded={selected === entry.job.id} onClick={() => setSelected(selected === entry.job.id ? null : entry.job.id)}>{selected === entry.job.id ? c.hide : c.read} #{entry.sequence}</button>
+            {history && <><p>{c.snapshot}: <time dateTime={history.serverNow}>{history.serverNow}</time></p>{history.jobs.length === 64 && <p role="status">{c.capacity}</p>}{history.jobs.length === 0 ? <p>{c.empty}</p> : <ServiceReceiptFilter rows={history.jobs} locale={locale}
+                idOf={entry => entry.job.id} sequenceOf={entry => entry.sequence} stateOf={entry => entry.job.state}
+                label={label} closeReceipt={() => setSelected(null)}>{entries => <ol>{entries.map(entry => <li key={entry.job.id}><strong>{entry.job.unit}</strong> · {label(entry.job.state)}<br/><time dateTime={entry.job.approvedAt}>{entry.job.approvedAt}</time> <button className="button small" aria-expanded={selected === entry.job.id} onClick={() => setSelected(selected === entry.job.id ? null : entry.job.id)}>{selected === entry.job.id ? c.hide : c.read} #{entry.sequence}</button>
                 {row === entry && <div className="service-action-history-receipt"><dl><div><dt>{c.job}</dt><dd>{entry.job.id}</dd></div><div><dt>{c.actor}</dt><dd>{entry.job.actorId}</dd></div><div><dt>{c.unit}</dt><dd>{entry.job.unit}</dd></div><div><dt>{c.approvedAt}</dt><dd>{entry.job.approvedAt}</dd></div><div><dt>{c.deadline}</dt><dd>{entry.job.startDeadline}</dd></div></dl>{entry.claimedAt ? <p>{c.claim}: <time dateTime={entry.claimedAt}>{entry.claimedAt}</time></p> : <p>{c.noClaim}</p>}{entry.reports.length === 0 ? <p>{c.noReports}</p> : <ol>{entry.reports.map((report, n) => <li key={n}><p>{c.received}: <time dateTime={report.receivedAt}>{report.receivedAt}</time></p><p>{c.result}: {report.result.phase === 'admitted' || report.result.phase === 'dispatching' ? c[report.result.phase] : label(report.result.phase)}</p>{report.result.observedState && <p>{c.observed}: {report.result.observedState}</p>}{report.result.reason && <p>{c.reason}: {report.result.reason}</p>}</li>)}</ol>}<p className="package-note">{c.timeNote}</p><details><summary>{c.binding}</summary><p>{history.incarnationDigest}</p><p>{history.keyId}</p><p>{entry.job.envelopeDigest}</p></details></div>}
-            </li>)}</ol>}</>}
+            </li>)}</ol>}</ServiceReceiptFilter>}</>}
         </>}
     </section>;
 }
