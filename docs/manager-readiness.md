@@ -64,7 +64,9 @@ A database driver or filesystem operation can overrun cancellation. The budget
 is a cancellation request, not a hard OS interruption guarantee. The occupied
 slot stays occupied until that synchronous operation returns. The existing HTTP
 request drain retains stores and the manager writer lease during an unfinished
-handler, including cancellation/shutdown. No readiness-probe join is inserted
+handler, including cancellation/shutdown. A listener failure closes request
+admission and signals all background workers before draining HTTP. Workers
+are still joined before store cleanup. No readiness-probe join is inserted
 before bounded HTTP shutdown. The session is checked again before returning a
 slow result; expiry/revocation cannot receive that result.
 
