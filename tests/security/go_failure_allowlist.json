@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "97295a79f18101490d8bf78fd49662826be523cfdbb8adb55f813f9b34cdbb57",
+  "goSourceSha256": "a05993a4091834a1c6f03df17160a960b6eae08b37adb250edd3f76088c25dab",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -161,6 +161,7 @@
       "TestMacOSManagerRouteFamilyNeverFallsThrough",
       "TestManagedServiceObservationRequiresPostActionCollection",
       "TestManagerFixtureTLSWorksWithPythonVerification",
+      "TestManagerListenerFailureCancelsWorkersBeforeHTTPDrain",
       "TestManagerReadinessLifetimeNeverReloadsFilesOrChangesValidation",
       "TestManagerReadinessManualModeAndProtectedFileReplacement",
       "TestManagerReadinessPresentedChainExpiry",
@@ -173,6 +174,7 @@
       "TestManagerRequestDrainPairingTimeoutRetainsLeaseWithoutBlockingRun",
       "TestManagerRequestDrainPropagatesSettlementError",
       "TestManagerRequestDrainSharedAdmissionAndPanic",
+      "TestManagerShutdownKeepsNormalExitSemantics",
       "TestManagerWriterLeaseBlocksBeforeProfileOrDatabase",
       "TestManagerWriterLeasePreparationFailureReleasesAfterStoreClose",
       "TestManagerWriterLeaseStartupFilesystemCompatibilityOnly",

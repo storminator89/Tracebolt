@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"localrmm/internal/alarmdelivery"
@@ -60,95 +61,6 @@ func runManager(ctx context.Context, m lanconfig.Material, enrollment *enrollmen
 		operator = tls.NewListener(operator, p.operatorTLS)
 		agent = tls.NewListener(agent, p.agentTLS)
 	}
-	if p.applicationChecks != nil {
-		checksCtx, stopChecks := context.WithCancel(ctx)
-		checksDone := make(chan struct{})
-		go func() {
-			defer close(checksDone)
-			if p.applicationChecks.Run(checksCtx) != nil && checksCtx.Err() == nil {
-				log.Print("Application checks are unavailable; inspect authenticated application check status.")
-			}
-		}()
-		// Join the in-memory worker before the prepared manager closes its stores.
-		defer func() { stopChecks(); <-checksDone }()
-	}
-	if p.health != nil {
-		windowsCtx, stopWindows := context.WithCancel(ctx)
-		windowsDone := make(chan struct{})
-		go func() {
-			defer close(windowsDone)
-			p.readiness.windowsHealth.Start()
-			defer p.readiness.windowsHealth.Stop()
-			_ = p.health.RunWindowsHealthMonitorsObserved(windowsCtx,
-				func() {
-					log.Print("Windows contact evaluation is unavailable; existing incident history is preserved.")
-				},
-				func() {
-					log.Print("Windows percentage evaluation is unavailable; existing incident history is preserved.")
-				}, p.readiness.windowsHealth.Complete)
-		}()
-		defer func() { stopWindows(); <-windowsDone }()
-		healthCtx, stopHealth := context.WithCancel(ctx)
-		healthDone := make(chan struct{})
-		go func() {
-			defer close(healthDone)
-			p.readiness.linuxHealth.Start()
-			defer p.readiness.linuxHealth.Stop()
-			_ = p.health.RunHealthMonitorObserved(healthCtx, func() {
-				log.Print("Health evaluation is unavailable; existing incident history is preserved.")
-			}, p.readiness.linuxHealth.Complete)
-		}()
-		defer func() { stopHealth(); <-healthDone }()
-	}
-	if p.alarms != nil {
-		alarmCtx, stopAlarms := context.WithCancel(ctx)
-		alarmDone := make(chan struct{})
-		go func() {
-			defer close(alarmDone)
-			_ = p.alarms.Run(alarmCtx, func() { log.Print("External alarm delivery is unavailable; inspect authenticated alarm status.") })
-		}()
-		defer func() { stopAlarms(); <-alarmDone }()
-	}
-	// Maintenance stops before store closure, including listener/server failures.
-	if p.maintenance != nil && p.maintenance.Binding().CollectionProfile == enrollmentcrypto.CollectionProfileComplete {
-		maintenanceCtx, stopMaintenance := context.WithCancel(ctx)
-		maintenanceDone := make(chan struct{})
-		go func() {
-			defer close(maintenanceDone)
-			p.readiness.linuxInventory.Start()
-			defer p.readiness.linuxInventory.Stop()
-			_ = p.maintenance.RunInventoryMaintenanceObserved(maintenanceCtx, func() {
-				log.Print("Complete inventory maintenance is unavailable; retained observations are preserved.")
-			}, p.readiness.linuxInventory.Complete)
-		}()
-		defer func() { stopMaintenance(); <-maintenanceDone }()
-	}
-	if p.windowsMaintenance != nil {
-		maintenanceCtx, stopMaintenance := context.WithCancel(ctx)
-		maintenanceDone := make(chan struct{})
-		go func() {
-			defer close(maintenanceDone)
-			p.readiness.windowsInventory.Start()
-			defer p.readiness.windowsInventory.Stop()
-			_ = runWindowsEventMaintenanceObserved(maintenanceCtx, p.windowsMaintenance, func() {
-				log.Print("Windows inventory/content maintenance is unavailable; retained data remains protected.")
-			}, p.readiness.windowsInventory.Complete)
-		}()
-		defer func() { stopMaintenance(); <-maintenanceDone }()
-	}
-	if p.macosInventoryMaintenance != nil {
-		maintenanceCtx, stopMaintenance := context.WithCancel(ctx)
-		maintenanceDone := make(chan struct{})
-		go func() {
-			defer close(maintenanceDone)
-			p.readiness.macosInventory.Start()
-			defer p.readiness.macosInventory.Stop()
-			_ = p.macosInventoryMaintenance.RunMacOSInventoryMaintenanceObserved(maintenanceCtx, func() {
-				log.Print("macOS inventory maintenance is unavailable; retained data remains protected.")
-			}, p.readiness.macosInventory.Complete)
-		}()
-		defer func() { stopMaintenance(); <-maintenanceDone }()
-	}
 	type endpoint struct {
 		listener net.Listener
 		handler  http.Handler
@@ -168,6 +80,84 @@ func runManager(ctx context.Context, m lanconfig.Material, enrollment *enrollmen
 		defer listener.Close()
 		endpoints = append(endpoints, endpoint{listener: listener, handler: p.localPairing})
 	}
+	// Complete listener setup before allowing any worker to run. On a
+	// runtime listener failure, cancel every worker before waiting for HTTP
+	// handlers; requests and workers still retain state until they exit.
+	workerCtx, cancelWorkers := context.WithCancel(ctx)
+	var workers sync.WaitGroup
+	defer func() {
+		cancelWorkers()
+		workers.Wait()
+	}()
+	startWorker := func(run func(context.Context)) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			if workerCtx.Err() == nil {
+				run(workerCtx)
+			}
+		}()
+	}
+	if p.applicationChecks != nil {
+		startWorker(func(checksCtx context.Context) {
+			if p.applicationChecks.Run(checksCtx) != nil && checksCtx.Err() == nil {
+				log.Print("Application checks are unavailable; inspect authenticated application check status.")
+			}
+		})
+	}
+	if p.health != nil {
+		startWorker(func(windowsCtx context.Context) {
+			p.readiness.windowsHealth.Start()
+			defer p.readiness.windowsHealth.Stop()
+			_ = p.health.RunWindowsHealthMonitorsObserved(windowsCtx,
+				func() {
+					log.Print("Windows contact evaluation is unavailable; existing incident history is preserved.")
+				},
+				func() {
+					log.Print("Windows percentage evaluation is unavailable; existing incident history is preserved.")
+				}, p.readiness.windowsHealth.Complete)
+		})
+		startWorker(func(healthCtx context.Context) {
+			p.readiness.linuxHealth.Start()
+			defer p.readiness.linuxHealth.Stop()
+			_ = p.health.RunHealthMonitorObserved(healthCtx, func() {
+				log.Print("Health evaluation is unavailable; existing incident history is preserved.")
+			}, p.readiness.linuxHealth.Complete)
+		})
+	}
+	if p.alarms != nil {
+		startWorker(func(alarmCtx context.Context) {
+			_ = p.alarms.Run(alarmCtx, func() { log.Print("External alarm delivery is unavailable; inspect authenticated alarm status.") })
+		})
+	}
+	// Maintenance stops before store closure, including listener/server failures.
+	if p.maintenance != nil && p.maintenance.Binding().CollectionProfile == enrollmentcrypto.CollectionProfileComplete {
+		startWorker(func(maintenanceCtx context.Context) {
+			p.readiness.linuxInventory.Start()
+			defer p.readiness.linuxInventory.Stop()
+			_ = p.maintenance.RunInventoryMaintenanceObserved(maintenanceCtx, func() {
+				log.Print("Complete inventory maintenance is unavailable; retained observations are preserved.")
+			}, p.readiness.linuxInventory.Complete)
+		})
+	}
+	if p.windowsMaintenance != nil {
+		startWorker(func(maintenanceCtx context.Context) {
+			p.readiness.windowsInventory.Start()
+			defer p.readiness.windowsInventory.Stop()
+			_ = runWindowsEventMaintenanceObserved(maintenanceCtx, p.windowsMaintenance, func() {
+				log.Print("Windows inventory/content maintenance is unavailable; retained data remains protected.")
+			}, p.readiness.windowsInventory.Complete)
+		})
+	}
+	if p.macosInventoryMaintenance != nil {
+		startWorker(func(maintenanceCtx context.Context) {
+			p.readiness.macosInventory.Start()
+			defer p.readiness.macosInventory.Stop()
+			_ = p.macosInventoryMaintenance.RunMacOSInventoryMaintenanceObserved(maintenanceCtx, func() {
+				log.Print("macOS inventory maintenance is unavailable; retained data remains protected.")
+			}, p.readiness.macosInventory.Complete)
+		})
+	}
 	// Start accepting only after all configured listeners have opened. Use the
 	// same server set to stop every ingress, including optional local pairing.
 	servers := make([]*http.Server, 0, len(endpoints))
@@ -185,15 +175,30 @@ func runManager(ctx context.Context, m lanconfig.Material, enrollment *enrollmen
 	} else {
 		log.Print("Tracebolt single-environment LAN pilot started with separate operator and agent listeners; manual certificate mode, no discovery or commands.")
 	}
+	return awaitManagerShutdown(ctx, results, drain, cancelWorkers, func() error {
+		return stopManagerHTTP(drain, 5*time.Second, servers...)
+	})
+}
+
+// Close admission and signal every worker before any blocking shutdown step.
+// Keep a non-routine listener error even if HTTP draining also fails.
+func awaitManagerShutdown(ctx context.Context, results <-chan error, drain *managerRequestDrain, cancelWorkers context.CancelFunc, drainHTTP func() error) error {
+	var serveErr error
 	select {
 	case <-ctx.Done():
-	case err = <-results:
+	case serveErr = <-results:
 	}
-	if shutdownErr := stopManagerHTTP(drain, 5*time.Second, servers...); shutdownErr != nil {
-		return shutdownErr
+	drain.Stop()
+	cancelWorkers()
+	if serveErr == http.ErrServerClosed {
+		serveErr = nil
 	}
-	if err == http.ErrServerClosed {
-		return nil
+	stopErr := drainHTTP()
+	if serveErr == nil {
+		return stopErr
 	}
-	return err
+	if stopErr == nil {
+		return serveErr
+	}
+	return errors.Join(serveErr, stopErr)
 }
