@@ -72,6 +72,36 @@ it('requests exact oldest, unseen first pages without changing defaults or grant
     expect(within(triage).queryByRole('heading', { name: 'Oldest open, unseen incident' })).toBeNull();
 });
 
+it('ignores a local current-check filter in oldest-unseen mode and restores it without an extra read', async () => {
+    render(<Harness/>);
+    await flush();
+    const initialReads = reads();
+    const filters = () => fireEvent.click(screen.getByText('More filters', { exact: false, selector: 'summary' }));
+    filters();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Current check' }), { target: { value: 'inactive' } });
+    await flush();
+    expect(reads()).toEqual(initialReads);
+    const queue = screen.getByRole('region', { name: 'Incident work queue' });
+    expect(within(queue).queryByRole('link', { name: /Health details/ })).toBeNull();
+
+    fireEvent.click(toggle()); await flush();
+    expect(screen.queryByRole('combobox', { name: 'Current check' })).toBeNull();
+    expect(within(queue).getByRole('link', { name: /Health details/ })).toBeVisible();
+    expect(reads().slice(initialReads.length).sort()).toEqual([
+        linuxPath + sort, windowsPath + '&ack=unacknowledged&offset=0&limit=1' + sort,
+    ].sort());
+
+    fireEvent.click(toggle()); await flush();
+    filters();
+    expect(screen.getByRole('combobox', { name: 'Current check' })).toHaveValue('inactive');
+    expect(within(queue).queryByRole('link', { name: /Health details/ })).toBeNull();
+    const restoredReads = reads();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Current check' }), { target: { value: 'all' } });
+    await flush();
+    expect(within(queue).getByRole('link', { name: /Health details/ })).toBeVisible();
+    expect(reads()).toEqual(restoredReads);
+});
+
 it('does not claim an empty queue while one source is missing, or render an old exact-query response after a session change', async () => {
     let finish: (value: unknown) => void = () => {};
     let reading = false;

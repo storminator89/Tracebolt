@@ -142,6 +142,12 @@ confirmed recovery. This presentation does not add a shared lifecycle or modify
 source totals. The displayed outcome counts describe only the rows currently
 shown after all local filters, not source-wide counts or a fleet verdict.
 
+Under **More filters → Current check**, narrow the loaded episodes to a check
+that needs attention, lacks current evidence, awaits confirmation, or is no
+longer monitored. This uses the same current check as the timeline: an expired
+observation is not a recovery, and a missing source cannot supply matching rows.
+**Oldest unseen** uses its own source query and ignores these page filters.
+
 **Search loaded incidents** matches literal case-insensitive text in the existing
 device name/identity, source/platform, incident identity/key and check target.
 Input is limited to 160 characters. It does not interpret regular expressions,
