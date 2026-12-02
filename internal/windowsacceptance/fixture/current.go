@@ -86,7 +86,16 @@ func (o CurrentObservation) Validate() error {
 	if o.SchemaVersion != z.SchemaVersion || o.SetupContract != z.SetupContract || o.RenewalPolicy != z.RenewalPolicy || o.InitialCredentialGeneration > 1 || o.FullAcceptance || o.NativeProviderProof || o.RenewalCycleProved || o.AcceptedFrames > MaxFrames || o.V16Frames > o.AcceptedFrames || o.LastSequence > 1<<53-1 || o.AcceptedFrames > 0 && o.InitialCredentialGeneration != 1 || (o.AcceptedFrames == 0) != (o.LastSequence == 0) || !optionalHash(o.LastFrameSHA256, o.AcceptedFrames) {
 		return ErrFixture
 	}
+	// Ordinary frames have strictly increasing positive sequences. Every one
+	// contains inventory; independent capture sequences are unrelated.
+	if o.AcceptedFrames > o.LastSequence {
+		return ErrFixture
+	}
+	ordinaryDigests := make(map[uint64]string)
 	for i, s := range o.Sources {
+		if z.Sources[i].Scope == "windows-inventory-v1" && (s.Frames != o.AcceptedFrames || s.LastSequence != o.LastSequence || s.LastFrameSHA256 != o.LastFrameSHA256) {
+			return ErrFixture
+		}
 		if s.Frames == 0 {
 			if s != z.Sources[i] {
 				return ErrFixture
@@ -96,8 +105,14 @@ func (o CurrentObservation) Validate() error {
 		if o.InitialCredentialGeneration != 1 || s.LastSequence == 0 || s.Status == "not_run" || s.Kind == "grant_only" {
 			return ErrFixture
 		}
-		if s.Kind == "ordinary" && (s.Frames != s.Samples || s.Frames > o.AcceptedFrames || s.LastSequence > o.LastSequence) {
-			return ErrFixture
+		if s.Kind == "ordinary" {
+			if s.Frames != s.Samples || s.Frames > o.AcceptedFrames || s.Frames > s.LastSequence || s.LastSequence > o.LastSequence || s.Frames == o.AcceptedFrames && s.LastSequence != o.LastSequence {
+				return ErrFixture
+			}
+			if digest, exists := ordinaryDigests[s.LastSequence]; exists && digest != s.LastFrameSHA256 {
+				return ErrFixture
+			}
+			ordinaryDigests[s.LastSequence] = s.LastFrameSHA256
 		}
 		if s.Kind == "independent" && s.Samples >= s.Frames {
 			return ErrFixture
@@ -145,6 +160,9 @@ func (o CurrentObservation) Validate() error {
 		if s.Status == "complete" && s.Samples == 0 {
 			return ErrFixture
 		}
+	}
+	if uint64(len(ordinaryDigests)) > o.AcceptedFrames {
+		return ErrFixture
 	}
 	return nil
 }

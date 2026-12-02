@@ -19,6 +19,8 @@ def progress():
     for s in v["sources"]:
         if s["kind"]=="grant_only":continue
         s.update(frames=1,samples=1,lastSequence=1,lastFrameSha256="2"*64,status="observed" if s["kind"]=="ordinary" else "source_failed")
+        if s["scope"]=="windows-inventory-v1":
+            s.update(frames=v["acceptedFrames"],samples=v["acceptedFrames"],lastSequence=v["lastSequence"],lastFrameSha256=v["lastFrameSha256"])
         if s["kind"]=="independent":s["reason"]="access_denied";s["frames"]=2
         s["qualities"]["denied"]=1
     return v
@@ -58,7 +60,35 @@ class CurrentSetupContract(unittest.TestCase):
             with self.assertRaises(r.shared.Rejected):self.validate(bad)
         for i in (0,6,18):
             bad=copy.deepcopy(v);bad["frameProgress"]["sources"][i]=r.zero_frame_progress()["sources"][i]
-            with self.assertRaises(r.shared.Rejected):self.validate(bad)
+            with self.assertRaises((ValueError,r.shared.Rejected)):self.validate(bad)
+    def test_ordinary_receipts_describe_one_frame_stream(self):
+        v=report()
+        p=v["frameProgress"]
+        p["lastSequence"]=p["sources"][0]["lastSequence"]=9
+        p["sources"][6].update(lastSequence=9,lastFrameSha256="3"*64)
+        self.assertEqual(self.validate(v),v)
+        mutations=(
+            ("missing mandatory inventory",0,r.zero_frame_progress()["sources"][0]),
+            ("inventory missed a frame",0,dict(frames=1,samples=1)),
+            ("stale inventory sequence",0,dict(lastSequence=8)),
+            ("inventory digest disagrees",0,dict(lastFrameSha256="3"*64)),
+            ("latest ordinary digest disagrees",1,dict(lastSequence=9)),
+            ("earlier ordinary digests disagree",1,dict(lastFrameSha256="3"*64)),
+            ("older source claims every frame",1,dict(frames=2,samples=2,lastSequence=8)),
+            ("too many distinct ordinary sequences",1,dict(lastSequence=8)),
+        )
+        for name,index,changes in mutations:
+            bad=copy.deepcopy(v)
+            bad["frameProgress"]["sources"][index].update(changes)
+            with self.subTest(name=name),self.assertRaises(ValueError):self.validate(bad)
+        bad=copy.deepcopy(v)
+        bad["frameProgress"]["lastSequence"]=bad["frameProgress"]["sources"][0]["lastSequence"]=1
+        with self.assertRaises(ValueError):self.validate(bad)
+        bad=copy.deepcopy(v)
+        bad["frames"]=bad["frameProgress"]["acceptedFrames"]=3
+        bad["frameProgress"]["sources"][0].update(frames=3,samples=3)
+        bad["frameProgress"]["sources"][1].update(frames=2,samples=2)
+        with self.assertRaises(ValueError):self.validate(bad)
     def test_frame_raw_or_infinite_details_rejected(self):
         for key,value in (("raw", "private"),("acceptedFrames", True),("lastFrameSha256", "private"),("fullAcceptance",True)):
             bad=progress();bad[key]=value
