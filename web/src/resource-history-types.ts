@@ -1,3 +1,5 @@
+import { resourceObservations } from './resource-history-observations.ts';
+
 export type ResourceMetric = { value: number | null; quality: 'healthy' | 'stale' | 'unknown' | 'denied'; collectedAt: string };
 export type ResourcePoint = { sequence: string; collectedAt: string; receivedAt: string; cpu: ResourceMetric; memory: ResourceMetric; disk: ResourceMetric };
 export type ResourceHistory = { schemaVersion: 'tracebolt.resource-history.v1'; deviceId: string; serverNow: string; windowStart: string; status: 'available' | 'awaiting' | 'revoked' | 'expired' | 'not_configured'; resolutionSeconds: 60; gapAfterSeconds: 120; points: ResourcePoint[] };
@@ -27,16 +29,7 @@ export function validResourceHistory(value: unknown, id: string): value is Resou
 /** Historical healthy means a valid observation at capture, not current health.
  * Keep reported unavailable samples and long report gaps as actual gaps. */
 export function resourceSegments(history: ResourceHistory, key: ResourceKey): ResourceMetric[][] {
-    const result: ResourceMetric[][] = []; let current: ResourceMetric[] = [];
-    const flush = () => { if (current.length) result.push(current); current = []; };
-    const start = Date.parse(history.windowStart), end = Date.parse(history.serverNow);
-    for (const point of history.points) {
-        const metric = point[key], at = Date.parse(metric.collectedAt), previous = current.at(-1);
-        if (metric.quality !== 'healthy' || metric.value === null || at < start || at > end) { flush(); continue; }
-        if (previous && (at <= Date.parse(previous.collectedAt) || at - Date.parse(previous.collectedAt) > history.gapAfterSeconds * 1000)) flush();
-        current.push(metric);
-    }
-    flush(); return result;
+    return resourceObservations(history, key, { start: history.windowStart, end: history.serverNow, endInclusive: true }).segments;
 }
 
 /** Merge only into the exact verified view used to request this delta. The

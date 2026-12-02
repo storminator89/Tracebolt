@@ -96,8 +96,10 @@ Only valid observations whose original quality was healthy participate. This
 means valid **at capture**, not currently healthy. Measured zero remains zero;
 stale, denied, unknown and absent measurements are never replaced with zero.
 Repeated original metric timestamps count once. Conflicting valid values at one
-timestamp are withheld from statistics and counted explicitly. This does not
-rewrite retained observations or the existing chart's source data.
+timestamp are withheld from both the chart and its statistics; the count is
+shown in the statistics. Keyboard inspection uses the same usable measurements.
+A conflicting capture or an unavailable observation breaks the chart line.
+This does not rewrite retained observations.
 
 The median difference uses percentage points and appears only when both intervals
 have usable samples. Statistics describe a sample distribution, not time-weighted
