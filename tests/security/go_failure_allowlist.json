@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "7df80fa4470817458f7e83df7d9c9b656cee1f060de4da0861a92535563efc02",
+  "goSourceSha256": "f42f755978e0673e75b43e6117dd5c73e1655f1509601b364d7783c148cb196a",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -6243,7 +6243,9 @@
       "TestAdditionalSetupReviewBindsOriginalAuthorityReferences",
       "TestGeneratedSetupConfigRequiresExactCompletionAfterFinalWrite",
       "TestPreparedMSIConfigRequiresFreshExactTLSAuthority",
+      "TestPreparedMSIDependencyInventory",
       "TestPreparedMSINestedConfigurationStrictness",
+      "TestPreparedMSIRuntimeSnapshotRequiresBoundReceipt",
       "TestSetupProtectedCreationRejectsUnsafePathsWithoutRepair",
       "TestSoftwareSetupExpiryAfterBlockingReadRetainsFence",
       "TestSoftwareSetupFinalizeOrderAndRetainedUncertainty",
