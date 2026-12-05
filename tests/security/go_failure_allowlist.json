@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "d7bb165214a7ebfdad64f19cf08df2a0df5cb25459700392e2f9e3c83825e497",
+  "goSourceSha256": "455dd696545931aa50c6f618ba4b672c8a59867dfbd8cbb5dbbc9f62d5b6b834",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -1217,6 +1217,7 @@
       "TestLinuxCVEProgressSaveFailureNeverAcknowledgesAdvancement",
       "TestLinuxCVERecomputesOutgoingFeedAge",
       "TestLinuxCVERejectsMixedOrTruncatedInventory",
+      "TestLinuxCVETracksNewInventoryWithoutReusingOldEvidence",
       "TestLinuxCVEVerticalSliceUsesCompleteSourceVersions",
       "TestLinuxMountWatchAPIAuthenticationOptInAndReadPurity",
       "TestLinuxMountWatchMonitorFailureBreaksConfirmation",
