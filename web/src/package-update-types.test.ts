@@ -38,6 +38,24 @@ describe('package-update workflow contract', () => {
         const actor = packageUpdateJob(); actor.preview!.actorId = 'shared'; expect(valid(actor)).toBe(false);
         const id = packageUpdateJob(); id.job!.requestId = `update_${'f'.repeat(32)}`; expect(valid(id)).toBe(false);
     });
+    it.each(['applying', 'verifying'] as const)('rejects premature per-package observations during %s in both modes', phase => {
+        for (const make of [nativePackageUpdateJob, packageUpdateJob]) {
+            for (const outcome of ['verified', 'mismatch', 'unknown'] as const) {
+                const view = make(phase);
+                const row = view.job!.result!.packages[0];
+                row.outcome = outcome;
+                row.observedVersion = outcome === 'mismatch' ? '1.0' : row.expectedVersion;
+                expect(valid(view)).toBe(false);
+            }
+        }
+    });
+    it('preserves verified and mismatching rows during terminal intervention', () => {
+        const view = nativePackageUpdateJob('needs_intervention', packageUpdatePreview([{ name: 'curl', architecture: 'amd64' }, { name: 'curl', architecture: 'arm64' }]));
+        const [verified, mismatch] = view.job!.result!.packages;
+        verified.outcome = 'verified'; verified.observedVersion = verified.expectedVersion;
+        mismatch.outcome = 'mismatch'; mismatch.observedVersion = '1.0';
+        expect(valid(view)).toBe(true);
+    });
     it('never accepts a success state without every approved version independently verified', () => {
         const noEvidence = packageUpdateJob('succeeded'); noEvidence.job!.result = null; expect(valid(noEvidence)).toBe(false);
         const mismatch = packageUpdateJob('succeeded'); mismatch.job!.result!.packages[0].observedVersion = 'old'; expect(valid(mismatch)).toBe(false);

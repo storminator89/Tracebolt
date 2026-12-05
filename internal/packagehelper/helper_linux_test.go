@@ -474,6 +474,23 @@ func TestExecutionHasNoTimeoutVerifiesAndCompletes(t *testing.T) {
 	if e != nil || s.State != packageupdate.Succeeded || len(s.Results) != 3 || s.Result.Reboot.State != "not_reported" || f.f.entries[1].CompletedAt == 0 {
 		t.Fatal(e, s)
 	}
+	// Historical applying/verifying observations remain subject to the same
+	// phase rule even in an otherwise valid, completed native snapshot.
+	for i := 0; i < 2; i++ {
+		row := &s.Results[i].Packages[0]
+		original := *row
+		for _, outcome := range []string{"verified", "mismatch", "unknown"} {
+			version := row.ExpectedVersion
+			if outcome == "mismatch" {
+				version = "other"
+			}
+			row.Outcome, row.ObservedVersion = outcome, &version
+			if err := ValidateSnapshot(s); err == nil {
+				t.Fatalf("%s history accepted premature %s version", s.Results[i].Phase, outcome)
+			}
+		}
+		*row = original
+	}
 	if e = f.runner().run(testID); e == nil {
 		t.Fatal("runner replay")
 	}

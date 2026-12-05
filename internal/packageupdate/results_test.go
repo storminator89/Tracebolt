@@ -69,6 +69,20 @@ func TestResultsCannotInventSuccessOrRebootAbsence(t *testing.T) {
 	op := operationFor(r.Jobs[0])
 	for _, phase := range []string{Applying, Verifying} {
 		res := simulationResult(op, uint64(len(r.Jobs[0].Results)+1), phase, at+4, "success", "required")
+		for _, outcome := range []string{"verified", "mismatch", "unknown"} {
+			row := res.Packages[0]
+			version := row.ExpectedVersion
+			if outcome == "mismatch" {
+				version = "other"
+			}
+			row.Outcome, row.ObservedVersion = outcome, &version
+			bad := res
+			bad.Packages = append([]PackageResult(nil), res.Packages...)
+			bad.Packages[0] = row
+			if _, err := ObserveResult(ctx, r, p.RequestID, p.Digest, bad, at+4); err == nil {
+				t.Fatalf("%s accepted premature %s version", phase, outcome)
+			}
+		}
 		r, e = ObserveResult(ctx, r, p.RequestID, p.Digest, res, at+4)
 		if e != nil {
 			t.Fatal(e)

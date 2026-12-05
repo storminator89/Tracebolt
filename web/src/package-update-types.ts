@@ -70,6 +70,7 @@ function validResult(value: unknown, job: PackageUpdateJob, preview: PackageUpda
         if (!exact(row, ['name', 'architecture', 'expectedVersion', 'observedVersion', 'outcome']) || !validPackageIdentity({ name: row.name, architecture: row.architecture })
             || !text(row.expectedVersion, 1024) || !(row.observedVersion === null || text(row.observedVersion, 1024)) || !member(row.outcome, ['verified', 'mismatch', 'unknown'])) return false;
         const key = `${row.name}:${row.architecture}`; if (seen.has(key)) return false; seen.add(key);
+        if ((value.phase === 'applying' || value.phase === 'verifying') && row.outcome !== 'unknown') return false;
         if (row.outcome === 'unknown' && row.observedVersion !== null) return false;
         if (row.outcome === 'verified' && row.observedVersion !== row.expectedVersion || row.outcome === 'mismatch' && (row.observedVersion === null || row.observedVersion === row.expectedVersion)) return false;
         if (preview && !preview.items.some(item => packageIdentityKey(item) === key && item.toVersion === row.expectedVersion)) return false;

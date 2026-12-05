@@ -260,23 +260,7 @@ func ValidateSnapshot(s Snapshot) error {
 			if v.Name != u.Name || v.Architecture != u.Architecture || v.ExpectedVersion != u.To.Version {
 				return ErrRejected
 			}
-			switch v.Outcome {
-			case "verified":
-				if v.ObservedVersion == nil || *v.ObservedVersion != v.ExpectedVersion {
-					return ErrRejected
-				}
-			case "mismatch":
-				if v.ObservedVersion == nil || *v.ObservedVersion == "" || len(*v.ObservedVersion) > 1024 || *v.ObservedVersion == v.ExpectedVersion {
-					return ErrRejected
-				}
-			case "unknown":
-				if v.ObservedVersion != nil {
-					return ErrRejected
-				}
-			default:
-				return ErrRejected
-			}
-			if r.Phase == packageupdate.Succeeded && v.Outcome != "verified" {
+			if !v.ValidObservation(r.Phase) {
 				return ErrRejected
 			}
 		}

@@ -19,6 +19,13 @@ function isUpdateInstallationFailure(row: Header): boolean {
     return row.channel === 'System' && row.provider === 'Microsoft-Windows-WindowsUpdateClient' && row.eventId === 20 && row.level === 2;
 }
 
+function emptySampleMessage(channels: WindowsEventChannel[], de: boolean): string {
+    if (channels.some(channel => channel.rows.length > 0)) return de ? 'Keine Köpfe dieser Stichprobe passen zu den Filtern.' : 'No headers in this sample match these filters.';
+    if (channels.every(channel => channel.quality === 'denied' || channel.quality === 'unavailable')) return de ? 'Keines der beiden Ereignisprotokolle konnte gelesen werden.' : 'Neither event channel could be read.';
+    if (channels.some(channel => !channel.complete)) return de ? 'Keine Ereignisköpfe gemeldet. Die Stichprobe ist unvollständig.' : 'No event headers reported. The sample is incomplete.';
+    return de ? 'Keine Ereignisköpfe in dieser Stichprobe. Das belegt keinen fehlerfreien Zustand.' : 'No event headers in this sample. This does not establish a healthy system.';
+}
+
 // Preserve full uint64 record IDs and sub-millisecond timestamp order. Record IDs
 // only break ties within a channel; they are not a cross-channel source cursor.
 function newestFirst(a: Header, b: Header): number {
@@ -182,7 +189,7 @@ function WindowsLogSample({ resource, contentAccess, onOpenHistory }: WindowsLog
         <p id={`${filterId}-read-notice`} className="sr-only">{de ? 'Meldungen können sensible Daten enthalten.' : 'Messages may contain sensitive data.'}</p>
         <div className="windows-log-workspace" data-message-open={Boolean(viewerTarget)}>
         <div className="windows-log-list">
-        {events && (rows.length === 0 ? <p className="windows-inventory-empty">{events.channels.every(channel => channel.rows.length === 0) ? (de ? 'Keine Ereignisköpfe in dieser Stichprobe. Das belegt keinen fehlerfreien Zustand.' : 'No event headers in this sample. This does not establish a healthy system.') : (de ? 'Keine Köpfe dieser Stichprobe passen zu den Filtern.' : 'No headers in this sample match these filters.')}</p> : <>
+        {events && (rows.length === 0 ? <p className="windows-inventory-empty">{emptySampleMessage(events.channels, de)}</p> : <>
             <div className="windows-inventory-table-wrap"><table className="windows-inventory-table"><caption className="sr-only">{de ? 'Gefilterte Ereigniskopf-Stichprobe' : 'Filtered event-header sample'}</caption><thead><tr>{showActions && <th scope="col">{actionHeading}</th>}{columns.map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{rows.slice(index * PAGE_SIZE, (index + 1) * PAGE_SIZE).map(row => {
                 const isOpen = Boolean(viewerTarget && sameSelectedEvent(viewerTarget, row));
                 return <tr key={`${row.channel}:${row.recordId}`} id={`${filterId}-row-${row.channel}-${row.recordId}`} tabIndex={-1} data-message-open={isOpen || undefined}>
