@@ -15,6 +15,24 @@ beforeEach(() => setLocale('en', false));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('Windows captured-header Logs browser', () => {
+    it.each([['en', 'Update installation failed'], ['de', 'Update-Installation fehlgeschlagen']] as const)('labels only the exact historical update failure in %s', (locale, label) => {
+        setLocale(locale, false);
+        const value = resource(), channels = value.events!.channels;
+        const system = channels.find(channel => channel.channel === 'System')!, application = channels.find(channel => channel.channel === 'Application')!;
+        const timestamp = system.rows[0].timestamp;
+        const row = { ...system.rows[0], eventId: 20, provider: 'Microsoft-Windows-WindowsUpdateClient', level: 2 };
+        system.rows = [row, {...row, level: 3, recordId: '4'}, {...row, eventId: 21, recordId: '3'}, {...row, provider: row.provider + '-Other', recordId: '2'}];
+        application.rows = [{...row, recordId: '1'}];
+        const ui = render(<WindowsLogsPanel resource={value}/>);
+        expect(tableRows()).toHaveLength(5);
+        const tagged = screen.getByText('20 · ' + label);
+        expect(tagged.closest('tr')?.querySelector('time')).toHaveAttribute('datetime', timestamp);
+        expect(screen.getAllByText('20 · ' + label)).toHaveLength(1);
+        expect(value.refresh).not.toHaveBeenCalled();
+        ui.rerender(<WindowsLogsPanel resource={{ ...value, status: 'revoked' }}/>);
+        expect(screen.queryByText('20 · ' + label)).toBeNull();
+    });
+
     it('uses a valid bounded fixture, interleaves newest event times and preserves full record IDs', () => {
         expect(validWindowsInventoryView(windowsEventsView(), windowsDeviceId)).toBe(true);
         render(<WindowsLogsPanel resource={resource()}/>);
