@@ -15,6 +15,29 @@ type PackageResult struct {
 	ObservedVersion *string `json:"observedVersion"`
 	Outcome         string  `json:"outcome"`
 }
+
+// ValidObservation checks what a row may claim at its recorded phase.
+// Applying and Verifying precede the post-install version read. A terminal
+// intervention may still preserve real per-package observations.
+func (p PackageResult) ValidObservation(phase string) bool {
+	switch phase {
+	case Applying, Verifying:
+		return p.Outcome == "unknown" && p.ObservedVersion == nil
+	case Succeeded:
+		return p.Outcome == "verified" && p.ObservedVersion != nil && *p.ObservedVersion == p.ExpectedVersion
+	case NeedsIntervention:
+		switch p.Outcome {
+		case "verified":
+			return p.ObservedVersion != nil && *p.ObservedVersion == p.ExpectedVersion
+		case "mismatch":
+			return p.ObservedVersion != nil && len(*p.ObservedVersion) > 0 && len(*p.ObservedVersion) <= 1024 && *p.ObservedVersion != p.ExpectedVersion
+		case "unknown":
+			return p.ObservedVersion == nil
+		}
+	}
+	return false
+}
+
 type RebootEvidence struct {
 	State      string `json:"state"`
 	Source     string `json:"source"`
@@ -70,23 +93,7 @@ func validateResults(j Job, mode string) error {
 			if p.Name != wanted.Name || p.Architecture != wanted.Architecture || p.ExpectedVersion != wanted.To.Version {
 				return ErrInvalid
 			}
-			switch p.Outcome {
-			case "verified":
-				if p.ObservedVersion == nil || *p.ObservedVersion != p.ExpectedVersion {
-					return ErrInvalid
-				}
-			case "mismatch":
-				if p.ObservedVersion == nil || *p.ObservedVersion == p.ExpectedVersion || len(*p.ObservedVersion) > 1024 || *p.ObservedVersion == "" {
-					return ErrInvalid
-				}
-			case "unknown":
-				if p.ObservedVersion != nil {
-					return ErrInvalid
-				}
-			default:
-				return ErrInvalid
-			}
-			if r.Phase == Succeeded && p.Outcome != "verified" {
+			if !p.ValidObservation(r.Phase) {
 				return ErrInvalid
 			}
 		}

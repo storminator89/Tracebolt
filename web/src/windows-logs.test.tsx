@@ -94,6 +94,25 @@ describe('Windows captured-header Logs browser', () => {
         ui.rerender(<WindowsLogsPanel resource={empty}/>); expect(screen.getByText('No event headers in this sample. This does not establish a healthy system.')).toBeVisible(); expect(screen.queryByLabelText('Provider')).toBeNull();
         ui.rerender(<WindowsLogsPanel resource={{ ...resource(), events: null, view: null, snapshot: null, status: 'not_configured' }}/>); expect(screen.getByRole('status')).toHaveTextContent('No event sample reported.'); expect(screen.queryByRole('table')).toBeNull();
     });
+    it.each([
+        ['en', 'Neither event channel could be read.', 'No event headers reported. The sample is incomplete.'],
+        ['de', 'Keines der beiden Ereignisprotokolle konnte gelesen werden.', 'Keine Ereignisköpfe gemeldet. Die Stichprobe ist unvollständig.'],
+    ] as const)('distinguishes unreadable channels from an incomplete empty capture before opening details (%s)', (locale, unreadable, incomplete) => {
+        setLocale(locale, false);
+        const value = resource(), channels = value.events!.channels;
+        channels[0] = { channel: 'Application', rows: [], observedCount: 0, truncated: false, complete: false, quality: 'denied', reason: 'windows_events_access_denied' };
+        channels[1] = { ...channels[0], channel: 'System', quality: 'unavailable', reason: 'windows_events_source_unavailable' };
+        expect(validWindowsInventoryView(value.view, windowsDeviceId)).toBe(true);
+        const ui = render(<WindowsLogsPanel resource={value}/>);
+        expect(screen.getByText(unreadable)).toBeVisible();
+        expect(screen.queryByRole('table')).toBeNull();
+        channels[1] = { ...channels[1], quality: 'observed', reason: '', complete: true };
+        expect(validWindowsInventoryView(value.view, windowsDeviceId)).toBe(true);
+        ui.rerender(<WindowsLogsPanel resource={value}/>);
+        expect(screen.getByText(incomplete)).toBeVisible();
+        expect(screen.queryByText(unreadable)).toBeNull();
+        expect(value.refresh).not.toHaveBeenCalled();
+    });
     it('removes headers on expiration, revoke, session loss and transport error', () => {
         const value = resource(), ui = render(<WindowsLogsPanel resource={value}/>);
         ui.rerender(<WindowsLogsPanel resource={{ ...value, events: null, snapshot: null, status: 'unavailable' }}/>); expect(screen.getByRole('status')).toHaveTextContent('Event sample expired.'); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByText('Fixture Provider A')).toBeNull();
