@@ -14,6 +14,11 @@ import { sameSelectedEvent, validSelectedEvent } from './windows-event-content-t
 const PAGE_SIZE = 10;
 type Header = WindowsEvent & { channel: WindowsEventChannel['channel'] };
 const initialFilters = { channel: '', level: '', provider: '', eventId: '' };
+// This exact header identifies a historical failure; it cannot tell whether a later attempt recovered.
+function isUpdateInstallationFailure(row: Header): boolean {
+    return row.channel === 'System' && row.provider === 'Microsoft-Windows-WindowsUpdateClient' && row.eventId === 20 && row.level === 2;
+}
+
 // Preserve full uint64 record IDs and sub-millisecond timestamp order. Record IDs
 // only break ties within a channel; they are not a cross-channel source cursor.
 function newestFirst(a: Header, b: Header): number {
@@ -183,7 +188,7 @@ function WindowsLogSample({ resource, contentAccess, onOpenHistory }: WindowsLog
                 return <tr key={`${row.channel}:${row.recordId}`} id={`${filterId}-row-${row.channel}-${row.recordId}`} tabIndex={-1} data-message-open={isOpen || undefined}>
                 {showSelection && <td data-label={de ? 'Auswahl' : 'Select'}><input type="checkbox" aria-label={`${de ? 'Auswählen' : 'Select'} ${row.channel} ${row.recordId}`} checked={selected.some(e => e.channel === row.channel && e.recordId === row.recordId)} disabled={!canSelect || !validSelectedEvent(row) || selected.length >= 16 && !selected.some(e => e.channel === row.channel && e.recordId === row.recordId)} onChange={() => toggle(row)}/></td>}
                 {showActions && !showSelection && <td data-label={actionHeading}><button type="button" className="windows-log-read-button" aria-describedby={contentAccess?.admin ? `${filterId}-read-notice` : undefined} aria-expanded={isOpen} aria-controls={isOpen ? viewerId : undefined} aria-label={`${messageAction} · ${row.channel} ${row.recordId}`} disabled={activeContent || content.paused || content.busy === 'cancel' || !validSelectedEvent(row)} onClick={event => openMessage(row, event.currentTarget)}>{contentAccess?.admin ? (de ? 'Öffnen' : 'Open') : 'Details'}<ChevronRight size={16} aria-hidden="true"/></button></td>}
-                <td data-label={columns[0]}><time dateTime={row.timestamp}>{fullDate(row.timestamp)}</time></td><td data-label={columns[1]}>{row.channel}</td><td data-label={columns[2]}><span className="windows-log-level" data-level={row.level}>{levels[row.level] ?? levels[0]} ({row.level})</span></td><td data-label={columns[3]}>{row.provider}</td><td data-label={columns[4]}>{row.eventId}</td><td data-label={columns[5]}>{row.recordId}</td>
+                <td data-label={columns[0]}><time dateTime={row.timestamp}>{fullDate(row.timestamp)}</time></td><td data-label={columns[1]}>{row.channel}</td><td data-label={columns[2]}><span className="windows-log-level" data-level={row.level}>{levels[row.level] ?? levels[0]} ({row.level})</span></td><td data-label={columns[3]}>{row.provider}</td><td data-label={columns[4]}>{row.eventId}{isUpdateInstallationFailure(row) && <> · {de ? 'Update-Installation fehlgeschlagen' : 'Update installation failed'}</>}</td><td data-label={columns[5]}>{row.recordId}</td>
             </tr>; })}</tbody></table></div>
         </>)}
         <nav className="windows-logs-pages" hidden={!hasFilters || !resource.loading && rows.length === 0} aria-label={de ? 'Stichprobenseiten' : 'Sample pages'}>
