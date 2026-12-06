@@ -134,11 +134,14 @@ func packageRows(p packageplan.Plan, s *dpkgState) []packageupdate.PackageResult
 		if s != nil {
 			if v, ok := s.packages[u.Name+":"+u.Architecture]; ok && v.state == "installed" {
 				if _, e := (debianversion.Comparator{}).Compare(context.Background(), v.version, v.version); e == nil {
-					r.ObservedVersion = &v.version
-					r.Outcome = "mismatch"
-					if v.version == u.To.Version {
-						r.Outcome = "verified"
+					switch {
+					case v.version != u.To.Version:
+						r.Outcome, r.ObservedVersion = "mismatch", &v.version
+					case v.source == u.To.SourcePackage && v.sourceVersion == u.To.SourceVersion && v.multiarch == u.To.MultiArch:
+						r.Outcome, r.ObservedVersion = "verified", &v.version
 					}
+					// Matching binary version but different source or Multi-Arch identity
+					// is neither verified nor an observed binary-version mismatch.
 				}
 			}
 		}
