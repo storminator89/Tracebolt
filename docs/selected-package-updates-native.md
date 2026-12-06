@@ -13,6 +13,9 @@ amd64 packages may be selected. New dependencies, removals, downgrades, held or
 partially installed packages and ambiguous source provenance fail preparation.
 Foundation packages (APT/dpkg, libc, systemd, kernels/bootloaders, networking,
 OpenSSH and Tracebolt) are excluded from this initial local allowlist policy.
+The exact APT pin is a safety gate, not a recommendation to run an older APT.
+Do not downgrade a host to satisfy this gate. A newer APT version needs its own
+native acceptance, even if the preparer compiles and links against it.
 
 ## Implemented path
 
@@ -43,8 +46,10 @@ OpenSSH and Tracebolt) are excluded from this initial local allowlist policy.
    state, archived bytes and exact hook operations before release to dpkg.
 7. Applying survives agent/helper replacement: its unit has no parent lifecycle
    coupling, no restart and no applying cancellation timeout. Known success needs
-   guard completion, exact post-install versions and clean dpkg state. Any lost
-   custody, missing guard or mismatch remains needs-intervention. The UI labels
+   guard completion, clean dpkg state, and the planned binary version,
+   architecture, source package/version and Multi-Arch identity. Matching only
+   the binary version is not verification. Any lost custody, missing guard or
+   mismatch remains needs-intervention. The UI labels
    these as endpoint-reported native results; it does not claim remote attestation.
 
 APT maintainer scripts and triggers can change the system and restart services.
