@@ -84,7 +84,7 @@ describe('Windows enrollment contract and creation consent', () => {
  });
  it('rejects mismatched profiles, privacy, platform rows and bounds before opening a Windows dialog', async () => {
   expect(validEnrollmentList(current, 'windows')).toBe(true);
-  for (const value of [linuxListing(), { ...current, collectionPrivacy: undefined }, { ...current, collectionPrivacy: 'metadata_labels_may_be_sensitive' }, { ...current, platforms: ['linux', 'windows'] }, { ...current, platforms: [] }, { ...current, recordLimit: 26 }, { ...current, items: [{ ...record(), platform: 'linux' }] }, { ...current, items: [{ ...record(), binding: { ...record().binding, collectionProfile: 'basic-readonly-v1' } }] }]) {
+  for (const value of [linuxListing(), { ...current, selfRegistrationEnabled: 'false' }, { ...current, collectionPrivacy: undefined }, { ...current, collectionPrivacy: 'metadata_labels_may_be_sensitive' }, { ...current, platforms: ['linux', 'windows'] }, { ...current, platforms: [] }, { ...current, recordLimit: 26 }, { ...current, items: [{ ...record(), platform: 'linux' }] }, { ...current, items: [{ ...record(), binding: { ...record().binding, collectionProfile: 'basic-readonly-v1' } }] }]) {
    expect(validEnrollmentList(value, 'windows')).toBe(false);
   }
   expect(validEnrollmentList(current, 'linux')).toBe(false);
@@ -102,7 +102,9 @@ describe('Windows enrollment contract and creation consent', () => {
   expect(button).toBeDisabled(); fireEvent.click(button); expect(mutate).not.toHaveBeenCalled();
   acknowledge(dialog); fireEvent.click(button); await within(dialog).findByLabelText('One-time invitation secret');
   expect(mutate).toHaveBeenCalledExactlyOnceWith('/windows/enrollment/invitations', { requestId: expect.stringMatching(/^request_[a-f0-9]{32}$/), platform: 'windows', collectionAcknowledged: true, insecureHTTPAcknowledged: false }, expect.any(AbortSignal));
-  expect(within(dialog).getByText('Install and verify Windows')).toBeVisible();
+  expect(within(dialog).getByText('Set up Tracebolt on this PC')).not.toBeVisible();
+  fireEvent.click(within(dialog).getByText('Setup help'));
+  expect(within(dialog).getByText('Set up Tracebolt on this PC')).toBeVisible();
   expect(within(dialog).getByText(/Review the 21 local Read admin scopes/)).toHaveTextContent('This dashboard invitation does not grant those scopes');
   expect(within(dialog).getByText(/Review the 21 local Read admin scopes/)).toHaveTextContent('separate plaintext-risk acknowledgement');
   expect(within(dialog).getByText(/After Setup requests service start/)).toHaveTextContent('fresh authenticated report');
@@ -144,7 +146,7 @@ describe('Windows enrollment contract and creation consent', () => {
   expect(mutate).toHaveBeenCalledExactlyOnceWith('/windows/enrollment/invitations', { requestId: expect.stringMatching(/^request_[a-f0-9]{32}$/), platform: 'windows', collectionAcknowledged: true, insecureHTTPAcknowledged: true }, expect.any(AbortSignal));
   expect(dialog).toHaveTextContent('windows-inventory-v1');
   for (const text of de ? [
-   'Die öffentliche Bootstrap-Datei unten herunterladen', 'vollständige Vertrauens-Fingerabdrücke unabhängig vergleichen.',
+   'Die Konfigurationsdatei herunterladen', 'vollständige Vertrauens-Fingerabdrücke unabhängig vergleichen.',
    'Die 21 lokalen Read-admin-Bereiche sowie die ungeprüften Zustimmungen zu Dienst, dauerhafter Identität und Vertrauensvergleich prüfen.',
    'Diese Dashboard-Einladung gewährt diese Bereiche nicht.', 'HTTP-Quelltests benötigen eine separate Klartext-Risikobestätigung.',
    'Die Einladung ausschließlich in der separaten verdeckten Setup-Konsole eingeben.',
@@ -153,7 +155,7 @@ describe('Windows enrollment contract and creation consent', () => {
    'Eine aktivierte Identität oder ein laufender Dienst allein belegen keine Berichterfassung.',
    'Frisches Setup überschreibt oder setzt ihn nicht zurück; die Dienstentfernung erhält Dateien, Schlüssel und Zustand.',
   ] : [
-   'Download the public bootstrap below to a local folder on the Windows device', 'full trust fingerprints independently.',
+   'Download the configuration file to a local folder on the Windows device', 'full trust fingerprints independently.',
    'Review the 21 local Read admin scopes and the unchecked service, persistent-identity and trust approvals.',
    'This dashboard invitation does not grant those scopes.', 'Source HTTP tests require their separate plaintext-risk acknowledgement.',
    'Enter the invitation only in Setup’s separate hidden-input console.', 'full device fingerprint and comparison value here before approving',
@@ -185,7 +187,7 @@ describe('Windows enrollment contract and creation consent', () => {
   vi.mocked(mutate).mockResolvedValue(response); const dialog = await add(); acknowledge(dialog);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create invitation' })); await within(dialog).findByRole('alert');
   expect(within(dialog).queryByLabelText('One-time invitation secret')).not.toBeInTheDocument();
-  expect(within(dialog).queryByText('Install and verify Windows')).not.toBeInTheDocument();
+  expect(within(dialog).queryByText('Set up Tracebolt on this PC')).not.toBeInTheDocument();
   expect(within(dialog).queryByRole('button', { name: 'Download bootstrap file' })).not.toBeInTheDocument();
   expect(document.body.textContent).not.toContain(secret);
  });
@@ -358,17 +360,60 @@ describe('automatic setup default', () => {
   current.selfRegistrationEnabled=true;
   vi.mocked(mutate).mockResolvedValue({...creation().bootstrap,schemaVersion:'tracebolt.enrollment-bootstrap.auto.v1'});
   const dialog=await add();
-  const button=within(dialog).getByRole('button',{name:'Set up without token'});
+  const button=within(dialog).getByRole('button',{name:'Download configuration'});
   expect(button).toBeDisabled();
-  const useToken=within(dialog).getByRole('checkbox',{name:'Optional: use an invitation token'});
+  const useToken=within(dialog).getByRole('radio',{name:/Get Setup/});
   expect(useToken).not.toBeChecked();
   expect(within(dialog).queryByRole('link',{name:/Download Setup/})).not.toBeInTheDocument();
   fireEvent.click(useToken); expect(within(dialog).getByRole('link',{name:/Download Setup/})).toBeVisible();
-  fireEvent.click(useToken); expect(within(dialog).queryByRole('link',{name:/Download Setup/})).not.toBeInTheDocument();
+  acknowledge(dialog);fireEvent.click(within(dialog).getByRole('radio',{name:/I have Setup/}));expect(button).toBeDisabled(); expect(within(dialog).queryByRole('link',{name:/Download Setup/})).not.toBeInTheDocument();
   expect(mutate).not.toHaveBeenCalled();
+  const createFile=vi.fn().mockReturnValue('blob:windows-pairing');
+  vi.stubGlobal('URL',Object.assign(URL,{createObjectURL:createFile,revokeObjectURL:vi.fn()}));
+  const names:string[]=[];
+  vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(function(this:HTMLAnchorElement){names.push(this.download);});
   acknowledge(dialog);fireEvent.click(button);
-  await within(dialog).findByRole('button',{name:'Download configuration'});
+  const retry=await within(dialog).findByRole('button',{name:'Download file again'});
+  expect(names).toEqual([`tracebolt-bootstrap-${invitation}.json`]);
+  fireEvent.click(retry);expect(names[1]).toEqual(names[0]);
+  expect(mutate).toHaveBeenCalledTimes(1);
   expect(mutate).toHaveBeenCalledWith('/windows/enrollment/automatic-bootstrap',expect.objectContaining({platform:'windows',collectionAcknowledged:true}),expect.any(AbortSignal));
   expect(within(dialog).queryByLabelText('One-time invitation secret')).not.toBeInTheDocument();
+ });
+
+ it('watches an initially empty manager and opens only the matching PC for an unchecked review', async () => {
+  current.selfRegistrationEnabled=true;
+  const config={...creation().bootstrap,schemaVersion:'tracebolt.enrollment-bootstrap.auto.v1'};
+  vi.mocked(mutate).mockResolvedValue(config);
+  vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+  const interval=vi.spyOn(window,'setInterval');
+  const dialog=await add();
+  acknowledge(dialog);fireEvent.click(within(dialog).getByRole('button',{name:'Download configuration'}));
+  await within(dialog).findByText(/Waiting for this PC/);
+  const item={...record('claimed_pending',2),registrationMode:'rust-basic-self-registration' as const};
+  const other={...item,invitationID:'invite_'+'9'.repeat(32)};
+  current.items=[other];
+  const firstPoll=interval.mock.calls.find(([,ms])=>ms===4000)?.[0];
+  expect(firstPoll).toBeTypeOf('function');
+  await act(async()=>{if(typeof firstPoll==='function')firstPoll();});
+  expect(request).toHaveBeenLastCalledWith('/windows/enrollment',{signal:expect.any(AbortSignal)});
+  await waitFor(()=>expect(within(dialog).getByRole('button',{name:'Check now'})).toBeEnabled());
+  expect(within(dialog).getByText(/Waiting for this PC/)).toBeVisible();
+  current.items=[other,item];
+  const tick=interval.mock.calls.filter(([,ms])=>ms===4000).at(-1)?.[0];
+  expect(tick).toBeTypeOf('function');
+  await act(async()=>{if(typeof tick==='function')tick();});
+  const review=await screen.findByRole('dialog',{name:'Review invitation'});
+  expect(within(review).getByRole('checkbox')).not.toBeChecked();
+  expect(within(review).getByRole('button',{name:'Approve device'})).toBeDisabled();
+  expect(mutate).toHaveBeenCalledTimes(1);
+ });
+ it.each([{invitationSecret:secret},{enrollmentOrigin:'https://other.invalid'},{issuerPem:'bad'},{managerInstanceId:'invalid'}])('never serializes an unexpected Windows configuration',async fields=>{
+  current.selfRegistrationEnabled=true;
+  vi.mocked(mutate).mockResolvedValue({...creation().bootstrap,schemaVersion:'tracebolt.enrollment-bootstrap.auto.v1',...fields});
+  const clicked=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+  const dialog=await add();acknowledge(dialog);fireEvent.click(within(dialog).getByRole('button',{name:'Download configuration'}));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not load configuration');
+  expect(clicked).not.toHaveBeenCalled();expect(dialog.textContent).not.toContain(secret);
  });
 });

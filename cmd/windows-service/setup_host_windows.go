@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"localrmm/internal/enrollmentclient"
 	"localrmm/internal/lanclient"
 	"localrmm/internal/windowspackage"
 	"localrmm/internal/windowsservice"
@@ -53,12 +54,15 @@ func prepareSetupWizard() (windowssetupui.Config, windowssetupui.Hooks, error) {
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
 		var console io.Writer
+		var reviewed enrollmentclient.Bootstrap
+		var pairing *setupPairing
 		steps := setupWizardInstallSteps{
 			validate: func(b []byte) error {
 				if manifest.Validate(payload) != nil {
 					return errLifecycle
 				}
-				_, _, err := acknowledgedBootstrap(b, insecureAcknowledged, renewalAcknowledged)
+				var err error
+				reviewed, _, err = acknowledgedBootstrap(b, insecureAcknowledged, renewalAcknowledged)
 				if err != nil {
 					return errLifecycle
 				}
@@ -79,8 +83,9 @@ func prepareSetupWizard() (windowssetupui.Config, windowssetupui.Hooks, error) {
 				return lanclient.CheckWindowsSetupManager(requestCtx, b.EnrollmentOrigin, b.Profile, []byte(b.ServerCAPEM), expected)
 			},
 			console: func() (func() error, error) {
-				w, close, err := setupWizardConsole(stop)
-				console = w
+				var close func() error
+				var err error
+				pairing, console, close, err = setupPresentation(reviewed, progress, func() (io.Writer, func() error, error) { return setupWizardConsole(stop) })
 				return close, err
 			},
 			provision: func(ctx context.Context, raw []byte) (string, func() error, error) {
@@ -95,7 +100,7 @@ func prepareSetupWizard() (windowssetupui.Config, windowssetupui.Hooks, error) {
 				if err != nil {
 					return err
 				}
-				_, err = installReadObservationWithProgress(ctx, path, consent, console, console, progress, renewalAcknowledged)
+				_, err = installReadObservationWithProgress(ctx, path, consent, console, console, progress, pairing, renewalAcknowledged)
 				return err
 			},
 		}

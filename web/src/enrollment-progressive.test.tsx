@@ -31,10 +31,14 @@ function creation(complete = true): InvitationCreation {
 }
 let current: EnrollmentList;
 const clipboard = vi.fn(), onDevice = vi.fn();
-function section() {
+function section(windows?: { lastSeen: string; refresh: () => void }) {
  const metric = { value: null, unit: '%', quality: 'unknown' as const, source: 'Synthetic placeholder', collectedAt: serverNow };
  const reportDevice: Device = { id: device, name: 'Synthetic admitted device', platform: 'linux', os: 'Linux', site: '', group: '', ip: null, status: 'unknown', source: 'lan', synthetic: false, lastSeen: '0001-01-01T00:00:00Z', agentVersion: 'unknown', cpu: metric, memory: metric, disk: metric, uptime: '', tags: [], capabilities: [{ id: 'agent_identity', name: 'Enrolled agent identity', status: 'supported', detail: 'Synthetic committed activation' }], evidence: [], trend: [], caseIds: [], agentCertificate: { source: 'guided-enrollment', checkedAt: serverNow, expiresAt: new Date((seconds + 86400) * 1000).toISOString() } };
- return <EnrollmentSection devices={[reportDevice]} reportsAvailable onChanged={() => {}} onDevice={onDevice} deviceIds={[device]}/>;
+ if (windows) {
+  reportDevice.platform='windows';
+  reportDevice.lastSeen=windows.lastSeen;
+ }
+ return <EnrollmentSection devices={[reportDevice]} onRefreshReports={windows?.refresh} reportsAvailable onChanged={() => {}} onDevice={onDevice} deviceIds={[device]}/>;
 }
 async function add() {
  render(section()); await waitFor(() => expect(screen.getByRole('button', { name: 'Add device' })).toBeEnabled());
@@ -192,6 +196,30 @@ describe('install, approve and connection verification', () => {
   expect(within(dialog).getByText(/connection is not yet confirmed/)).toBeVisible();
   act(() => setLocale('de', false));
   expect(within(dialog).getByRole('list', { name: 'Einrichtungsschritte' }).querySelector('[aria-current="step"]')).toHaveTextContent('Daten prüfen');
+  expect(mutate).not.toHaveBeenCalled();
+ });
+ it('keeps refreshing the first Windows report after activation until this PC reports', async () => {
+  const item = record('activated', 6);
+  item.platform = 'windows';
+  item.binding.collectionProfile = 'windows-inventory-v1';
+  const windows = { ...current, platforms: ['windows'], items: [item], collectionProfile: 'windows-inventory-v1', collectionPrivacy: 'windows_inventory_metadata_may_be_sensitive' };
+  vi.mocked(request).mockImplementation(async path => structuredClone(path === '/windows/enrollment' ? windows : current));
+  const refresh = vi.fn(), timers = vi.spyOn(window, 'setInterval');
+  const rendered = render(section({ lastSeen: '0001-01-01T00:00:00Z', refresh }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Add device' })).toBeEnabled());
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'windows' } });
+  fireEvent.click(await screen.findByRole('button', { name: /Invitations/ }));
+  fireEvent.click(screen.getByRole('button', { name: `Review invitation ${invitation}` }));
+  const dialog = screen.getByRole('dialog', { name: 'Review invitation' });
+  expect(within(dialog).getByText('Waiting for first report')).toBeVisible();
+  expect(within(dialog).getByRole('button', { name: 'Open device' })).not.toHaveClass('primary');
+  const tick = timers.mock.calls.find(([,ms])=>ms===4000)?.[0];
+  await act(async () => { if (typeof tick === 'function') tick(); });
+  expect(refresh).toHaveBeenCalledTimes(1);
+  rendered.rerender(section({ lastSeen: serverNow, refresh }));
+  expect(within(dialog).getByText('Last report')).toBeVisible();
+  expect(within(dialog).getByRole('button', { name: 'Open device' })).toHaveClass('primary');
+  expect(timers.mock.calls.at(-1)?.[1]).toBe(10000);
   expect(mutate).not.toHaveBeenCalled();
  });
  it('does not show an active setup step for ended invitations', async () => {

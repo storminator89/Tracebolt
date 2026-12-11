@@ -59,8 +59,11 @@ No secret is embedded. Native packaged UI/enrollment acceptance remains separate
 All four acknowledgements begin unchecked: exact full read scope, service and
 automatic-start authority, persistent device identity, and independent comparison
 of manager ID, origins and every full public trust digest. Back clears them.
-The separate hidden invitation console and later manager device approval remain
-mandatory. No existing installation is adopted by this fresh-only wizard.
+A validated automatic HTTPS configuration uses one Setup window. After Install,
+the wizard shows the full public device fingerprint and comparison code in
+four-character groups. Both must match the dashboard before manual approval.
+An invitation-based configuration still uses the separate hidden-input console.
+No existing installation is adopted by this fresh-only wizard.
 
 HTTPS remains the default, with no downgrade or fallback. A validated bootstrap
 can explicitly select isolated HTTP-test. Both origins must then use HTTP; mixed
@@ -81,7 +84,8 @@ Uninstall requires a separate Yes/No confirmation, with No selected by default.
 It removes only the owned service and retains files, identity, grants and state;
 it cannot revoke the manager identity. The hook must enforce this contract.
 
-Progress may contain only fixed public text and finite diagnostic codes. The UI
+Progress is restricted to fixed public text, finite diagnostic codes and the
+validated 64/32 hexadecimal device comparison fields for automatic pairing. The UI
 does not display raw hook errors, bootstrap contents or invitation input. Its last
 public status survives a failure. Run returns finite errors only. A successful
 install says that service start was requested; first report and reboot remain

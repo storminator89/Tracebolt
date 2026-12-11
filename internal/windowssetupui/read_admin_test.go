@@ -154,3 +154,31 @@ func TestReadAdminResourceContextHTTPConsentStartsUncheckedAndClears(t *testing.
 		t.Fatal("navigation reused consent")
 	}
 }
+
+func TestReadAdminAutomaticComparisonIsPublicAndDoesNotGiveConsent(t *testing.T) {
+	c, h := readAdminUIFixture()
+	f := freshFlow(c, h)
+	trust := fixtureTrust()
+	trust.AutomaticPairing = true
+	if f.selectBootstrap([]byte("public fixture"), trust) != nil || !f.next() || f.canInstall() || f.scope || f.compared || f.service || f.identity {
+		t.Fatal("automatic setup must still require all four local confirmations")
+	}
+	details := reviewScreenText(c, trust, true, true)
+	if !strings.Contains(details, c.ReadAdminDisclosure) || !strings.Contains(details, "No invitation token") || strings.Contains(details, "console") {
+		t.Fatal("incorrect disclosure for automatic setup")
+	}
+	fp, code := strings.Repeat("ab01", 16), strings.Repeat("ab02", 8)
+	line, err := PairingProgress(fp, code)
+	if err != nil || !publicLine(line, 512) || !strings.Contains(progressText(line), "\r\n\r\n"+strings.TrimSpace(strings.Repeat("ab01 ", 16))+"\r\n") || !strings.HasSuffix(progressText(line), strings.TrimSpace(strings.Repeat("ab02 ", 8))) {
+		t.Fatal("public comparison is incomplete or unreadable")
+	}
+	for _, invalid := range [][2]string{{strings.ToUpper(fp), code}, {fp, code + " "}, {fp, "\n" + code[1:]}, {fp, strings.ToUpper(code)}, {fp, fp}, {code, code}} {
+		if text, err := PairingProgress(invalid[0], invalid[1]); err == nil || text != "" {
+			t.Fatal("malformed comparison accepted")
+		}
+	}
+	trust.AutomaticRenewal = true
+	if validTrust(trust) {
+		t.Fatal("automatic pairing cannot opt into renewal")
+	}
+}

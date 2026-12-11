@@ -245,6 +245,10 @@ func bootstrap(layout windowsservice.Layout) (result enrollmentclient.Bootstrap,
 	return b, nil
 }
 func enroll(ctx context.Context, layout windowsservice.Layout, selectedProfile string, insecure bool, out, stderr io.Writer, renewal ...bool) (err error) {
+	return enrollWithPairing(ctx, layout, selectedProfile, insecure, out, stderr, nil, renewal...)
+}
+
+func enrollWithPairing(ctx context.Context, layout windowsservice.Layout, selectedProfile string, insecure bool, out, stderr io.Writer, pairing *setupPairing, renewal ...bool) (err error) {
 	stage := "enrollment_bootstrap_read"
 	category := ""
 	defer func() {
@@ -263,9 +267,19 @@ func enroll(ctx context.Context, layout windowsservice.Layout, selectedProfile s
 	if validateWindowsBootstrapConsent(b, selectedProfile, insecure) != nil || validateWindowsRenewalConsent(b, renewal...) != nil {
 		return marked(windowsservice.PhaseBootstrap, windowsservice.ReasonInvalidConfiguration, errLifecycle)
 	}
+	if pairing != nil && (pairing.expected != b || b.SchemaVersion != enrollmentclient.AutomaticBootstrapVersion) {
+		return marked(windowsservice.PhaseBootstrap, windowsservice.ReasonInvalidConfiguration, errLifecycle)
+	}
 	stage = "enrollment_before_display"
 	result, err := enrollmentclient.Run(ctx, b, enrollmentclient.Options{AutomaticRenewalAcknowledged: len(renewal) == 1 && renewal[0], StateDirectory: layout.EnrollmentRoot, ClaimOnly: true, InsecureHTTPAcknowledged: insecure, WindowsInventoryAcknowledged: selectedProfile == enrollmentcrypto.CollectionProfileWindowsInventory, Display: func(d enrollmentclient.TrustDisplay) (displayErr error) {
 		stage = "enrollment_display"
+		if pairing != nil {
+			if err := pairing.display(d); err != nil {
+				return err
+			}
+			stage = "enrollment_claim"
+			return nil
+		}
 		defer func() {
 			if displayErr == nil {
 				stage = "enrollment_before_console"
@@ -292,6 +306,9 @@ func enroll(ctx context.Context, layout windowsservice.Layout, selectedProfile s
 		_, err := fmt.Fprintf(out, "Issuer root SHA-256: %s\nIssuer SHA-256: %s\nDevice SPKI SHA-256: %s\nComparison: %s\nCompare the complete public fingerprint and comparison value in the manager before approving.\n", d.IssuerRootFingerprint, d.IssuerFingerprint, d.KeyFingerprint, d.ComparisonCode)
 		return err
 	}, Secret: func(ctx context.Context) ([]byte, error) {
+		if pairing != nil {
+			return nil, enrollmentclient.ErrInput
+		}
 		stage = "enrollment_console"
 		secret, consoleErr := windowsconsole.ReadInvitation(ctx, func() error {
 			_, err := fmt.Fprint(stderr, "Verify public trust and enter the invitation in this console (hidden): ")

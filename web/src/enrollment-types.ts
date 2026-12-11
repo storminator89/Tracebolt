@@ -40,7 +40,7 @@ export function validEnrollmentList(value:unknown,platform?:EnrollmentPlatform,e
  if(windows&&(!Array.isArray(value.platforms)||value.platforms.length!==1||value.platforms[0]!=='windows'||!Array.isArray(value.items)||!value.items.every(item=>validSnapshot(item)&&item.platform==='windows'&&item.binding.collectionProfile==='windows-inventory-v1')))return false;
  const darwin=macOS||Array.isArray(value.items)&&value.items.some(item=>object(item)&&item.platform==='darwin');
  if(darwin&&((value.collectionProfile??'basic-readonly-v1')!==expectedMacProfile||!Array.isArray(value.platforms)||value.platforms.length!==1||value.platforms[0]!=='darwin'||!Array.isArray(value.items)||!value.items.every(item=>validSnapshot(item)&&item.platform==='darwin'&&item.binding.collectionProfile===expectedMacProfile&&item.binding.profile==='tls')))return false;
- return object(value)&&validCollectionConsent(value)&&value.schemaVersion==='tracebolt.enrollment-operator.v2'&&validServerTime(value.serverNow)&&typeof value.enabled==='boolean'&&(value.localPairingEnabled===undefined||typeof value.localPairingEnabled==='boolean')&&Array.isArray(value.platforms)&&value.platforms.every(text)&&Number.isSafeInteger(value.recordLimit)&&Number(value.recordLimit)>0&&Number(value.recordLimit)<=25&&Array.isArray(value.items)&&value.items.length<=Number(value.recordLimit)&&value.items.every(validSnapshot)&&new Set(value.items.map(item=>item.invitationID)).size===value.items.length;
+ return object(value)&&validCollectionConsent(value)&&value.schemaVersion==='tracebolt.enrollment-operator.v2'&&validServerTime(value.serverNow)&&typeof value.enabled==='boolean'&&(value.selfRegistrationEnabled===undefined||typeof value.selfRegistrationEnabled==='boolean')&&(value.localPairingEnabled===undefined||typeof value.localPairingEnabled==='boolean')&&Array.isArray(value.platforms)&&value.platforms.every(text)&&Number.isSafeInteger(value.recordLimit)&&Number(value.recordLimit)>0&&Number(value.recordLimit)<=25&&Array.isArray(value.items)&&value.items.length<=Number(value.recordLimit)&&value.items.every(validSnapshot)&&new Set(value.items.map(item=>item.invitationID)).size===value.items.length;
 }
 function validCollectionConsent(value:Record<string,unknown>):boolean {
  if(value.collectionProfile==='macos-read-inventory-v1')return value.collectionPrivacy==='macos_inventory_metadata_may_be_sensitive';
@@ -55,14 +55,28 @@ export function enrollmentDate(seconds:number):string{return seconds?new Date(se
 export function requestID():string {const bytes=crypto.getRandomValues(new Uint8Array(16));return `request_${Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('')}`;}
 export function terminationAction(state:EnrollmentState):'canceled'|'rejected'|'revoked'|null {if(state==='created')return 'canceled';if(state==='claimed_pending')return 'rejected';if(['approved','issuance_intent','issued','activated'].includes(state))return 'revoked';return null;}
 const bootstrapKeys=['schemaVersion','managerInstanceId','profile','enrollmentOrigin','agentOrigin','collectionProfile','invitationId','serverCaPem','issuerRootPem','issuerPem'] as const;
+function validPublicTargets(value:Record<string,unknown>):boolean {
+ try{for(const key of ['enrollmentOrigin','agentOrigin'] as const){const raw=value[key] as string;const url=new URL(raw);if(raw.length>512||(url.port!==''&&Number(url.port)<1)||raw!==url.origin||/[\\%\s]/.test(raw)||url.username||url.password||url.protocol!==(value.profile==='tls'?'https:':'http:')||(!url.hostname.startsWith('[')&&url.hostname.split('.').some(label=>!label||label.length>63||!/^([a-z0-9]|[a-z0-9][a-z0-9-]*[a-z0-9])$/.test(label))))return false;}if(new URL(value.enrollmentOrigin as string).origin!==window.location.origin)return false;}catch{return false;}
+ if(!certificatePEM(value.issuerRootPem,1)||!certificatePEM(value.issuerPem,1)||(value.profile==='tls'?!certificatePEM(value.serverCaPem,8):value.serverCaPem!==''))return false;
+ return true;
+}
+
+// The automatic route creates no invitation snapshot. Accept only the public
+// TLS contract before offering a file or following its request in the UI.
+export function validWindowsConfiguration(value:unknown):value is Record<typeof bootstrapKeys[number],string> {
+ return object(value) && Object.keys(value).length===bootstrapKeys.length && bootstrapKeys.every(key=>text(value[key])) &&
+  value.schemaVersion==='tracebolt.enrollment-bootstrap.auto.v1' && value.profile==='tls' &&
+  value.collectionProfile==='windows-inventory-v1' && /^manager_[a-f0-9]{32}$/.test(String(value.managerInstanceId)) &&
+  /^invite_[a-f0-9]{32}$/.test(String(value.invitationId)) && validPublicTargets(value);
+}
+
 /** Public fields only. Never serialize the invitation response or a spread of server data. */
 export function publicBootstrap(value:unknown,item:EnrollmentSnapshot,secret:string):EnrollmentBootstrap|null {
  if(!object(value))return null;
  const renewable=value.schemaVersion==='tracebolt.enrollment-bootstrap.renewable.v1';
  if(Object.keys(value).length!==bootstrapKeys.length+(renewable?1:0)||!bootstrapKeys.every(key=>text(value[key]))||(renewable?(value.renewalPolicy!=='same-key-v1'||value.profile!=='tls'):('renewalPolicy' in value||value.schemaVersion!=='tracebolt.enrollment-bootstrap.v2')))return null;
  if(value.invitationId!==item.invitationID||value.managerInstanceId!==item.binding.instanceID||value.profile!==item.binding.profile||value.collectionProfile!==item.binding.collectionProfile||value.enrollmentOrigin!==item.binding.origin)return null;
- try{for(const key of ['enrollmentOrigin','agentOrigin'] as const){const raw=value[key] as string;const url=new URL(raw);if(raw.length>512||(url.port!==''&&Number(url.port)<1)||raw!==url.origin||/[\\%\s]/.test(raw)||url.username||url.password||url.protocol!==(value.profile==='tls'?'https:':'http:')||(!url.hostname.startsWith('[')&&url.hostname.split('.').some(label=>!label||label.length>63||!/^([a-z0-9]|[a-z0-9][a-z0-9-]*[a-z0-9])$/.test(label))))return null;}if(new URL(value.enrollmentOrigin as string).origin!==window.location.origin)return null;}catch{return null;}
- if(!certificatePEM(value.issuerRootPem,1)||!certificatePEM(value.issuerPem,1)||(value.profile==='tls'?!certificatePEM(value.serverCaPem,8):value.serverCaPem!==''))return null;
+ if(!validPublicTargets(value))return null;
  if(secret&&JSON.stringify(value).includes(secret))return null;
  return {schemaVersion:renewable?'tracebolt.enrollment-bootstrap.renewable.v1':'tracebolt.enrollment-bootstrap.v2',...(renewable?{renewalPolicy:'same-key-v1' as const}:{}),managerInstanceId:value.managerInstanceId as string,profile:value.profile as EnrollmentBootstrap['profile'],enrollmentOrigin:value.enrollmentOrigin as string,agentOrigin:value.agentOrigin as string,collectionProfile:value.collectionProfile as string,invitationId:value.invitationId as string,serverCaPem:value.serverCaPem as string,issuerRootPem:value.issuerRootPem as string,issuerPem:value.issuerPem as string};
 }

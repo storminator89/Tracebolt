@@ -49,7 +49,7 @@ type TrustPreview struct {
 	ManagerID, EnrollmentOrigin, AgentOrigin string
 	Fingerprints                             []string
 	HTTPTest                                 bool
-	AutomaticRenewal                         bool
+	AutomaticRenewal, AutomaticPairing       bool
 }
 
 // Hooks is the boundary to the existing installation coordinator. Preview must
@@ -58,8 +58,9 @@ type TrustPreview struct {
 // the invitation only with the existing hidden local console implementation.
 // Uninstall must retain installed files, identity and state, and cannot revoke
 // the manager identity. Both mutating hooks must observe cancellation and return
-// only after releasing console ownership. Progress must contain fixed, public
-// statuses or finite diagnostic codes only; raw errors or input are forbidden.
+// only after releasing console ownership. Progress accepts fixed public statuses,
+// finite diagnostics and PairingProgress for tokenless HTTPS. No raw hook errors
+// or unvalidated input may enter the presentation channel.
 // Install's bool is true only for an explicitly reviewed HTTP-test bootstrap
 // whose separate local plaintext-risk checkbox was checked. It is always false
 // for TLS. Hooks must verify the same immutable bootstrap transport themselves.
@@ -248,14 +249,14 @@ func (f *flow) stoppingNote() string {
 	if f.sessionEndDeferred {
 		return "Windows asked Setup to close. Waiting for the active operation to finish."
 	}
-	return "Cancellation requested. Waiting for the active operation to return and release its console. Files, identity and state will be retained."
+	return "Stopping Setup. Files, identity and state already created will be kept."
 }
 
 func (f *flow) finishedNote() string {
 	if f.sessionEndDeferred {
 		return "If you still want to sign out, restart or shut down, close Setup and ask Windows again."
 	}
-	return "The operation has returned. No retry or automatic recovery will run from this wizard."
+	return "You can close Setup. It will not retry or undo changes."
 }
 
 func (f *flow) complete(err error) bool {
@@ -293,12 +294,14 @@ func publicLine(s string, limit int) bool {
 	return true
 }
 
-func validDigest(s string) bool {
-	if len(s) != 64 || s != strings.ToLower(s) {
+func validDigest(s string) bool { return validLowerHex(s, 64) }
+
+func validLowerHex(s string, size int) bool {
+	if len(s) != size || s != strings.ToLower(s) {
 		return false
 	}
 	b, err := hex.DecodeString(s)
-	return err == nil && len(b) == 32
+	return err == nil && len(b)*2 == size
 }
 
 func validOrigin(s string, httpTest bool) bool {
@@ -316,7 +319,7 @@ func validOrigin(s string, httpTest bool) bool {
 }
 
 func validTrust(t TrustPreview) bool {
-	if t.AutomaticRenewal && t.HTTPTest {
+	if t.AutomaticRenewal && t.HTTPTest || t.AutomaticPairing && (t.HTTPTest || t.AutomaticRenewal) {
 		return false
 	}
 	if !publicLine(t.ManagerID, 256) || !validOrigin(t.EnrollmentOrigin, t.HTTPTest) || !validOrigin(t.AgentOrigin, t.HTTPTest) ||
@@ -401,6 +404,34 @@ func provenance(c Config) string {
 		c.Version, c.Architecture, c.SourceCommit, c.PayloadSHA256)
 }
 
+// Only fixed labels and the two public, canonical comparison fields can enter
+// the progress channel. Keep the four-character groups identical to the web UI.
+func PairingProgress(fingerprint, code string) (string, error) {
+	if !validDigest(fingerprint) || !validLowerHex(code, 32) {
+		return "", ErrConfiguration
+	}
+	group := func(value string) string {
+		parts := make([]string, 0, len(value)/4)
+		for len(value) > 0 {
+			parts = append(parts, value[:4])
+			value = value[4:]
+		}
+		return strings.Join(parts, " ")
+	}
+	return pairingInstruction + " | Device fingerprint (SHA-256) | " + group(fingerprint) + " | Comparison code | " + group(code), nil
+}
+
+const pairingInstruction = "Return to Tracebolt in your browser. Compare both values before approving this PC."
+
+func progressText(status string) string {
+	if !strings.HasPrefix(status, pairingInstruction) {
+		return status
+	}
+	// The hook accepts a single validated public line. Add line breaks only
+	// inside the presenter, after validation.
+	return strings.ReplaceAll(status, " | ", "\r\n\r\n")
+}
+
 func writeTrustValues(b *strings.Builder, t TrustPreview) {
 	fmt.Fprintf(b, "Manager ID: %s\r\nEnrollment origin: %s\r\nAgent origin: %s\r\n", t.ManagerID, t.EnrollmentOrigin, t.AgentOrigin)
 	for i, p := range t.Fingerprints {
@@ -445,6 +476,10 @@ func reviewText(c Config, t TrustPreview) string {
 		b.WriteString("\r\n\r\n")
 	}
 	b.WriteString(strings.ReplaceAll(strings.ReplaceAll(c.Disclosure, "\r\n", "\n"), "\n", "\r\n"))
+	if t.AutomaticPairing {
+		b.WriteString("\r\n\r\nSERVICE AND IDENTITY\r\nSetup creates a protected, persistent device identity and a LocalService Windows service. Startup stays disabled until activation and scope verification. Setup then enables automatic startup and requests Start.\r\n\r\nNo invitation token is needed. Compare both device values here and in the dashboard before approving this PC. Cancel may leave changes. Existing state is never adopted or reset.")
+		return b.String()
+	}
 	if c.concise {
 		b.WriteString("\r\n\r\nSERVICE AND IDENTITY\r\nInstall a LocalService Windows service with protected files and a persistent device identity. Startup stays disabled until manager approval and all selected grants are verified; Setup then enables automatic startup and requests Start.\r\n\r\nEnter the invitation only in the separate hidden-input console. Compare the device fingerprint and approve it in the manager. Keep both windows open until Setup finishes.\r\n\r\nCancel may leave durable changes for inspection. Existing state is never adopted or reset.")
 		return b.String()
@@ -453,7 +488,7 @@ func reviewText(c Config, t TrustPreview) string {
 	return b.String()
 }
 
-const installCompleted = "Service start requested. First report and startup after reboot remain unverified."
+const installCompleted = "Service start requested. Open this PC in Tracebolt and check its latest report. First report and startup after reboot remain unverified."
 const uninstallCompleted = "Service removal completed. Installed files, identity and state are retained. Manager identity has not been revoked."
 const interruptedMessage = "The operation did not complete. Review the reported phase before any further action. Existing files, identity and state are retained. This wizard will not retry or reset it."
 

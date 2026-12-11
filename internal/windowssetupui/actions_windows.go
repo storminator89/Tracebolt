@@ -4,6 +4,7 @@ package windowssetupui
 
 import (
 	"context"
+	"strings"
 )
 
 func (w *wizard) command(id int) {
@@ -124,6 +125,7 @@ func (w *wizard) receiveUpdates() {
 	if !w.flow.busy {
 		return
 	}
+	previous := w.progress
 	w.progressMu.Lock()
 	latest := w.latestProgress
 	w.progressMu.Unlock()
@@ -158,7 +160,17 @@ func (w *wizard) receiveUpdates() {
 		setFocus.Call(w.controls[idCancel])
 	default:
 	}
-	setText(w.content, w.progress)
+	// Leave the current selection and scroll position intact during approval.
+	if previous != w.progress {
+		if w.flow.busy && w.flow.trust.AutomaticPairing {
+			if strings.HasPrefix(latest, pairingInstruction) {
+				setText(w.heading, "Confirm this PC in Tracebolt")
+			} else {
+				setText(w.heading, "Connecting this PC")
+			}
+		}
+		setText(w.content, progressText(w.progress))
+	}
 }
 
 func (w *wizard) close() {

@@ -19,6 +19,7 @@ type SessionTrust struct {
 	Fingerprints     []string `json:"fingerprints"`
 	HTTPTest         bool     `json:"httpTest"`
 	AutomaticRenewal bool     `json:"automaticRenewal"`
+	AutomaticPairing bool     `json:"automaticPairing,omitempty"`
 }
 
 // SessionSnapshot exposes only validated public data and finite status values.
@@ -239,7 +240,7 @@ func (s *Session) Snapshot() SessionSnapshot {
 	}
 	if out.Selected {
 		t := f.trust
-		out.Trust = &SessionTrust{t.ManagerID, t.EnrollmentOrigin, t.AgentOrigin, append([]string(nil), t.Fingerprints...), t.HTTPTest, t.AutomaticRenewal}
+		out.Trust = &SessionTrust{t.ManagerID, t.EnrollmentOrigin, t.AgentOrigin, append([]string(nil), t.Fingerprints...), t.HTTPTest, t.AutomaticRenewal, t.AutomaticPairing}
 	}
 	if f.page == pageReview {
 		profile := reviewProfile(s.config, f.readAdmin)

@@ -23,20 +23,22 @@ intermediate Go core artifact is a CI input, not a download for end users.
 2. Check the source commit and architecture in the package manifest. Start
    `Tracebolt.Installer.Dev.exe` as your current standard user, **not** as
    administrator. Keep the current production installer and its state untouched.
-3. Check keyboard navigation without installing anything: cancel the file picker
-   and confirm focus returns to **Browse**. Select a valid public JSON through
-   the picker and through the full-path field: both should focus **Review**.
-   Replace it with a missing file through the full-path field: the error should
-   leave **Review** disabled and focus the field, not **Close**. Select a valid
-   file again to continue.
-   Review both manager origins and every full fingerprint. Repeat with the full
-   local path, then go back and verify the acknowledgements are reset. Do not
-   supply an invitation secret or publish screenshots containing real trust data.
-4. Check that Install and Remove stay unavailable. This developer build reviews
-   public data only. It does not contact the manager or modify Windows services.
+3. In **Choose file**, select the public configuration downloaded from
+   **Devices → Windows → Add device**. The second step opens directly after
+   an explicit selection. A file discovered next to the executable still
+   requires **Review**. Compare the manager ID, both addresses and every
+   fingerprint with a trusted source. Expand **Data access and package
+   details** for the complete disclosure. Choose **Done** to close the preview.
+4. To check keyboard navigation, cancel the picker and confirm focus returns
+   to **Choose file**. Use **Back** and select a different file via
+   **Enter the file path instead**. A missing file must leave **Review**
+   disabled and return focus to the field. A valid replacement should open
+   its own review with the details collapsed. Install, remove and consent
+   controls stay hidden. Never supply an invitation secret or publish real
+   trust data.
 
 Before packaging, a Linux source check exercises the actual review protocol with
-synthetic TLS, renewable TLS and HTTP-test profiles. It checks the public values,
+synthetic invitation TLS, automatic TLS, renewable TLS and HTTP-test profiles. It checks the public values,
 Back, failed file replacement and recovery, and rejection of install/removal
 even with all approvals supplied. It uses no manager or Windows service:
 

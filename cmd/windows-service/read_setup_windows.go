@@ -20,10 +20,10 @@ import (
 // privacy disclosure (including every HTTP warning), obtain one explicit local
 // acknowledgement, and satisfy real release/native gates before invoking it.
 func installReadObservation(ctx context.Context, bootstrapPath string, consent lanclient.WindowsCapabilityConsent, out, stderr io.Writer) (any, error) {
-	return installReadObservationWithProgress(ctx, bootstrapPath, consent, out, stderr, nil)
+	return installReadObservationWithProgress(ctx, bootstrapPath, consent, out, stderr, nil, nil)
 }
 
-func installReadObservationWithProgress(ctx context.Context, bootstrapPath string, consent lanclient.WindowsCapabilityConsent, out, stderr io.Writer, progress func(string), renewal ...bool) (any, error) {
+func installReadObservationWithProgress(ctx context.Context, bootstrapPath string, consent lanclient.WindowsCapabilityConsent, out, stderr io.Writer, progress func(string), pairing *setupPairing, renewal ...bool) (any, error) {
 	if progress == nil {
 		progress = func(string) {}
 	}
@@ -60,6 +60,10 @@ func installReadObservationWithProgress(ctx context.Context, bootstrapPath strin
 	s.apply = windowsservice.ApplyFreshReadSetup
 	enrollStep := s.enroll
 	s.enroll = func(ctx context.Context, layout windowsservice.Layout) error {
+		if pairing != nil {
+			progress("Contacting your manager. The service stays disabled until approval.")
+			return enrollWithPairing(ctx, layout, enrollmentcrypto.CollectionProfileWindowsInventory, consent.InsecureHTTPAcknowledged, out, stderr, pairing, renewal...)
+		}
 		progress("Service staged disabled. Verify public trust and enter the invitation in the dedicated hidden console.")
 		return enrollStep(ctx, layout)
 	}
@@ -126,7 +130,10 @@ func installReadObservationWithProgress(ctx context.Context, bootstrapPath strin
 			return lanclient.WindowsCapabilityScopesAbsent(receipt.Layout.StateRoot, receipt.ServiceSID)
 		},
 		activateIdentity: func(ctx context.Context, receipt windowsservice.Receipt) error {
-			progress("Waiting for manager approval of the displayed fingerprint and comparison code. Service remains disabled.")
+			// Keep the full in-window comparison visible until approval completes.
+			if pairing == nil {
+				progress("Waiting for manager approval of the displayed fingerprint and comparison code. Service remains disabled.")
+			}
 			b, err := bootstrap(receipt.Layout)
 			if err != nil {
 				return err

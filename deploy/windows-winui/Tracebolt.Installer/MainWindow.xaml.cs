@@ -73,7 +73,7 @@ public sealed partial class MainWindow : Window
                 ShowStatus(StartupStatus, "Setup core unavailable", Explain(reply.Code), InfoBarSeverity.Error);
             }
             else if (!_mutationEnabled)
-                ShowStatus(StartupStatus, "Development build", "You can review a profile. Installing and removing services require a verified distribution.", InfoBarSeverity.Informational);
+                ShowStatus(StartupStatus, "Review only", "This preview checks your file locally. It won’t connect to a manager or change Windows services.", InfoBarSeverity.Informational);
         }
         catch (UnauthorizedAccessException)
         {
@@ -94,10 +94,10 @@ public sealed partial class MainWindow : Window
     {
         "package_invalid" => "This build is missing a verified agent package.",
         "distribution_unverified" => "Install and removal require a verified installation package.",
-        "file_busy" => "The public JSON is in use. Close it and choose it again.",
+        "file_busy" => "The file is in use. Close it and choose it again.",
         "file_permission" => "Windows denied access. Choose a local file this account can already read.",
         "file_missing" => "The selected file is no longer available.",
-        "profile_invalid" => "Choose the public setup profile exported by your Tracebolt manager.",
+        "profile_invalid" => "Download a new configuration from Devices in Tracebolt and choose that file.",
         "selection_rejected" => "Choose a regular public JSON file on a local drive. Links and network shares are not accepted.",
         "invalid_request" => "Check the selection and review all required decisions.",
         "transition_rejected" or "invalid_state" => "This action is not available in the current step.",
@@ -162,6 +162,10 @@ public sealed partial class MainWindow : Window
         // Render after releasing the busy guard. Disabled controls cannot take
         // keyboard focus, and the picker may have been cancelled or rejected.
         Render(View.Input, moveFocus: false);
+        // An explicit choice already requests a local review in the dev host.
+        // Never auto-advance a discovered file or a mutation-capable session.
+        if (selected && !_mutationEnabled && ReviewButton.IsEnabled && ReviewSelection())
+            return;
         Control next = selected && ReviewButton.IsEnabled ? ReviewButton : retryControl;
         if (!next.Focus(FocusState.Programmatic))
             BrowseButton.Focus(FocusState.Programmatic);
@@ -183,25 +187,29 @@ public sealed partial class MainWindow : Window
             // A rejected or missing bridge response cannot confirm the old
             // profile as the user's new selection. Require a fresh selection.
             _state = new SetupState();
-            ShowStatus(SelectionStatus, "Profile not selected", Explain(reply.Code), InfoBarSeverity.Error);
+            ShowStatus(SelectionStatus, "File could not be opened", Explain(reply.Code), InfoBarSeverity.Error);
         }
         return selected;
     }
 
-    private void Review_Click(object sender, RoutedEventArgs e)
+    private void Review_Click(object sender, RoutedEventArgs e) => ReviewSelection();
+
+    private bool ReviewSelection()
     {
         if (_bridge is null || !_state.Selected || _selecting)
-            return;
+            return false;
         var reply = _bridge.Exchange(new { op = "review" });
         Update(reply);
         if (reply.Ok && _state.Page == "review")
         {
             ResetConsent();
             ReviewStatus.IsOpen = false;
+            ScopeDetails.IsExpanded = false;
             Render(View.Review);
+            return true;
         }
-        else
-            ShowStatus(SelectionStatus, "Review unavailable", Explain(reply.Code), InfoBarSeverity.Error);
+        ShowStatus(SelectionStatus, "Review unavailable", Explain(reply.Code), InfoBarSeverity.Error);
+        return false;
     }
 
     private void Back_Click(object sender, RoutedEventArgs e)
@@ -346,8 +354,15 @@ public sealed partial class MainWindow : Window
         RemovalStep.Visibility = ToVisibility(next == View.Remove);
         ProgressStep.Visibility = ToVisibility(next == View.Progress);
         ResultStep.Visibility = ToVisibility(next == View.Result);
+        StageProgress.Maximum = _mutationEnabled ? 4 : 2;
+        InstallConsents.Visibility = InstallButton.Visibility = RemoveButton.Visibility =
+            HttpConsent.Visibility = RenewalConsent.Visibility = CancelWarning.Visibility = ToVisibility(_mutationEnabled);
+        ReviewDoneButton.Visibility = ToVisibility(!_mutationEnabled);
+        ReadOnlyReview.IsOpen = next == View.Review && !_mutationEnabled;
         (HeaderText.Text, StepText.Text, StageProgress.Value) = next switch
         {
+            View.Input when !_mutationEnabled => ("Open your Tracebolt file", "1 of 2 · Choose file", 1.0),
+            View.Review when !_mutationEnabled => ("Check your manager", "2 of 2 · Review", 2.0),
             View.Input => ("Choose a setup profile", "1 of 4 · Profile", 1.0),
             View.Review => ("Review setup", "2 of 4 · Review", 2.0),
             View.Remove => ("Remove the service", "2 of 4 · Review", 2.0),
@@ -357,10 +372,10 @@ public sealed partial class MainWindow : Window
 
         SelectionText.Text = _state.SelectedSource switch
         {
-            "embedded" => "Included profile selected",
-            "adjacent" => "Local companion profile selected",
-            "file" => "Public JSON selected",
-            _ => "No profile selected",
+            "embedded" => "Using the file included with Setup.",
+            "adjacent" => "Found a configuration next to Setup. Choose Review to check it.",
+            "file" => "File selected. Choose Review to check it again.",
+            _ => "In Tracebolt, go to Devices, choose Windows and select Add device. Download the configuration file.",
         };
         ReadAdminText.Text = _state.ReadAdmin ? "Read admin · 21 read scopes" : "Windows inventory";
         ReadAdminNotice.Visibility = ToVisibility(_state.ReadAdmin);
@@ -370,7 +385,12 @@ public sealed partial class MainWindow : Window
             ManagerText.Text = t.ManagerId ?? "";
             EnrollmentOriginText.Text = t.EnrollmentOrigin ?? "";
             AgentOriginText.Text = t.AgentOrigin ?? "";
-            FingerprintsText.Text = string.Join(Environment.NewLine, t.Fingerprints ?? []);
+            FingerprintsText.Text = string.Join(Environment.NewLine, (t.Fingerprints ?? [])
+                .Select((value, index) => $"Trust SHA-256 {index + 1}  {value}"));
+            PairingNote.Text = t.AutomaticPairing
+                ? "No invitation token needed. Compare both device values in Tracebolt before approving."
+                : "Enter the invitation only in the installer's private prompt. Compare both device values before approving.";
+            PairingNote.Visibility = ToVisibility(_mutationEnabled);
             ScopeText.Text = _state.Disclosure ?? "";
             ProvenanceText.Text = _state.Provenance ?? "";
             HttpDisclosureText.Text = _state.HttpDisclosure ?? "";
@@ -379,7 +399,9 @@ public sealed partial class MainWindow : Window
             RenewalSection.Visibility = ToVisibility(t.AutomaticRenewal);
         }
         ActivityRing.IsActive = _state.Busy;
-        ProgressCaption.Text = _state.Progress?.LastOrDefault() ?? "Waiting for the setup core…";
+        var progress = _state.Progress?.LastOrDefault() ?? "Preparing Setup…";
+        ProgressCaption.Text = _state.Trust?.AutomaticPairing == true
+            ? progress.Replace(" | ", Environment.NewLine + Environment.NewLine) : progress;
         OperationNote.Text = _state.Note ?? "";
         if (next == View.Result)
         {
@@ -406,12 +428,14 @@ public sealed partial class MainWindow : Window
         Control focus = next switch
         {
             View.Input => ReviewButton.IsEnabled ? ReviewButton : BrowseButton.IsEnabled ? BrowseButton : CloseButton,
-            View.Review => ScopeConsent,
+            View.Review => _mutationEnabled ? ScopeConsent : ScopeDetails,
             View.Remove => RemovalConsent,
             View.Progress => CancelButton,
             _ => FinishButton,
         };
         focus.Focus(FocusState.Programmatic);
+        if (next == View.Review && !_mutationEnabled)
+            StepScroll.ChangeView(null, 0, null, disableAnimation: true);
     }
 
     private void FitInitialWindow()

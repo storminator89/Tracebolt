@@ -30,9 +30,12 @@ func TestWinUIExchangePublicReviewJourney(t *testing.T) {
 	for _, tc := range []struct {
 		name, transport string
 		renewable       bool
-	}{{"TLS", "tls", false}, {"renewable", "tls", true}, {"HTTP-test", "http-test", false}} {
+	}{{"TLS", "tls", false}, {"automatic", "tls", false}, {"renewable", "tls", true}, {"HTTP-test", "http-test", false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			profile, issuerDigest := setupPublicBootstrapFixture(t, tc.transport)
+			if tc.name == "automatic" {
+				profile.SchemaVersion = enrollmentclient.AutomaticBootstrapVersion
+			}
 			if tc.renewable {
 				profile.SchemaVersion = enrollmentclient.RenewableBootstrapVersion
 				profile.RenewalPolicy = "same-key-v1"
@@ -93,7 +96,7 @@ func TestWinUIExchangePublicReviewJourney(t *testing.T) {
 			if err != nil || s.Page != "review" || !s.Selected || !s.ReadAdmin || s.Trust == nil ||
 				s.Trust.ManagerID != profile.ManagerInstanceID || s.Trust.AgentOrigin != profile.AgentOrigin ||
 				s.Trust.EnrollmentOrigin != profile.EnrollmentOrigin || !slices.Equal(s.Trust.Fingerprints, expected.Fingerprints) ||
-				!slices.Contains(s.Trust.Fingerprints, issuerDigest) || s.Trust.HTTPTest != http || s.Trust.AutomaticRenewal != tc.renewable ||
+				!slices.Contains(s.Trust.Fingerprints, issuerDigest) || s.Trust.HTTPTest != http || s.Trust.AutomaticPairing != (tc.name == "automatic") || s.Trust.AutomaticRenewal != tc.renewable ||
 				s.Disclosure != config.ReadAdminDisclosure || (s.HTTPDisclosure != "") != http || (s.RenewalDisclosure != "") != tc.renewable {
 				t.Fatal("review did not preserve the exact public trust or scope")
 			}

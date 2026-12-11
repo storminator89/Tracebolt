@@ -37,3 +37,76 @@
 @media (max-width: 760px) { .enrollment-approvals-heading { padding: 15px 17px 0; } .enrollment-approvals-note { padding: 10px 17px 14px; font-size: 12px; } }
 @media (max-width: 760px) { .enrollment-platform-picker { padding: 16px 17px 0; } }
 @media (max-width: 760px) { .enrollment-capacity { padding: 12px 17px; font-size: 12px; } }
+
+/* Setup and the PC use the same reading order for both comparisons. */
+.windows-method {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    border: 0;
+    padding: 0;
+    margin: 0 0 10px;
+}
+.windows-method legend, .windows-task h3 {
+    font-size: 15px;
+    line-height: 1.4;
+    font-weight: 600;
+    margin: 0 0 6px;
+}
+.windows-method label {
+    display: flex;
+    align-items: center;
+    padding: 12px;
+    gap: 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+}
+.windows-method input { accent-color: var(--accent); margin: 0; width: 16px; height: 16px; flex-shrink: 0; }
+.windows-method label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.windows-method label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.windows-method small { display: block; font-size: 12px; color: var(--secondary); font-weight: 400; margin-top: 3px; }
+.windows-onboarding .enrollment-intro, .windows-onboarding .enrollment-consent p,
+.windows-onboarding .windows-pairing p, .windows-onboarding .check-field,
+.windows-onboarding .enrollment-context > summary, .windows-onboarding .windows-wait {
+    font-size: 13px;
+    line-height: 1.55;
+}
+.windows-onboarding .enrollment-consent { background: transparent; padding: 0; border: 0; margin: 16px 0; }
+.windows-onboarding .enrollment-consent .enrollment-context { margin-top: 4px; }
+.windows-onboarding .enrollment-consent .check-field { color: var(--text); margin-top: 8px; }
+.windows-onboarding .enrollment-progress { padding-block: 12px; border-block: 1px solid var(--line); }
+.windows-onboarding .enrollment-progress li { font-size: 13px; }
+.windows-onboarding .enrollment-progress li + li { justify-content: center; }
+.windows-onboarding .enrollment-progress li:last-child { justify-content: end; }
+.windows-onboarding .enrollment-windows-prepare { font-size: 13px; }
+.windows-task { display: flex; gap: 12px; margin-block: 16px; }
+.windows-task svg { margin-top: 1px; color: var(--accent); flex-shrink: 0; }
+.windows-task p, .windows-trust p { color: var(--secondary); margin: 0; }
+.windows-onboarding .windows-trust dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.windows-onboarding .windows-trust dt, .windows-onboarding .windows-trust dd { font-size: 12px; }
+.windows-trust dd { user-select: all; }
+.windows-wait { display: flex; align-items: center; gap: 14px; padding: 14px; margin: 4px 0 12px; border-left: 3px solid var(--accent); background: var(--panel-soft); }
+.windows-wait .button { flex-shrink: 0; }
+.windows-onboarding .enrollment-fingerprint code, .windows-onboarding .enrollment-comparison code { font-size: 14px; letter-spacing: 0; text-wrap: balance; user-select: all; }
+@media (max-width: 520px) {
+    .windows-method { grid-template-columns: minmax(0, 1fr); }
+    .windows-wait { flex-direction: column; align-items: start; gap: 8px; }
+    .windows-onboarding .enrollment-progress li { flex-direction: column; font-size: 12px; text-align: center; }
+    .windows-onboarding .enrollment-progress li:last-child { justify-content: start; }
+}
+.windows-onboarding .enrollment-created-meta { margin-block: 12px; }
+@media (max-width: 520px) {
+    .windows-onboarding .dialog { padding: 18px; }
+    .windows-onboarding .enrollment-progress { margin: 10px 0 14px; padding-block: 8px; }
+    .windows-onboarding .enrollment-created-meta { gap: 5px 12px; }
+    .windows-onboarding .enrollment-intro { margin-bottom: 12px; }
+    .windows-onboarding .enrollment-fingerprint, .windows-onboarding .enrollment-comparison { padding: 10px; }
+    .windows-onboarding .enrollment-approval { padding-block: 4px; }
+    .windows-onboarding .enrollment-context { margin-top: 12px; }
+    .windows-onboarding .confirm-actions { margin-top: 12px; gap: 8px; }
+    .windows-onboarding .enrollment-review-actions .primary { width: 100%; justify-content: center; }
+    .windows-method label { padding: 9px; }
+}

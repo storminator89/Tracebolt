@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
+	"io"
 	"time"
 
 	"localrmm/internal/enrollmentclient"
@@ -83,7 +84,7 @@ func setupWizardPreview(raw []byte) (windowssetupui.TrustPreview, error) {
 	if err != nil {
 		return windowssetupui.TrustPreview{}, err
 	}
-	p := windowssetupui.TrustPreview{AutomaticRenewal: b.RenewalPolicy != "", ManagerID: b.ManagerInstanceID, EnrollmentOrigin: b.EnrollmentOrigin, AgentOrigin: b.AgentOrigin, HTTPTest: b.Profile == "http-test"}
+	p := windowssetupui.TrustPreview{AutomaticPairing: b.SchemaVersion == enrollmentclient.AutomaticBootstrapVersion, AutomaticRenewal: b.RenewalPolicy != "", ManagerID: b.ManagerInstanceID, EnrollmentOrigin: b.EnrollmentOrigin, AgentOrigin: b.AgentOrigin, HTTPTest: b.Profile == "http-test"}
 	for _, field := range []struct{ label, value string }{{"Server CA", b.ServerCAPEM}, {"Issuer root", b.IssuerRootPEM}, {"Issuer", b.IssuerPEM}} {
 		rest := []byte(field.value)
 		for len(bytes.TrimSpace(rest)) > 0 {
@@ -97,6 +98,37 @@ func setupWizardPreview(raw []byte) (windowssetupui.TrustPreview, error) {
 		}
 	}
 	return p, nil
+}
+
+// An automatic setup has no invitation prompt. Its full public disclosures
+// and trust values are already available on the mandatory review page. Bind
+// the in-window display to the exact reviewed configuration again at enrollment.
+type setupPairing struct {
+	expected enrollmentclient.Bootstrap
+	show     func(string)
+}
+
+func setupPresentation(b enrollmentclient.Bootstrap, progress func(string), open func() (io.Writer, func() error, error)) (*setupPairing, io.Writer, func() error, error) {
+	if b.SchemaVersion != enrollmentclient.AutomaticBootstrapVersion {
+		w, close, err := open()
+		return nil, w, close, err
+	}
+	if b.Profile != "tls" || b.RenewalPolicy != "" || progress == nil {
+		return nil, nil, nil, errLifecycle
+	}
+	return &setupPairing{expected: b, show: progress}, io.Discard, func() error { return nil }, nil
+}
+
+func (p *setupPairing) display(d enrollmentclient.TrustDisplay) error {
+	if d.HTTPTest || d.Profile != p.expected.Profile || d.ManagerInstanceID != p.expected.ManagerInstanceID || d.InvitationID != p.expected.InvitationID || d.EnrollmentOrigin != p.expected.EnrollmentOrigin || d.AgentOrigin != p.expected.AgentOrigin || d.CollectionProfile != p.expected.CollectionProfile {
+		return errLifecycle
+	}
+	line, err := windowssetupui.PairingProgress(d.KeyFingerprint, d.ComparisonCode)
+	if err != nil {
+		return err
+	}
+	p.show(line)
+	return nil
 }
 
 type setupWizardInstallSteps struct {
@@ -136,13 +168,13 @@ func setupWizardInstall(ctx context.Context, raw []byte, s setupWizardInstallSte
 		progress(message)
 		return ctx.Err()
 	}
-	if err = begin("Checking this package and the fresh-host installation boundary."); err != nil {
+	if err = begin("Checking Setup and looking for an existing installation."); err != nil {
 		return err
 	}
 	if err = s.preflight(ctx); err != nil {
 		return err
 	}
-	if err = begin("Checking the selected manager's Windows Setup compatibility."); err != nil {
+	if err = begin("Checking that your manager supports this version of Setup."); err != nil {
 		return err
 	}
 	err = s.compatibility(ctx, raw)

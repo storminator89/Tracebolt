@@ -113,4 +113,5 @@ internal sealed class SetupTrust
     public string[]? Fingerprints { get; init; }
     public bool HttpTest { get; init; }
     public bool AutomaticRenewal { get; init; }
+    public bool AutomaticPairing { get; init; }
 }

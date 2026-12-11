@@ -103,7 +103,7 @@ func (w *wizard) render() bool {
 		setText(w.controls[idStep], "STEP 1 OF 3   ·   PREVIEW")
 		setText(w.heading, "Connect this PC")
 		setText(w.controls[idNext], "&Review")
-		if w.control("STATIC", "Choose the public JSON file from your Tracebolt manager. Keep the secret invitation separate.", ssNoPrefix, idInputText, true) == 0 {
+		if w.control("STATIC", "Choose the file from Tracebolt → Devices → Windows. Check the filename, then select Review.", ssNoPrefix, idInputText, true) == 0 {
 			return false
 		}
 		if w.flow.readAdmin && w.control("STATIC", "Read admin  ·  21 read scopes", ssNoPrefix, idReadAdmin, true) == 0 {
@@ -163,11 +163,19 @@ func (w *wizard) render() bool {
 			return false
 		}
 		tabOrder = append(tabOrder, idNext, idBack, idCancel, idProvenance)
-		setText(w.note, "Install opens a private invitation prompt. You’ll also approve the device in your manager.")
+		if w.flow.trust.AutomaticPairing {
+			setText(w.note, "No token needed. After Install, compare this PC with the dashboard.")
+		} else {
+			setText(w.note, "Enter your invitation in the private prompt after Install. Then approve this PC in Tracebolt.")
+		}
 	case pageOperation:
 		setText(w.controls[idStep], "STEP 3 OF 3   ·   PREVIEW")
 		setText(w.heading, "Connecting this PC")
-		setText(w.note, "Keep both windows open. Cancel requests a stop. Completed work is retained.")
+		if w.flow.trust.AutomaticPairing {
+			setText(w.note, "Keep Setup open until approval finishes. Cancel keeps changes already made.")
+		} else {
+			setText(w.note, "Keep both windows open. Cancel requests a stop. Completed work is retained.")
+		}
 		if w.flow.operation == opUninstall {
 			setText(w.controls[idStep], "SERVICE REMOVAL   ·   PREVIEW")
 			setText(w.heading, "Removing the service")

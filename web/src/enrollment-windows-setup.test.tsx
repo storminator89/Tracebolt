@@ -48,7 +48,7 @@ describe('Pinned local Windows Setup file check', () => {
  it.each(['en', 'de'] as const)('never offers the pinned invitation-only installer for automatic setup (%s)', locale => {
   setLocale(locale, false); const de = locale === 'de';
   const view = render(<WindowsSetupPreparation withToken={false} insecureTest={false}/>);
-  expect(screen.getByText(de ? /Konfiguration für einen passenden Installer ohne Token/ : /configuration below for a matching installer/)).toBeVisible();
+  expect(screen.getByText(de ? /Setup mit automatischer Kopplung/ : /Setup that supports automatic pairing/)).toBeVisible();
   expect(screen.queryByRole('link')).not.toBeInTheDocument();
   expect(screen.queryByText(de ? /10-Minuten-Einladung/ : /10-minute invitation/)).not.toBeInTheDocument();
   expect(screen.queryByText(pin.name)).not.toBeInTheDocument();
@@ -147,7 +147,7 @@ describe('Windows installation instructions', () => {
  it.each(['en', 'de'] as const)('separates the four locations and preserves all safety instructions without actions (%s)', locale => {
   setLocale(locale, false); const network = vi.fn(); vi.stubGlobal('fetch', network);
   render(<WindowsSetupInstructions/>);
-  const region = screen.getByRole('region', { name: locale === 'de' ? 'Windows installieren und prüfen' : 'Install and verify Windows' });
+  const region = screen.getByRole('region', { name: locale === 'de' ? 'Tracebolt auf diesem PC einrichten' : 'Set up Tracebolt on this PC' });
   const steps = within(region).getAllByRole('listitem'); expect(steps).toHaveLength(4);
   const titles = locale === 'de' ? ['Öffentliche Konfiguration öffnen', 'Lokale Berechtigungen prüfen', 'Geräteidentität vergleichen', 'Ersten Bericht prüfen'] : ['Open the public configuration', 'Review local permissions', 'Compare the device identity', 'Verify the first report'];
   steps.forEach((step, index) => expect(within(step).getByRole('heading', { name: titles[index], level: 4 })).toBeVisible());

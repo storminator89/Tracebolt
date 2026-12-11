@@ -19,11 +19,30 @@ native restart/reboot and optional MSI/WUA/service actions remain unproved; see
 [Windows status](windows-status.md). Publication does not authorize running an
 installer on any host.
 
-The current dashboard offers the pinned Setup download and an optional local
-file SHA-256 check **before** creating the ten-minute invitation. This checks
-public executable bytes only; it uploads nothing, grants no scopes and does not
-prove publisher trust or manager compatibility. Local collection approvals stay
-unchecked in Setup. See the [installation audit and shorter workflow](windows-installation-audit.md).
+## Connect a new PC from the dashboard
+
+Choose **Devices → Windows → Add device**. A manager with HTTPS self-registration
+offers two paths. The current [WinUI development preview](../deploy/windows-winui/functional-development.md)
+only checks a file locally. It cannot connect the PC.
+
+1. **I have Setup** requires a matching build with automatic pairing. Review
+   inventory collection and choose **Download configuration**. Save the file
+   beside Setup on the Windows PC. If needed, use **Choose file**.
+2. In Setup, verify the manager ID, both addresses and every trust fingerprint
+   independently. Review the four unchecked local permissions and choose
+   **Install** only if you agree. Leave Setup open.
+3. The dashboard opens the matching request. Compare the entire device
+   fingerprint and comparison code in both windows. Reject a mismatch.
+   Approve the matching PC, then check for its first authenticated report
+   and open the device to review actual coverage. No invitation token is
+   needed on this path. Approval alone does not establish a live connection.
+
+**Get Setup** offers the pinned unsigned x64 preview.3 and an optional local
+SHA-256 check before creating a ten-minute invitation. The check uploads
+nothing and cannot establish publisher trust or manager compatibility.
+This earlier build needs an invitation. Choose its public file manually, enter
+the key only in the private console and keep both windows open for the same
+device comparison. See the [installation audit](windows-installation-audit.md).
 
 ## Fresh Read admin, seven readable groups
 
@@ -101,11 +120,10 @@ the Setup and its downloaded `tracebolt-bootstrap-invite_<id>.json` together
 before launching Setup. Only one correctly named candidate is considered; its
 invitation ID must match the validated file. If multiple candidates exist, the
 file is missing, invalid or inaccessible, choose the intended file manually.
-Compare the selected invitation and trust values with the current manager
-invitation; a selected file does not prove that it is current or unexpired.
-All local approvals remain unchecked, and the hidden invitation prompt and manager
-device approval remain separate. This convenience is not in published preview.3;
-native packaged GUI acceptance is still required.
+Check that the file belongs to this attempt and independently verify the
+manager values. File selection grants no consent. Automatic selection and the
+single-window comparison require a matching source build. Packaged native GUI
+acceptance remains pending.
 
 The current dashboard source also exposes existing pending Windows invitation
 claims directly for review and provides separate organizational customer records.
@@ -182,8 +200,8 @@ v3 consent continues to use outer receipt version 2 with exactly four extension
 digests. V1 ordinary receipts and the old serialized forms are unchanged.
 
 The same fresh transaction stages the owned service disabled, retains protected
-intent/phase evidence, creates/activates the identity through hidden invitation
-entry and separate manager fingerprint approval, and checks that every selected
+intent/phase evidence, creates and activates the identity through the reviewed
+automatic or invitation flow with separate manager fingerprint approval, and checks that every selected
 extension root is genuinely absent. All twenty extension scope operations are then applied
 through their existing protected consent APIs. Each operation rechecks the
 original activated sender, unchanged protected phase receipt, and exact owned,
