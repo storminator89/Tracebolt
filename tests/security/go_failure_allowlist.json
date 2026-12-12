@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "c21a2bbf2ad933c59e997ada052b18177041281ee2a48973c3072626fc79732f",
+  "goSourceSha256": "70bab56202929b0c4171230fe4413c27f78b75daa8db16ec77688eb4c845df5b",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -595,6 +595,7 @@
       "TestSetupWizardFreshReadAdminUsesV14AndExactHTTPAcknowledgement",
       "TestSetupWizardInstallCancellationBoundaries",
       "TestSetupWizardInstallOrderingAndEveryBoundary",
+      "TestSetupWizardManagerAdviceBeforeConsole",
       "TestSetupWizardPairingUsesOnlyReviewedAutomaticConfiguration",
       "TestSetupWizardPublicBootstrapPreviewAndExplicitTransportConsent",
       "TestSetupWizardRejectsSecretAndHTTPBootstrap",
@@ -2116,6 +2117,10 @@
       "TestPlatformBootstrapAdmission",
       "TestPreparedHandoffNeverRecreatesMissingSenderDomain",
       "TestPrivateHandlesRedactFormattingAndGenericJSON",
+      "TestRenewableServiceFirstManifestRejectsInconsistentState",
+      "TestRenewableServiceFirstManifestRequiresActiveIdentity",
+      "TestRenewableServiceFirstManifestRequiresLiveCredential",
+      "TestRenewableServiceResumesBeforeFirstManifest",
       "TestRenewalClientIntegratedCutoverPreservesOriginalArtifacts",
       "TestRenewalClientInterruptedInitialReadyPublicationResumesExactly",
       "TestRenewalClientLostLocalManifestCommitReconcilesWithoutNetwork",
@@ -3688,6 +3693,7 @@
       "TestWindowsSetupCompatibilityResponseBoundedAndExact",
       "TestWindowsSetupCurrentRoutesKeepExactTransportGuards",
       "TestWindowsSetupExplicitHTTPProfileKeepsOriginalTransport",
+      "TestWindowsSetupRequestFailuresRemainPublic",
       "TestWindowsSetupTransportDoesNotBroadenProofTransport",
       "TestWindowsSoftwareExecutorAuthorityNoLockOrSecretEscapesCallback",
       "TestWindowsSoftwareExecutorAuthorityOpenRequiresExactPeerAndFixedLayout",

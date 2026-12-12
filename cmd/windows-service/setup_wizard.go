@@ -179,13 +179,13 @@ func setupWizardInstall(ctx context.Context, raw []byte, s setupWizardInstallSte
 		return err
 	}
 	err = s.compatibility(ctx, raw)
-	// The transport intentionally maps request failures to a public sentinel;
+	// The transport intentionally maps request failures to public reasons;
 	// a locally canceled request is not evidence of manager incompatibility.
 	if e := lifecycleContextError(ctx); e != nil {
 		return e
 	}
 	if err != nil {
-		return windowssetup.ErrCompatibility
+		return windowssetup.PublicManagerFailure(err)
 	}
 	closeConsole, err := s.console()
 	if err != nil || closeConsole == nil {

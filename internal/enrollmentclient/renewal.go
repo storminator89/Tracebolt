@@ -161,6 +161,47 @@ func (s *session) saveRenewalTransaction(t renewalTransaction) error {
 	}
 	return s.store.Write(renewalidentity.LedgerName, raw)
 }
+
+// Before the sender latch, only an exact prefix of publish's generation-one
+// writes is resumable. Inspection never writes missing files; a resume still
+// requires fresh bound-key activation status before publication.
+func (s *session) checkInitialRenewalPrefix(now time.Time) error {
+	expected, err := s.initialRenewalManifest()
+	if err != nil || s.validateRenewalManifest(expected, now) != nil {
+		return ErrState
+	}
+	tx, err := json.Marshal(initialRenewalTransaction(expected))
+	if err != nil {
+		return ErrState
+	}
+	manifest, err := json.Marshal(expected)
+	if err != nil {
+		return ErrState
+	}
+	_, files, _, err := s.handoff()
+	if err != nil {
+		return ErrState
+	}
+	defer clearArtifacts(files)
+	missing := false
+	for _, part := range append(files, artifact{renewalidentity.LedgerName, tx}, artifact{renewalidentity.ManifestName, manifest}) {
+		if part.name == "agent.json" { // Runnable configuration comes after the sender latch.
+			continue
+		}
+		raw, err := s.store.Read(part.name)
+		if errors.Is(err, os.ErrNotExist) {
+			missing = true
+			continue
+		}
+		same := bytes.Equal(raw, part.raw)
+		clear(raw)
+		if missing || err != nil || !same {
+			return ErrState
+		}
+	}
+	return nil
+}
+
 func (s *session) prepareRenewal() error {
 	expected, e := s.initialRenewalManifest()
 	if e != nil {

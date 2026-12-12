@@ -2,8 +2,12 @@ package lanclient
 
 import (
 	"context"
+	"crypto/tls"
+	"errors"
 	"io"
+	"localrmm/internal/lantrust"
 	"localrmm/internal/windowssetup"
+	"net"
 	"net/http"
 )
 
@@ -42,7 +46,7 @@ func CheckWindowsSetupManager(ctx context.Context, origin, profile string, serve
 	}
 	c, err := newWindowsSetupHTTPClient(origin, profile, serverCAPEM, path)
 	if err != nil {
-		return windowssetup.ErrCompatibility
+		return windowssetup.ErrManagerProfile
 	}
 	defer c.CloseIdleConnections()
 	return checkWindowsSetupManager(ctx, c, origin, expected)
@@ -59,15 +63,39 @@ func checkWindowsSetupManager(ctx context.Context, c *http.Client, origin string
 	r.Header.Set("Accept", "application/json")
 	response, err := c.Do(r)
 	if err != nil {
-		return windowssetup.ErrCompatibility
+		return setupRequestFailure(err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK || response.Header.Get("Content-Type") != "application/json" || response.Header.Get("Content-Encoding") != "" || len(response.Header.Values("Set-Cookie")) != 0 || response.ContentLength > 2048 {
-		return windowssetup.ErrCompatibility
+	// Header.Get looks at the first value only. A second conflicting type
+	// or encoding must not turn an ambiguous reply into a successful check.
+	types := response.Header.Values("Content-Type")
+	if response.StatusCode != http.StatusOK || len(types) != 1 || types[0] != "application/json" ||
+		len(response.Header.Values("Content-Encoding")) != 0 || len(response.Header.Values("Set-Cookie")) != 0 ||
+		response.ContentLength > 2048 {
+		return windowssetup.ErrManagerResponse
 	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 2049))
-	if err != nil || windowssetup.Match(raw, expected) != nil {
-		return windowssetup.ErrCompatibility
+	if err != nil {
+		return setupRequestFailure(err)
+	}
+	if len(raw) > 2048 {
+		return windowssetup.ErrManagerResponse
+	}
+	if windowssetup.Match(raw, expected) != nil {
+		return windowssetup.ErrManagerContract
 	}
 	return nil
+}
+
+func setupRequestFailure(err error) error {
+	var verification *tls.CertificateVerificationError
+	var network net.Error
+	switch {
+	case errors.As(err, &verification), errors.Is(err, lantrust.ErrCertificate):
+		return windowssetup.ErrManagerCertificate
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &network) && network.Timeout():
+		return windowssetup.ErrManagerTimeout
+	default:
+		return windowssetup.ErrManagerTransport
+	}
 }

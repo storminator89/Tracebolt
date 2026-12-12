@@ -54,11 +54,19 @@ func TestCurrentSetupCompatibilityThroughPublicTLSClient(t *testing.T) {
 	if lanclient.CheckWindowsSetupManager(context.Background(), b.EnrollmentOrigin, b.Profile, []byte(b.ServerCAPEM), old) == nil || requests() != 1 {
 		t.Fatal("old current-fixture contract admitted")
 	}
-	if lanclient.CheckWindowsSetupManager(context.Background(), b.EnrollmentOrigin, b.Profile, nil, expected) == nil || requests() != 1 {
-		t.Fatal("implicit TLS trust admitted")
+	if lanclient.CheckWindowsSetupManager(context.Background(), b.EnrollmentOrigin, b.Profile, nil, expected) != windowssetup.ErrManagerProfile || requests() != 1 {
+		t.Fatal("missing TLS trust not diagnosed before request")
+	}
+	other, err := newFixtureMode(context.Background(), origin, agentOrigin, time.Now, profile.InventoryTLS(), true)
+	if err != nil {
+		t.Fatal("synthetic alternative trust fixture")
+	}
+	defer other.Close()
+	if err := lanclient.CheckWindowsSetupManager(context.Background(), b.EnrollmentOrigin, b.Profile, []byte(other.Bootstrap().ServerCAPEM), expected); err != windowssetup.ErrManagerCertificate || requests() != 1 {
+		t.Fatal("different fixture CA did not stop at certificate verification", err)
 	}
 	f.ToggleUnavailable(true)
-	if lanclient.CheckWindowsSetupManager(context.Background(), b.EnrollmentOrigin, b.Profile, []byte(b.ServerCAPEM), expected) == nil || requests() != 2 || f.Snapshot() != before {
+	if lanclient.CheckWindowsSetupManager(context.Background(), b.EnrollmentOrigin, b.Profile, []byte(b.ServerCAPEM), expected) != windowssetup.ErrManagerResponse || requests() != 2 || f.Snapshot() != before {
 		t.Fatal("outage accepted or compatibility mutated identity")
 	}
 }

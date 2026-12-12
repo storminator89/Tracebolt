@@ -41,6 +41,7 @@ func TestSetupWizardFailureOnlyClaimsNoWritesWithProvenOutcome(t *testing.T) {
 		{"other failure before writes", &setupWizardOutcomeError{true, errors.New(setupDiagnosticPrivateMarker)}, true, false},
 		{"raw compatibility has no phase evidence", windowssetup.ErrCompatibility, false, false},
 		{"wrapped raw compatibility has no phase evidence", privateCompatibility, false, false},
+		{"typed manager failure after writes", &setupWizardOutcomeError{false, windowssetup.ErrManagerCertificate}, false, false},
 		{"compatibility after writes", &setupWizardOutcomeError{false, privateCompatibility}, false, false},
 		{"other failure after writes", &setupWizardOutcomeError{false, errors.New(setupDiagnosticPrivateMarker)}, false, false},
 		{"unknown failure has no phase evidence", errors.New(setupDiagnosticPrivateMarker), false, false},
@@ -136,5 +137,47 @@ func TestSetupWizardCancellationAdviceRequiresPreMutationEvidence(t *testing.T) 
 		if !before && (!strings.Contains(messages[0], "Do not rerun installation or delete state.") || !strings.Contains(messages[0], "sc.exe query "+windowsservice.Name+";")) {
 			t.Fatal("post-mutation guidance did not preserve state or offer a read-only status check")
 		}
+	}
+}
+
+func TestSetupWizardManagerAdviceBeforeConsole(t *testing.T) {
+	for _, tc := range []struct {
+		cause  error
+		advice string
+	}{
+		{windowssetup.ErrManagerProfile, "trust settings"},
+		{windowssetup.ErrManagerCertificate, "Certificate verification failed"},
+		{windowssetup.ErrManagerTimeout, "check timed out"},
+		{windowssetup.ErrManagerTransport, "request did not complete"},
+		{windowssetup.ErrManagerResponse, "Unexpected HTTP response"},
+		{windowssetup.ErrManagerContract, "reply did not match"},
+		{fmt.Errorf("%s: %w", setupDiagnosticPrivateMarker, windowssetup.ErrManagerTimeout), "connection, approved CA and Setup version"},
+	} {
+		t.Run(tc.advice, func(t *testing.T) {
+			steps := setupWizardInstallSteps{
+				validate:      func([]byte) error { return nil },
+				preflight:     func(context.Context) error { return nil },
+				compatibility: func(context.Context, []byte) error { return tc.cause },
+				console:       func() (func() error, error) { t.Fatal("console reached"); return nil, nil },
+				provision: func(context.Context, []byte) (string, func() error, error) {
+					t.Fatal("provision reached")
+					return "", nil, nil
+				},
+				install: func(context.Context, string) error { t.Fatal("install reached"); return nil },
+			}
+			var messages []string
+			progress := func(s string) { messages = append(messages, s) }
+			err := setupWizardInstall(context.Background(), []byte("public-fixture"), steps, progress)
+			if !errors.Is(err, windowssetup.ErrCompatibility) {
+				t.Fatal("lost compatibility identity")
+			}
+			setupWizardFailure(err, progress)
+			assertPublicSetupProgress(t, messages)
+			final := messages[len(messages)-1]
+			if !strings.HasPrefix(final, "Manager compatibility check failed before installation:") ||
+				!strings.Contains(final, tc.advice) || !strings.Contains(final, "No new service, identity or scope grants were created.") {
+				t.Fatal("missing public manager advice or phase boundary")
+			}
+		})
 	}
 }

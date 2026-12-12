@@ -1,5 +1,49 @@
 package windowssetup
 
+// Manager checks expose a closed set of observations, not the underlying
+// transport errors, response text, origins, or certificate material.
+type managerCheckFailure uint8
+
+const (
+	ErrManagerProfile managerCheckFailure = iota + 1
+	ErrManagerCertificate
+	ErrManagerTimeout
+	ErrManagerTransport
+	ErrManagerResponse
+	ErrManagerContract
+)
+
+func (f managerCheckFailure) Unwrap() error { return ErrCompatibility }
+
+func (f managerCheckFailure) Error() string {
+	switch f {
+	case ErrManagerProfile:
+		return "Check the selected manager address and trust settings in the public configuration."
+	case ErrManagerCertificate:
+		return "Certificate verification failed. Check the local clock, manager name and approved CA."
+	case ErrManagerTimeout:
+		return "The check timed out. Check connectivity from this PC and manager availability."
+	case ErrManagerTransport:
+		return "The request did not complete. Check the manager address and connection from this PC."
+	case ErrManagerResponse:
+		return "Unexpected HTTP response. Check the manager address and whether the service is available."
+	case ErrManagerContract:
+		return "The reply did not match the selected profile. Compare the manager ID, both addresses and Setup version."
+	default:
+		return "Check the manager address, connection, approved CA and Setup version."
+	}
+}
+
+// PublicManagerFailure preserves only our direct, finite reasons. Never
+// forward a transport cause or a caller's wrapper to the wizard.
+func PublicManagerFailure(err error) error {
+	if err == nil {
+		return nil
+	}
+	reason, _ := err.(managerCheckFailure)
+	return reason
+}
+
 // PreflightAdvice maps a package diagnostic to a fixed next step. It never
 // interpolates caller input or describes a previous installation as safe to
 // remove. Only the coordinator knows whether the current attempt made writes.

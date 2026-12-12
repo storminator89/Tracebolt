@@ -139,6 +139,14 @@ func (s *session) checkServiceDeadline(now time.Time) error {
 	}
 	if s.l.Activated {
 		if s.l.Bootstrap.RenewalPolicy != "" {
+			// Activation is saved before the very first renewable handoff.
+			// A crash in this interval is resumable, but not sender-ready.
+			if !s.l.SenderInitializationStarted {
+				if s.service.ReadyObserved || s.service.LastState != enrollmentstate.Activated || s.service.LastRevision != s.l.LastRevision {
+					return ErrState
+				}
+				return s.checkInitialRenewalPrefix(now)
+			}
 			_, err := s.loadRenewalManifest()
 			return err
 		}

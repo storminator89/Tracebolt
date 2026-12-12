@@ -15,7 +15,8 @@ import (
 func setupWizardFailure(err error, progress func(string)) {
 	if outcome, ok := err.(*setupWizardOutcomeError); ok && outcome.beforeMutation {
 		if errors.Is(outcome.cause, windowssetup.ErrCompatibility) {
-			progress("Manager compatibility check failed before installation: the manager could not be reached, TLS could not be verified, or its response did not match this Setup contract. Check connectivity from this computer, the selected origin and approved HTTPS CA; compare manager/Setup versions. No new service, identity or scope grants were created. Never bypass TLS or silently change transport.")
+			advice := windowssetup.PublicManagerFailure(outcome.cause)
+			progress("Manager compatibility check failed before installation: " + advice.Error() + " No new service, identity or scope grants were created. Never bypass TLS or silently change transport.")
 			return
 		}
 		code := windowspackage.Code(outcome.cause)
