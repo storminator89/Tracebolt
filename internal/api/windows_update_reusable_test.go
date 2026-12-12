@@ -41,9 +41,18 @@ func TestReusableWUAAPIExactReviewAndReadOnlyReconciliation(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	p, _ := job.Verify(envelope, r.PublicKey)
-	result := job.Result{JobID: j.ID, EnvelopeDigest: actionpermit.Digest(envelope), Attempted: true, Outcome: "succeeded", OperationResult: 2, RebootRequired: job.Yes, CompletedAt: now}
-	proof, _ = job.SignStatement(job.Statement{Version: job.RelayVersion, Kind: "result", Binding: r.Consent.Binding, JobID: j.ID, ReferenceDigest: result.EnvelopeDigest, Deadline: p.Preview.ExpiresAt, IssuedAt: now, ExpiresAt: now + 300, Result: &result}, ek)
+	p, e := job.Verify(envelope, r.PublicKey)
+	if e != nil {
+		t.Fatal(e)
+	}
+	// Capture completion after the claim. Reusing the earlier readiness time
+	// can put the result before the claim when the test crosses a second.
+	completedAt := time.Now().UTC().Unix()
+	result := job.Result{JobID: j.ID, EnvelopeDigest: actionpermit.Digest(envelope), Attempted: true, Outcome: "succeeded", OperationResult: 2, RebootRequired: job.Yes, CompletedAt: completedAt}
+	proof, e = job.SignStatement(job.Statement{Version: job.RelayVersion, Kind: "result", Binding: r.Consent.Binding, JobID: j.ID, ReferenceDigest: result.EnvelopeDigest, Deadline: p.Preview.ExpiresAt, IssuedAt: completedAt, ExpiresAt: completedAt + 300, Result: &result}, ek)
+	if e != nil {
+		t.Fatal(e)
+	}
 	if e = m.Report(ctx, proof); e != nil {
 		t.Fatal(e)
 	}

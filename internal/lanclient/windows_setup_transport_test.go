@@ -3,17 +3,22 @@ package lanclient
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"localrmm/internal/lantrust"
 	"localrmm/internal/windowssetup"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestWindowsSetupCompatibilityResponseBoundedAndExact(t *testing.T) {
-	for _, kind := range []string{"exact", "old", "mismatch", "large", "encoding", "cookie", "type", "redirect", "duplicate"} {
+	for _, kind := range []string{"exact", "old", "mismatch", "large", "encoding", "cookie", "type", "ambiguous-type", "ambiguous-encoding", "redirect", "duplicate"} {
 		t.Run(kind, func(t *testing.T) {
 			want := windowssetup.Expected("manager_00000000000000000000000000000001", "https://manager.example", "https://agent.example")
 			body, _ := json.Marshal(want)
@@ -35,6 +40,11 @@ func TestWindowsSetupCompatibilityResponseBoundedAndExact(t *testing.T) {
 					w.Header().Set("Set-Cookie", "fixture")
 				case "type":
 					w.Header().Set("Content-Type", "text/html")
+				case "ambiguous-type":
+					w.Header().Add("Content-Type", "text/html")
+				case "ambiguous-encoding":
+					w.Header().Add("Content-Encoding", "")
+					w.Header().Add("Content-Encoding", "gzip")
 				case "redirect":
 					w.Header().Set("Location", "https://other.example")
 					w.WriteHeader(307)
@@ -45,14 +55,61 @@ func TestWindowsSetupCompatibilityResponseBoundedAndExact(t *testing.T) {
 			}))
 			defer server.Close()
 			c := server.Client()
+			// Match newHTTPClient: inspect the advertised encoding before any
+			// automatic decompression changes the headers or body.
+			c.Transport.(*http.Transport).DisableCompression = true
 			c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 			err := checkWindowsSetupManager(context.Background(), c, server.URL, want)
-			if (err == nil) != (kind == "exact") {
+			var expectedError error
+			switch kind {
+			case "exact":
+			case "duplicate", "mismatch":
+				expectedError = windowssetup.ErrManagerContract
+			default:
+				expectedError = windowssetup.ErrManagerResponse
+			}
+			if err != expectedError || err != nil && !errors.Is(err, windowssetup.ErrCompatibility) {
 				t.Fatal("wrong result", kind, err)
 			}
 		})
 	}
 }
+
+func TestWindowsSetupRequestFailuresRemainPublic(t *testing.T) {
+	want := windowssetup.ExpectedReadAdminV10("manager", "https://manager.example", "https://agent.example")
+	const private = "private-transport-marker"
+	for _, tc := range []struct {
+		name           string
+		cause, failure error
+		body           bool
+	}{
+		{"TLS verification", &tls.CertificateVerificationError{Err: errors.New(private)}, windowssetup.ErrManagerCertificate, false},
+		{"policy", lantrust.ErrCertificate, windowssetup.ErrManagerCertificate, false},
+		{"timeout", context.DeadlineExceeded, windowssetup.ErrManagerTimeout, false},
+		{"body timeout", context.DeadlineExceeded, windowssetup.ErrManagerTimeout, true},
+		{"interrupted body", io.ErrUnexpectedEOF, windowssetup.ErrManagerTransport, true},
+		{"untrusted text is not a diagnosis", errors.New("certificate timeout"), windowssetup.ErrManagerTransport, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			c := &http.Client{Transport: setupRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+				calls++
+				cause := fmt.Errorf("%s: %w", private, tc.cause)
+				if !tc.body {
+					return nil, cause
+				}
+				raw, _ := json.Marshal(want)
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}},
+					Body: io.NopCloser(io.MultiReader(bytes.NewReader(raw), iotest.ErrReader(cause)))}, nil
+			})}
+			err := checkWindowsSetupManager(context.Background(), c, want.EnrollmentOrigin, want)
+			if calls != 1 || err != tc.failure || !errors.Is(err, windowssetup.ErrCompatibility) || errors.Is(err, tc.cause) || strings.Contains(err.Error(), private) {
+				t.Fatal("expected one check and only the bounded public error")
+			}
+		})
+	}
+}
+
 func TestWindowsSetupTransportDoesNotBroadenProofTransport(t *testing.T) {
 	calls := 0
 	next := setupRoundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -99,11 +156,11 @@ func TestWindowsSetupExplicitHTTPProfileKeepsOriginalTransport(t *testing.T) {
 		t.Fatal("explicit HTTP test not supported")
 	}
 	for _, profile := range []string{"tls", "", "unknown"} {
-		if CheckWindowsSetupManager(context.Background(), origin, profile, nil, expected) == nil {
+		if CheckWindowsSetupManager(context.Background(), origin, profile, nil, expected) != windowssetup.ErrManagerProfile {
 			t.Fatal("implicit downgrade accepted")
 		}
 	}
-	if CheckWindowsSetupManager(context.Background(), origin, "http-test", []byte("CA"), expected) == nil {
+	if CheckWindowsSetupManager(context.Background(), origin, "http-test", []byte("CA"), expected) != windowssetup.ErrManagerProfile {
 		t.Fatal("HTTP accepted mixed TLS trust")
 	}
 	if calls != 1 {

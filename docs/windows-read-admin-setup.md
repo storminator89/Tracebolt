@@ -166,12 +166,13 @@ account, firewall, network or Windows setting is changed to make a read succeed.
 
 The current source checks manager compatibility before allocating the hidden
 invitation console or creating application files, a service, keys or scope grants.
-A failed check can mean a connection timeout, a TLS verification failure or an
-unexpected response/contract. It does not by itself prove that the manager needs
-an upgrade. Check connectivity **from the endpoint**, the selected origin and
-approved CA, then compare the manager and Setup contracts. Reachability from the
-operator's computer is not an endpoint connectivity test. Never bypass TLS or
-change transport to get past this check.
+The wizard distinguishes a rejected configuration, certificate verification
+failure, timeout, incomplete request, unexpected HTTP response and a reply that
+does not match the selected profile. A response must declare exactly one JSON
+content type and no content encoding. Diagnostics expose no response text or
+certificate data. A failure does not by itself prove that the manager needs an
+upgrade. Check connectivity **from the endpoint**, not just the operator's PC.
+Never bypass TLS or change transport to get past this check.
 
 The current source reports the proven pre-installation boundary explicitly and
 keeps the general completion message phase-neutral. Failures after provisioning,

@@ -509,11 +509,13 @@ def setup_step(number, title, detail):
         print(f"{prefix}  {detail}", flush=True)
 
 
-def show_verified_action(action):
+def show_verified_action(action, *, resume_read_admin=False):
     if action == "revoke-socket-owners":
         setup_step(4, "Review access removal", "Verified the maintenance source. Review the socket-owner change before confirming.")
     elif action == "upgrade":
         setup_step(4, "Update the service", "Verified the selected files. The update keeps the existing device identity. Keep this terminal open.")
+    elif resume_read_admin:
+        setup_step(4, "Check the previous setup", "Verified the selected files. Checking completed steps only; uncertain steps will not be repeated.")
     else:
         setup_step(4, "Install the service", "Verified the selected files. Enter an invitation only at the hidden prompt. Approve the matching device separately in the dashboard.")
 
@@ -784,7 +786,7 @@ def main(argv=None):
                 installer_result = run_revoke_socket_owners(directory, manifest)
                 return installer_result
             manifest = prepare_release(directory, pin, arch, read_admin=True) if args.read_admin or args.upgrade_read_admin else prepare_release(directory, pin, arch)
-            show_verified_action(args.action)
+            show_verified_action(args.action, resume_read_admin=args.resume_read_admin)
             if args.upgrade_read_admin:
                 installer_result = run_upgrade_read_admin(args, directory, manifest, arch)
             elif args.read_admin:

@@ -24,6 +24,9 @@ func matchRule(r rule, installed string, compare func(string, string) (int, erro
 		cmp, err := compare(installed, r.fixed)
 		return r.fixed, err == nil && cmp < 0, err
 	}
+	// A single displayed fix must be justified by the whole OSV record.
+	// An early match must not hide a later reversed or conflicting range.
+	var fixed string
 	for _, rg := range r.intervals {
 		if rg.introduced != "0" {
 			bounds, err := compare(rg.introduced, rg.fixed)
@@ -33,23 +36,47 @@ func matchRule(r rule, installed string, compare func(string, string) (int, erro
 			if bounds >= 0 {
 				return "", false, assessment.ErrVersionInvalid
 			}
-			start, err := compare(installed, rg.introduced)
-			if err != nil {
-				return "", false, err
-			}
-			if start < 0 {
-				continue
-			}
 		}
-		end, err := compare(installed, rg.fixed)
+		applies, err := rg.contains(installed, compare)
 		if err != nil {
 			return "", false, err
 		}
-		if end < 0 {
-			return rg.fixed, true, nil
+		if applies {
+			if fixed != "" && fixed != rg.fixed {
+				return "", false, assessment.ErrVersionInvalid
+			}
+			fixed = rg.fixed
 		}
 	}
-	return "", false, nil
+	if fixed == "" {
+		return "", false, nil
+	}
+	// A different interval may start after the installed version but still
+	// cover the proposed fix. Do not present that endpoint as a usable fix.
+	for _, rg := range r.intervals {
+		if rg.fixed == fixed {
+			continue
+		}
+		covered, err := rg.contains(fixed, compare)
+		if err != nil {
+			return "", false, err
+		}
+		if covered {
+			return "", false, assessment.ErrVersionInvalid
+		}
+	}
+	return fixed, true, nil
+}
+
+func (rg interval) contains(version string, compare func(string, string) (int, error)) (bool, error) {
+	if rg.introduced != "0" {
+		start, err := compare(version, rg.introduced)
+		if err != nil || start < 0 {
+			return false, err
+		}
+	}
+	end, err := compare(version, rg.fixed)
+	return err == nil && end < 0, err
 }
 
 func excludedVersion(v string) bool {
