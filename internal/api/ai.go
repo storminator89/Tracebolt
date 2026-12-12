@@ -12,6 +12,7 @@ import (
 	"io"
 	"localrmm/internal/aiconfig"
 	"localrmm/internal/analysis"
+	"localrmm/internal/model"
 	"localrmm/internal/store"
 	"net/http"
 	"net/url"
@@ -225,11 +226,11 @@ func (s *Server) aiMutation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
-	if len(parts) != 4 || parts[0] != "api" || parts[1] != "cases" || parts[3] != "analyze" || !validID(parts[2]) {
+	if len(parts) != 4 || parts[0] != "api" || parts[1] != "cases" || (parts[3] != "analyze" && parts[3] != "analyze-focused") || !validID(parts[2]) {
 		fail(w, 404, "not_found", "Analysis endpoint not found.")
 		return
 	}
-	s.analyzeCase(w, r, parts[2])
+	s.analyzeCase(w, r, parts[2], parts[3] == "analyze-focused")
 }
 func (s *Server) saveAIConfig(w http.ResponseWriter, r *http.Request) {
 	var input aiConfigRequest
@@ -427,13 +428,7 @@ type caseAnalysisResponse struct {
 	Superseded     bool   `json:"superseded"`
 }
 
-func (s *Server) analyzeCase(w http.ResponseWriter, r *http.Request, id string) {
-	var input struct {
-		ConfigRevision string `json:"configRevision"`
-	}
-	if !readObject(w, r, 1024, []string{"configRevision"}, &input) {
-		return
-	}
+func (s *Server) analysisCase(w http.ResponseWriter, r *http.Request, id string) (model.Case, bool) {
 	// Instance policy is restored from trusted enrollment state. Client/case
 	// tags cannot relabel a managed source as legacy/basic to permit export.
 	s.mu.RLock()
@@ -441,18 +436,52 @@ func (s *Server) analyzeCase(w http.ResponseWriter, r *http.Request, id string) 
 	s.mu.RUnlock()
 	if profile != "" && profile != "basic-readonly-v1" {
 		fail(w, 403, "evidence_export_not_approved", "This collection profile is not approved for AI export.")
-		return
+		return model.Case{}, false
 	}
 	c, err := s.store.Case(id)
 	if errors.Is(err, store.ErrNotFound) {
 		fail(w, 404, "not_found", "Case not found.")
-		return
+		return model.Case{}, false
 	}
 	if err != nil {
 		s.internal(w)
-		return
+		return model.Case{}, false
 	}
 	if !operatorStillActive(w, r) {
+		return model.Case{}, false
+	}
+	return c, true
+}
+
+func (s *Server) previewAnalysis(w http.ResponseWriter, r *http.Request, id string) {
+	c, ok := s.analysisCase(w, r, id)
+	if !ok {
+		return
+	}
+	packet, digest, err := analysis.Preview(c)
+	if err != nil {
+		fail(w, 422, "case_evidence_invalid", "The stored case evidence could not be safely prepared for analysis.")
+		return
+	}
+	write(w, 200, map[string]any{"packet": packet, "packetSHA256": digest})
+}
+
+func (s *Server) analyzeCase(w http.ResponseWriter, r *http.Request, id string, focused bool) {
+	var input struct {
+		ConfigRevision string `json:"configRevision"`
+		PacketSHA256   string `json:"packetSHA256"`
+		Focus          string `json:"focus"`
+		Language       string `json:"language"`
+	}
+	fields := []string{"configRevision"}
+	if focused {
+		fields = append(fields, "packetSHA256", "focus", "language")
+	}
+	if !readObject(w, r, 1024, fields, &input) {
+		return
+	}
+	c, ok := s.analysisCase(w, r, id)
+	if !ok {
 		return
 	}
 	release, ok := beginOperatorMutation(w, r)
@@ -503,9 +532,23 @@ func (s *Server) analyzeCase(w http.ResponseWriter, r *http.Request, id string) 
 		}
 		s.ai.mu.Unlock()
 	}()
-	result, err := service.Analyze(ctx, c, c.Evidence)
+	var result analysis.Result
+	var err error
+	if focused {
+		result, err = service.AnalyzeReviewed(ctx, c, input.PacketSHA256, input.Focus, input.Language)
+	} else {
+		result, err = service.Analyze(ctx, c, c.Evidence)
+	}
 	if operator, ok := operatorContext(r); ok && (operator.active == nil || !operator.active()) {
 		fail(w, 401, "authentication_required", "Operator session expired or was revoked.")
+		return
+	}
+	if errors.Is(err, analysis.ErrPacketChanged) {
+		fail(w, 409, "packet_changed", "Case evidence changed. Review the current evidence before starting.")
+		return
+	}
+	if errors.Is(err, analysis.ErrAnalysisFocus) {
+		fail(w, 400, "invalid_focus", "Unsupported focus or language.")
 		return
 	}
 	if err != nil {

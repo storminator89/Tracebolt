@@ -5,8 +5,6 @@ import (
 	"net/netip"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"localrmm/internal/windowsinventory"
 )
@@ -102,9 +100,7 @@ func validTime(t time.Time) bool {
 }
 
 func validText(s string, required bool, max int) bool {
-	return (!required || strings.TrimSpace(s) != "") && len(s) <= max && utf8.ValidString(s) && strings.IndexFunc(s, func(r rune) bool {
-		return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == utf8.RuneError || r == '\u2028' || r == '\u2029'
-	}) < 0
+	return windowsinventory.ValidText(s, required, max)
 }
 
 func validHostname(v Hostname) bool { return validText(v.Value, true, MaxTextBytes) }

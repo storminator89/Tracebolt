@@ -1,3 +1,4 @@
+import { InventoryNavigation } from './device-explorer';
 import { useRef, useState } from 'react';
 import { ChevronDown, Cpu, Database, Network, Package, RefreshCw, Terminal } from 'lucide-react';
 import { useLocale } from './i18n';
@@ -73,18 +74,18 @@ export function MacInventoryWorkspace({ deviceId, enabled, configured, sessionKe
   resource[direction]();
  };
  return <section className="mac-inventory" aria-label={c.title}>
-  <header className="mac-inventory-header"><h2><Database size={18} aria-hidden="true"/>{c.title}</h2><button type="button" className="button small" disabled={!enabled || !configured || loading || error === 'session'} onClick={resource.refresh}><RefreshCw size={14} aria-hidden="true" className={loading ? 'spin' : undefined}/>{c.refresh}</button></header>
+  <header className="mac-inventory-header"><h2><Database size={18} aria-hidden="true"/>{c.title}</h2><button type="button" className="button small" aria-label={c.refresh} title={c.refresh} disabled={!enabled || !configured || loading || error === 'session'} onClick={resource.refresh}><RefreshCw size={14} aria-hidden="true" className={loading ? 'spin' : undefined}/></button></header>
   {!configured ? <p className="mac-inventory-empty">{c.basic}</p> : !enabled ? <p className="mac-inventory-empty">{c.access}</p> : <>
    <div className="mac-inventory-summary" aria-live="polite"><div><span>{c.coverage}</span><strong>{summary ? c[summary.sourceQuality] : c.unknown}</strong></div><div><span>{c.freshness}</span><strong>{freshness && ['fresh', 'stale', 'expired'].includes(freshness) ? c[freshness as 'fresh' | 'stale' | 'expired'] : c.unknown}</strong></div><div><span>{c.captured}</span><strong>{summary?.collectedAt ? <time dateTime={summary.collectedAt}>{fullDate(summary.collectedAt)}</time> : c.unknown}</strong></div></div>
    {error && <p role="alert" className="mac-inventory-empty">{c.error[error]}</p>}
    {loading && <p className="mac-read-status" role="status">{c.checking}</p>}
    {summary && summary.status !== 'fresh' && summary.status !== 'stale' && <p className="mac-inventory-empty">{summary.status === 'not-enabled' || summary.status === 'disabled' ? c[summary.status] : summary.status === 'expired' ? c.error.expired : c.noData}</p>}
-   <DeviceTabs tabs={macInventorySections.map(id => ({ id: `mac-${id}`, name: c[id], short: tabLabels[id], icon: icons[id] }))} selected={`mac-${section}`} onSelect={id => {
+   <InventoryNavigation section={section}><DeviceTabs tabs={macInventorySections.map(id => ({ id: `mac-${id}`, name: c[id], short: tabLabels[id], icon: icons[id] }))} selected={`mac-${section}`} onSelect={id => {
     const next = macInventorySections.find(value => `mac-${value}` === id);
     if (!next || next === section) return;
     setSection(next);
     onSelectSection?.(next);
-   }}/>
+   }}/></InventoryNavigation>
    <div role="tabpanel" id={`device-mac-${section}`} aria-labelledby={`tab-mac-${section}`} className="mac-inventory-panel">
     <div className="mac-table-heading"><h3 ref={headingRef} tabIndex={-1}>{c[section]}</h3><span data-testid="mac-lookup-count" aria-live="polite">{page && page.sources?.[section].quality === 'observed' && section !== 'hardware' ? `${lookup ? `${count} ${c.matches} · ` : ''}${page.total} ${c.rows}` : section === 'hardware' ? '' : c.rowsUnknown}</span></div>
     {lookup && <form className="mac-lookup" data-testid="mac-lookup-controls" onSubmit={event => { event.preventDefault(); resource.applySearch(); }}>

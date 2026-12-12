@@ -100,6 +100,10 @@ func validGeneration(g string) bool {
 }
 
 func Validate(s Snapshot) error {
+	return validateBudget(s, MaxBytes)
+}
+
+func validateBudget(s Snapshot, maxBytes int) error {
 	if s.SchemaVersion != SchemaVersion || s.Scope != Scope || !hex(s.GrantID, 32) || !validGeneration(s.GenerationID) || s.CollectedAt.IsZero() || s.CollectedAt.Location() != time.UTC || s.CollectedAt.Year() < 1970 || s.CollectedAt.Year() > 9999 || s.Rows == nil || len(s.Rows) > MaxRows || s.ObservedCount > MaxRows || int(s.ObservedCount) < len(s.Rows) || s.Truncated != (int(s.ObservedCount) > len(s.Rows)) {
 		return ErrInvalid
 	}
@@ -139,7 +143,7 @@ func Validate(s Snapshot) error {
 		}
 	}
 	b, e := json.Marshal(s)
-	if e != nil || len(b) > MaxBytes {
+	if e != nil || len(b) > maxBytes {
 		return ErrInvalid
 	}
 	return nil
@@ -171,17 +175,14 @@ func fitWithSelfPID(s Snapshot, maxBytes int, selfPID uint32) (Snapshot, error) 
 		maxBytes = MaxBytes
 	}
 	s.Rows = append([]Process{}, s.Rows...)
-	for {
-		b, e := json.Marshal(s)
-		if e != nil {
-			return Snapshot{}, ErrInvalid
-		}
-		if len(b) <= maxBytes {
-			if Validate(s) != nil {
-				return Snapshot{}, ErrInvalid
-			}
-			return s, nil
-		}
+	raw, e := json.Marshal(s)
+	if e != nil {
+		return Snapshot{}, ErrInvalid
+	}
+	// Account for each removed row once instead of encoding every remaining
+	// prefix. Only the array separators and the truncated flag also change.
+	size := len(raw)
+	for size > maxBytes {
 		i := len(s.Rows) - 1
 		for i >= 0 && selfPID != 0 && s.Rows[i].PID == selfPID {
 			i--
@@ -189,8 +190,24 @@ func fitWithSelfPID(s Snapshot, maxBytes int, selfPID uint32) (Snapshot, error) 
 		if i < 0 {
 			return Snapshot{}, ErrInvalid
 		}
+		row, e := json.Marshal(&s.Rows[i])
+		if e != nil {
+			return Snapshot{}, ErrInvalid
+		}
+		size -= len(row)
+		if len(s.Rows) > 1 {
+			size-- // comma
+		}
+		if !s.Truncated {
+			size -= len("false") - len("true")
+			s.Truncated = true
+		}
 		copy(s.Rows[i:], s.Rows[i+1:])
+		s.Rows[len(s.Rows)-1] = Process{}
 		s.Rows = s.Rows[:len(s.Rows)-1]
-		s.Truncated = true
 	}
+	if validateBudget(s, maxBytes) != nil {
+		return Snapshot{}, ErrInvalid
+	}
+	return s, nil
 }

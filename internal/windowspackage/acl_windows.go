@@ -26,7 +26,7 @@ func newDescriptor(mask uint32) (*windows.SECURITY_DESCRIPTOR, error) {
 func checkACL(b *binding) error {
 	sd, err := windows.GetSecurityInfo(b.handle, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|windows.GROUP_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
-		return failure("descriptor-query")
+		return pathFailure("descriptor-query", err)
 	}
 	if b.created {
 		want, err := newDescriptor(b.mask)

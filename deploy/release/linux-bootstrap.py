@@ -9,6 +9,7 @@ No CLI, manager response or environment can select executable trust.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import http.client
 import ipaddress
@@ -404,6 +405,28 @@ def inspect_staging():
             "The fixed /tmp staging filesystem is mounted noexec. This installer cannot run verified programs there; no mount or security setting was changed.")
 
 
+def valid_public_origin(raw, http_test):
+    # Match the native client's canonicalOrigin before any download or display.
+    # urlsplit alone silently strips tabs and newlines from operator input.
+    scheme = "http" if http_test else "https"
+    if len(raw) > 512 or not raw.startswith(scheme + "://"):
+        return False
+    address = re.fullmatch(r"(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::([1-9][0-9]{0,4}))?", raw[len(scheme) + 3:])
+    if not address:
+        return False
+    host, port = address.groups()
+    if port and (int(port) > 65535 or port == ("80" if http_test else "443")):
+        return False
+    if host.startswith("["):
+        try:
+            ipaddress.IPv6Address(host[1:-1])
+        except ValueError:
+            return False
+        return True
+    return len(host) <= 253 and all(0 < len(label) <= 63 and not label.startswith("-") and
+                                    not label.endswith("-") for label in host.split("."))
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(allow_abbrev=False, description="Download and verify the pinned official Tracebolt release. No automatic elevation or dependency installation.")
     parser.add_argument("--action", choices=("install", "upgrade", "revoke-socket-owners"), default="install")
@@ -427,15 +450,7 @@ def parse_args(argv):
     require(not args.read_admin or args.action == "install" and not args.resume, "Read-admin is a fresh installation path; existing upgrades/native installer recovery stay separate.")
     require(bool(args.read_admin_agent_origin) == args.read_admin, "Read-admin requires its explicit public agent ingress origin; other operations cannot add that scope.")
     if args.read_admin:
-        ingress = urlsplit(args.read_admin_agent_origin)
-        require(len(args.read_admin_agent_origin) <= 512 and args.read_admin_agent_origin.isascii() and
-                all(32 < ord(c) < 127 for c in args.read_admin_agent_origin) and
-                (ingress.port is None or 0 < ingress.port <= 65535) and
-                not any(c in args.read_admin_agent_origin for c in "\\%\r\n\t ") and
-                ingress.scheme == ("http" if args.insecure_http_test else "https") and ingress.hostname and
-                ingress.netloc == ingress.netloc.lower() and not ingress.username and not ingress.password and
-                not ingress.path and not ingress.query and not ingress.fragment and
-                args.read_admin_agent_origin == ingress.scheme + "://" + ingress.netloc,
+        require(valid_public_origin(args.read_admin_agent_origin, args.insecure_http_test),
                 "Invalid explicitly approved agent ingress origin.")
     if args.action == "revoke-socket-owners":
         require(not any((args.read_admin, args.read_admin_agent_origin, args.resume_read_admin, args.resume, args.pending_service,
@@ -444,13 +459,20 @@ def parse_args(argv):
     online = (args.manager_origin, args.invitation_id, args.bootstrap_sha256, args.server_ca_base64)
     if args.action == "install":
         require(all(online[:3]), "Installation requires the exact manager origin, public invitation ID and bootstrap SHA-256.")
-        target = urlsplit(args.manager_origin)
-        require(len(args.manager_origin) <= 2048 and target.scheme == ("http" if args.insecure_http_test else "https") and
-                target.hostname and not target.username and not target.password and not target.path and not target.query and not target.fragment,
-                "Invalid explicit manager origin.")
-        require(re.fullmatch(r"invite_[0-9a-f]{32}", args.invitation_id) and HEX64.fullmatch(args.bootstrap_sha256), "Invalid public bootstrap identity or checksum.")
+        require(valid_public_origin(args.manager_origin, args.insecure_http_test), "Invalid explicit manager origin.")
+        require(re.fullmatch(r"invite_[0-9a-f]{32}", args.invitation_id) and HEX64.fullmatch(args.bootstrap_sha256)
+                and args.bootstrap_sha256 != "0" * 64, "Invalid public bootstrap identity or checksum.")
         require(bool(args.server_ca_base64) != args.insecure_http_test, "Explicit TLS public CA or disposable HTTP-test acknowledgement is required.")
-        require(not args.server_ca_base64 or len(args.server_ca_base64) <= 90000, "Public manager CA input exceeds its bound.")
+        if args.server_ca_base64:
+            # bootstrapfetch.Fetch separately validates certificate trust.
+            max_ca_bytes = 32 * 1024
+            require(len(args.server_ca_base64) <= 4 * ((max_ca_bytes + 2) // 3), "Public manager CA input exceeds its bound.")
+            try:
+                ca = base64.b64decode(args.server_ca_base64, validate=True)
+            except ValueError:
+                raise Rejected("Invalid public manager CA encoding.") from None
+            require(0 < len(ca) <= max_ca_bytes and base64.b64encode(ca).decode("ascii") == args.server_ca_base64,
+                    "Invalid public manager CA size or encoding.")
     else:
         require(not any(online) and not args.resume and not args.pending_service, "Upgrade preserves existing identity; enrollment and resume flags are not accepted.")
     return args
@@ -476,18 +498,38 @@ def installer_command(args, directory, manifest, arch):
     return command
 
 
+def setup_step(number, title, detail):
+    # Only interactive terminals get styling. Keep redirected logs line based.
+    prefix = f"[{number}/4] {title}"
+    if sys.stdout.isatty():
+        if os.environ.get("TERM", "dumb") != "dumb" and "NO_COLOR" not in os.environ:
+            prefix = f"\033[1;94m{prefix}\033[0m"
+        print(f"\n{prefix}\n      {detail}", flush=True)
+    else:
+        print(f"{prefix}  {detail}", flush=True)
+
+
+def show_verified_action(action):
+    if action == "revoke-socket-owners":
+        setup_step(4, "Review access removal", "Verified the maintenance source. Review the socket-owner change before confirming.")
+    elif action == "upgrade":
+        setup_step(4, "Update the service", "Verified the selected files. The update keeps the existing device identity. Keep this terminal open.")
+    else:
+        setup_step(4, "Install the service", "Verified the selected files. Enter an invitation only at the hidden prompt. Approve the matching device separately in the dashboard.")
+
+
 def prepare_release(directory, pin, arch, fetch=download, verifier_factory=prepare_verifier, verify=verify_attestation, *, read_admin=False, maintenance=False):
     validate_pin(pin)
     require("linux-" + arch in RUNTIME_TARGETS, "This architecture is build-only; runtime installation is not enabled.")
     version = pin["version"]
-    print("[2/4] Downloading the pinned release manifest and provenance verifier.", flush=True)
+    setup_step(2, "Verify the release", "Downloading the pinned manifest and provenance verifier.")
     fetch(version, "manifest.json", directory / "manifest.json", MAX_MANIFEST, expected_digest=pin["manifestSHA256"])
     fetch(version, "manifest.sigstore.json", directory / "manifest.sigstore.json", MAX_BUNDLE, expected_digest=pin["bundleSHA256"])
     raw = (directory / "manifest.json").read_bytes()
     verifier = verifier_factory(directory, arch, fetch)
     verify(directory, pin, verifier)
     manifest = parse_manifest(raw, pin)
-    print("[3/4] Release provenance verified. Downloading and checking the selected release files.", flush=True)
+    setup_step(3, "Check selected files", "Release provenance verified. Downloading files and checking each hash.")
     require(not (read_admin and maintenance), "Ambiguous release operation.")
     selected_roles = () if maintenance else ROLES if read_admin else INSTALL_ROLES
     names = [f"tracebolt-{version}-linux-{arch}-{role}" for role in selected_roles] + [f"tracebolt-{version}-source.tar"]
@@ -730,7 +772,7 @@ def main(argv=None):
         require(os.getuid() == 0 and os.geteuid() == 0, "Explicit root execution is required for --apply; this program will not invoke sudo.")
         inspect_terminal()
         inspect_staging()
-        print(f"[1/4] Host prerequisites passed for Tracebolt {pin['version']} on Linux {arch}. No dependency was installed. Keep this terminal open until installation finishes.", flush=True)
+        setup_step(1, f"Tracebolt {pin['version']}  /  Linux {arch}", "Host checks passed. No dependencies were installed. Keep this terminal open.")
         os.umask(0o077)
         directory = Path(tempfile.mkdtemp(prefix="tracebolt-release-", dir="/tmp"))
         known = asset_names(pin["version"]) | {"manifest.json", "manifest.sigstore.json", "sigstore-trusted-root.jsonl", "gh-verifier", f"gh_{GH_VERSION}_linux_{arch}.tar.gz"}
@@ -738,10 +780,11 @@ def main(argv=None):
         try:
             if args.action == "revoke-socket-owners":
                 manifest = prepare_release(directory, pin, arch, maintenance=True)
+                show_verified_action(args.action)
                 installer_result = run_revoke_socket_owners(directory, manifest)
                 return installer_result
             manifest = prepare_release(directory, pin, arch, read_admin=True) if args.read_admin or args.upgrade_read_admin else prepare_release(directory, pin, arch)
-            print("[4/4] Provenance and all selected file hashes verified. Starting the fixed-path service installer. Enter the invitation only at its hidden terminal prompt; device approval remains a separate dashboard step.", flush=True)
+            show_verified_action(args.action)
             if args.upgrade_read_admin:
                 installer_result = run_upgrade_read_admin(args, directory, manifest, arch)
             elif args.read_admin:

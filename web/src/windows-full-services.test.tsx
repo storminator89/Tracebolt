@@ -89,7 +89,7 @@ describe('complete Windows service browsing through released protected fetch', (
         fireEvent.click(screen.getByRole('button', { name: 'Next service page' })); await waitFor(() => expect(names()[0]).toBe('FixtureService0466'));
         fireEvent.click(screen.getByRole('button', { name: 'Previous service page' })); await waitFor(() => expect(names()[0]).toBe('FixtureService0616'));
         for (const sort of ['name-desc', 'state-asc', 'state-desc', 'pid-asc', 'name-asc']) { fireEvent.change(screen.getByRole('combobox'), { target: { value: sort } }); apply(); await screen.findByRole('table'); expect(server.state.requests.at(-1)!.sort).toBe(sort); }
-        expect(screen.getByText('Captured rows').nextElementSibling).toHaveTextContent('617'); expect(screen.getByText('Matching rows in the whole generation').nextElementSibling).toHaveTextContent('617'); expect(screen.getByText('Visible rows on this page').nextElementSibling).toHaveTextContent('100');
+        expect(screen.getByText('Captured rows').nextElementSibling).toHaveTextContent('617'); expect(screen.getByText('Matches').nextElementSibling).toHaveTextContent('617'); expect(screen.getByText('On this page').nextElementSibling).toHaveTextContent('100');
     });
     it('retains controls and exact page across same-generation refresh but hides them while pending', async () => {
         const server = fixtureServer(); open(); await screen.findByRole('table'); search('Fixture'); fireEvent.change(screen.getByRole('combobox'), { target: { value: 'name-desc' } }); apply(); await screen.findByRole('table'); fireEvent.click(screen.getByRole('button', { name: 'Next service page' })); await waitFor(() => expect(names()[0]).toBe('FixtureService0516'));
@@ -113,7 +113,7 @@ describe('complete Windows service browsing through released protected fetch', (
         cleanup(); server.state.complete = fullServicesComplete(true); server.state.rows = []; server.state.change = null; open(); await screen.findByText('Successful complete enumeration returned zero caller-visible Win32 services.'); expect(screen.getByText('Captured rows').nextElementSibling).toHaveTextContent('0');
     });
     it.each(['not_configured', 'disabled', 'awaiting', 'unavailable'] as const)('does not present %s as healthy empty', async status => {
-        const server = fixtureServer(); server.state.status = status; open(); await screen.findByText(/No complete service generation is available/); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByRole('searchbox')).toBeNull(); expect(screen.queryByText(/Successful complete enumeration/)).toBeNull();
+        const server = fixtureServer(); server.state.status = status; open(); await screen.findByText(/No complete service snapshot/); expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByRole('searchbox')).toBeNull(); expect(screen.queryByText(/Successful complete enumeration/)).toBeNull();
     });
 });
 
@@ -177,14 +177,14 @@ describe('full-service private resource lifecycle', () => {
         await screen.findByRole('tab', { name: 'Inventory' }); fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
         await act(async () => { await vi.dynamicImportSettled(); });
         fireEvent.click(screen.getByRole('tab', { name: 'Services' })); await screen.findByText('FixtureService0000');
-        const region = screen.getByRole('region', { name: 'Complete caller-visible services' }); fireEvent.change(within(region).getByRole('searchbox'), { target: { value: 'Fixture' } }); fireEvent.change(within(region).getByRole('combobox'), { target: { value: 'name-desc' } }); fireEvent.click(within(region).getByRole('button', { name: 'Apply search and sort' })); await waitFor(() => expect(names()[0]).toBe('FixtureService0616'));
+        const region = screen.getByRole('region', { name: 'Visible services' }); fireEvent.change(within(region).getByRole('searchbox'), { target: { value: 'Fixture' } }); fireEvent.change(within(region).getByRole('combobox'), { target: { value: 'name-desc' } }); fireEvent.click(within(region).getByRole('button', { name: 'Apply search and sort' })); await waitFor(() => expect(names()[0]).toBe('FixtureService0616'));
         const count = server.state.requests.length; fireEvent.click(screen.getByRole('button', { name: 'Refresh device metadata' })); await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh device metadata' })).not.toBeDisabled());
         expect(within(region).getByRole('searchbox')).toHaveValue('Fixture'); expect(within(region).getByRole('combobox')).toHaveValue('name-desc'); expect(names()[0]).toBe('FixtureService0616'); expect(server.state.requests).toHaveLength(count);
     });
     it('mounts independently only in Services and resets on subtab departure', async () => {
         const server = fixtureServer(); function Workspace() { const resource = useWindowsInventory(fullServicesDevice, true, 'session-a'); return <WindowsInventoryWorkspace resource={resource} fullServices={{ deviceId: fullServicesDevice, sessionKey: 'session-a', enabled: true }}/>; }
         render(<Workspace/>); await screen.findByText('fixture.exe'); expect(server.state.requests).toHaveLength(0); fireEvent.click(screen.getByRole('tab', { name: 'Services' })); await screen.findByText('FixtureService0000'); expect(screen.getByText('Bounded service preview: separate source, at most 128 rows')).toBeVisible();
-        const region = screen.getByRole('region', { name: 'Complete caller-visible services' }); fireEvent.change(within(region).getByRole('searchbox'), { target: { value: 'private-search' } }); fireEvent.click(screen.getByRole('tab', { name: 'Software' })); expect(screen.queryByRole('region', { name: 'Complete caller-visible services' })).toBeNull(); fireEvent.click(screen.getByRole('tab', { name: 'Services' })); await screen.findByText('FixtureService0000'); expect(within(screen.getByRole('region', { name: 'Complete caller-visible services' })).getByRole('searchbox')).toHaveValue('');
+        const region = screen.getByRole('region', { name: 'Visible services' }); fireEvent.change(within(region).getByRole('searchbox'), { target: { value: 'private-search' } }); fireEvent.click(screen.getByRole('tab', { name: 'Software' })); expect(screen.queryByRole('region', { name: 'Visible services' })).toBeNull(); fireEvent.click(screen.getByRole('tab', { name: 'Services' })); await screen.findByText('FixtureService0000'); expect(within(screen.getByRole('region', { name: 'Visible services' })).getByRole('searchbox')).toHaveValue('');
     });
     it('shows the admitted bounded rows when the complete query is busy', async () => {
         const server = fixtureServer(); server.state.failure = 429;
@@ -197,7 +197,7 @@ describe('full-service private resource lifecycle', () => {
         expect(screen.queryByText('Complete within the caller-visible API scope')).toBeNull();
         expect(screen.getAllByRole('button', { name: /refresh/i })).toHaveLength(1);
         server.state.failure = 403; fireEvent.click(screen.getByRole('button', { name: 'Refresh service page' }));
-        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('no longer authorized'));
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Service access denied.'));
         expect(screen.queryByText('FixtureService')).toBeNull();
     });
 });

@@ -272,7 +272,7 @@ func closeHandle(handle *uintptr) error {
 
 func nativeError(err error) error {
 	switch {
-	case errors.Is(err, windows.ERROR_ACCESS_DENIED):
+	case errors.Is(err, windows.ERROR_ACCESS_DENIED), errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD), errors.Is(err, windows.ERROR_ELEVATION_REQUIRED):
 		return ErrAccessDenied
 	case errors.Is(err, windows.ERROR_TIMEOUT):
 		return context.DeadlineExceeded

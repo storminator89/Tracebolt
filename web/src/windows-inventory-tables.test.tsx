@@ -102,7 +102,7 @@ for (const kind of ['services', 'software'] as const) describe(`captured ${kind}
         render(<WindowsInventoryWorkspace resource={resource()}/>); select(kind);
         for (let repeat = 0; repeat < 2; repeat++) {
             fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-            fireEvent.change(screen.getByRole('searchbox'), { target: { value: '061' } }); expect(names()).toHaveLength(1); expect(screen.getByText('61 captured · 61 observed')).toBeVisible(); expect(screen.getByText('Page 1 of 1')).toBeVisible();
+            fireEvent.change(screen.getByRole('searchbox'), { target: { value: '061' } }); expect(names()).toHaveLength(1); expect(screen.getByText('61 captured')).toBeVisible(); expect(screen.getByText('Page 1 of 1')).toBeVisible();
             fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'no match [' } }); expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByText('Rows 0–0 of 0 matching · 61 captured')).toBeVisible();
             fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } }); expect(names()).toHaveLength(25); expect(screen.getByText('Page 1 of 3')).toBeVisible();
         }
@@ -146,14 +146,14 @@ for (const kind of ['services', 'software'] as const) describe(`captured ${kind}
     });
     it('keeps denied/unavailable distinct from healthy zero and escapes row text', () => {
         const view = tableView(0), ui = render(<WindowsInventoryWorkspace resource={resource(view)}/>); select(kind);
-        expect(screen.getByText('No rows observed within this collection scope.')).toBeVisible(); expect(screen.queryByRole('searchbox')).toBeNull();
-        for (const quality of ['denied', 'unavailable'] as const) { Object.assign(view.snapshot![kind], { quality, complete: false, countExact: false }); ui.rerender(<WindowsInventoryWorkspace resource={resource(view)}/>); expect(screen.getByText('No rows available. This does not establish an empty inventory.')).toBeVisible(); expect(screen.queryByRole('searchbox')).toBeNull(); }
+        expect(screen.getByText('No entries in scope.')).toBeVisible(); expect(screen.queryByRole('searchbox')).toBeNull();
+        for (const quality of ['denied', 'unavailable'] as const) { Object.assign(view.snapshot![kind], { quality, complete: false, countExact: false }); ui.rerender(<WindowsInventoryWorkspace resource={resource(view)}/>); expect(screen.getByText('Count unknown.')).toBeVisible(); expect(screen.queryByRole('searchbox')).toBeNull(); }
         const text = tableView(1); text.snapshot![kind].rows[0].name = '<img src=x onerror=alert(1)>'; ui.rerender(<WindowsInventoryWorkspace resource={resource(text)}/>); expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeVisible(); expect(document.querySelector('img')).toBeNull();
     });
     it('uses keyboard-operable controls outside mobile-hidden headers and localizes German text', async () => {
         setLocale('de', false); const user = userEvent.setup(); render(<WindowsInventoryWorkspace resource={resource()}/>); select(kind, 'de');
         const search = screen.getByRole('searchbox', { name: kind === 'services' ? 'Erfasste Dienste filtern' : 'Erfasste Software filtern' }), sort = screen.getByRole('combobox');
-        expect(screen.getByText('61 erfasst · 61 beobachtet')).toBeVisible(); expect(screen.getByText('Zeilen 1–25 von 61 Treffern · 61 erfasst')).toBeVisible();
+        expect(screen.getByText('61 erfasst')).toBeVisible(); expect(screen.getByText('Zeilen 1–25 von 61 Treffern · 61 erfasst')).toBeVisible();
         search.focus(); await user.keyboard('061'); expect(names()).toHaveLength(1); await user.clear(search); await user.tab(); expect(sort).toHaveFocus(); await user.selectOptions(sort, 'name-desc');
         await user.tab(); expect(screen.getByRole('button', { name: 'Nächste Seite' })).toHaveFocus(); await user.keyboard('{Enter}'); expect(screen.getByText('Seite 2 von 3')).toBeVisible();
         expect(search.closest('thead')).toBeNull(); expect(sort.closest('thead')).toBeNull(); expect(within(screen.getAllByRole('row')[1]).getAllByRole('cell').every(cell => cell.hasAttribute('data-label'))).toBe(true);

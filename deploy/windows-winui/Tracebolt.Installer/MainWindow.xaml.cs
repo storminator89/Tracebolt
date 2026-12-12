@@ -73,15 +73,19 @@ public sealed partial class MainWindow : Window
                 ShowStatus(StartupStatus, "Setup core unavailable", Explain(reply.Code), InfoBarSeverity.Error);
             }
             else if (!_mutationEnabled)
-                ShowStatus(StartupStatus, "Review only", "This preview checks your file locally. It won’t connect to a manager or change Windows services.", InfoBarSeverity.Informational);
+                ShowStatus(StartupStatus, "Review only", "No manager connection or service changes.", InfoBarSeverity.Informational);
         }
-        catch (UnauthorizedAccessException)
+        catch (ElevatedSetupException)
         {
             ShowStatus(StartupStatus, "Close elevated setup", "Do not run this unpackaged development build as administrator.", InfoBarSeverity.Error);
         }
-        catch (SecurityException)
+        catch (CoreAccessException)
         {
-            ShowStatus(StartupStatus, "Windows privileges could not be verified", "Setup could not check this account. Reopen the development build from a normal Windows session.", InfoBarSeverity.Error);
+            ShowStatus(StartupStatus, "Windows blocked the setup core", "Ask an administrator to check package access and policy.", InfoBarSeverity.Error);
+        }
+        catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException)
+        {
+            ShowStatus(StartupStatus, "Windows privileges could not be verified", "Open this preview from a standard Windows session.", InfoBarSeverity.Error);
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or System.IO.IOException)
         {
@@ -128,7 +132,7 @@ public sealed partial class MainWindow : Window
             if (!_closed && picked is not null)
                 selected = await SelectPath(picked.Path);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException or SecurityException)
         {
             if (!_closed)
                 ShowStatus(SelectionStatus, "File picker unavailable", "Use the full local path below.", InfoBarSeverity.Warning);
@@ -354,6 +358,7 @@ public sealed partial class MainWindow : Window
         RemovalStep.Visibility = ToVisibility(next == View.Remove);
         ProgressStep.Visibility = ToVisibility(next == View.Progress);
         ResultStep.Visibility = ToVisibility(next == View.Result);
+        ModeLabel.Text = _mutationEnabled ? "Windows Setup" : "Local review";
         StageProgress.Maximum = _mutationEnabled ? 4 : 2;
         InstallConsents.Visibility = InstallButton.Visibility = RemoveButton.Visibility =
             HttpConsent.Visibility = RenewalConsent.Visibility = CancelWarning.Visibility = ToVisibility(_mutationEnabled);
@@ -361,7 +366,7 @@ public sealed partial class MainWindow : Window
         ReadOnlyReview.IsOpen = next == View.Review && !_mutationEnabled;
         (HeaderText.Text, StepText.Text, StageProgress.Value) = next switch
         {
-            View.Input when !_mutationEnabled => ("Open your Tracebolt file", "1 of 2 · Choose file", 1.0),
+            View.Input when !_mutationEnabled => ("Choose a configuration", "1 of 2 · Choose file", 1.0),
             View.Review when !_mutationEnabled => ("Check your manager", "2 of 2 · Review", 2.0),
             View.Input => ("Choose a setup profile", "1 of 4 · Profile", 1.0),
             View.Review => ("Review setup", "2 of 4 · Review", 2.0),
@@ -372,10 +377,10 @@ public sealed partial class MainWindow : Window
 
         SelectionText.Text = _state.SelectedSource switch
         {
-            "embedded" => "Using the file included with Setup.",
-            "adjacent" => "Found a configuration next to Setup. Choose Review to check it.",
-            "file" => "File selected. Choose Review to check it again.",
-            _ => "In Tracebolt, go to Devices, choose Windows and select Add device. Download the configuration file.",
+            "embedded" => "Included with Setup",
+            "adjacent" => "Detected next to Setup",
+            "file" => "File selected",
+            _ => "Tracebolt → Devices → Windows",
         };
         ReadAdminText.Text = _state.ReadAdmin ? "Read admin · 21 read scopes" : "Windows inventory";
         ReadAdminNotice.Visibility = ToVisibility(_state.ReadAdmin);

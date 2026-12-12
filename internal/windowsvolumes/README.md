@@ -25,11 +25,14 @@ quality. Failed capacity is null, never zero. A successful empty enumeration is
 observed but does not claim whole-machine disk visibility. Native enumeration
 stops at 128 rows without an extra call to prove exhaustion, so that limit always
 has countExact=false. Exhaustion below the cap establishes only the scoped count.
-Transport keeps at most 64 rows and 12 KiB, sorted by GUID and trimmed from the
-end. FitBudget can reduce this further for the enclosing frame without changing
-capture, grant, generation, observed count or exactness. Omission marks truncation
-and incomplete coverage. Enumeration failure after valid rows is partial and its
-count remains a lower bound even if all rows are omitted in transport.
+Collection sorts the bounded GUID set before drive type and capacity reads.
+Only the first 64 GUIDs are queried for these fields, since later rows cannot
+fit the transport row limit. Transport trims additional rows from the end as
+needed to fit 12 KiB. FitBudget can reduce this further for the enclosing frame
+without changing capture, grant, generation, observed count or exactness.
+Omission marks truncation and incomplete coverage. Enumeration failure after
+valid rows is partial and its count remains a lower bound even if all rows are
+omitted in transport.
 
 A five-second cooperative budget and caller context are checked between native
 calls. These synchronous Windows APIs cannot interrupt an in-flight OS call;

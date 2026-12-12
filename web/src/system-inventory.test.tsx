@@ -87,6 +87,14 @@ describe('system inventory bounded service/socket browsing', () => {
         if (transition === 'search') fireEvent.change(screen.getByLabelText('Search this section'), { target: { value: 'replacement' } }); if (transition === 'filter') fireEvent.change(screen.getByLabelText('Section filter'), { target: { value: 'failed' } });
         expect(signal.aborted).toBe(true); await act(async () => finish(systemPage(view, services, sockets, JSON.stringify({ section: 'services', cursor: 'cursor_100', search: '', filter: 'all', limit: 100 })))); expect(screen.queryByRole('rowheader', { name: 'fixture-000100.service' })).not.toBeInTheDocument();
     });
+    it('clears retained rows when a page request loses manager access', async () => {
+        await open();
+        vi.mocked(mutateRaw).mockRejectedValueOnce(new APIError('private cause', 403));
+        fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+        expect(await screen.findByText('Manager denied inventory access.')).toBeVisible();
+        expect(screen.queryByRole('table')).toBeNull();
+        expect(document.body.textContent).not.toContain('private cause');
+    });
     it('409 clears previous pages and requires an explicit refreshed generation', async () => {
         await open(); vi.mocked(mutateRaw).mockRejectedValueOnce(new APIError('changed', 409)); fireEvent.click(screen.getByRole('button', { name: 'Next page' })); await screen.findByText(/section generation or paging session changed or expired/); expect(screen.queryByRole('table')).not.toBeInTheDocument(); expect(request).toHaveBeenCalledTimes(1); fireEvent.click(screen.getByRole('button', { name: 'Refresh section and restart' })); await screen.findByRole('table'); expect(JSON.parse(vi.mocked(mutateRaw).mock.calls.at(-1)![1]).cursor).toBe('');
     });

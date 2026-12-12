@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"localrmm/internal/enrollmentclient"
+	"localrmm/internal/windowsaccess"
 	"localrmm/internal/windowsservice"
 	"localrmm/internal/windowsstate"
 	"os"
-	"syscall"
 )
 
 // setupFailure adds memory-only location metadata. It deliberately preserves the
@@ -98,14 +98,12 @@ func setupCauseCategory(err error) string {
 	}
 	for _, current := range chain {
 		is := func(target error) bool { return current == target }
-		if errno, ok := current.(syscall.Errno); ok && errno.Is(os.ErrPermission) {
+		if windowsaccess.DeniedLeaf(current) {
 			return "access_denied"
 		}
 		switch {
 		case is(context.Canceled), is(context.DeadlineExceeded):
 			return "interrupted"
-		case is(os.ErrPermission):
-			return "access_denied"
 		case is(os.ErrNotExist):
 			return "not_found"
 		case is(windowsstate.ErrUnsupported):

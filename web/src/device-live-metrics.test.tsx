@@ -140,7 +140,7 @@ describe('live device metadata', () => {
         await start(); const held = deferred<Device>(); vi.mocked(request).mockImplementation(path => path === `/devices/${id}` ? held.promise : Promise.resolve(answer(path)));
         await advance(15000); const signal = reads()[1][1]!.signal as AbortSignal;
         fireEvent.click(screen.getByRole('tab', { name: 'Device profile' })); await flush(); expect(signal.aborted).toBe(false);
-        const details = screen.getByText('Device profile & technical details').closest('details')!; fireEvent.click(screen.getByText('Device profile & technical details'));
+        const details = screen.getByText('Technical details').closest('details')!; fireEvent.click(screen.getByText('Technical details'));
         await act(async () => held.resolve(device(99)));
         expect(screen.getByRole('tab', { name: 'Device profile' })).toHaveAttribute('aria-selected', 'true'); expect(details).toHaveAttribute('open'); expect(reads()).toHaveLength(2);
         expect(document.querySelector('.device-metrics')).toHaveTextContent('99%');

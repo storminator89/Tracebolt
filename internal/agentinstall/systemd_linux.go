@@ -15,7 +15,7 @@ type unitStatus struct{ LoadState, ActiveState, FragmentPath, DropInPaths, Trans
 func actualUnitStatus(ctx context.Context) (unitStatus, error) {
 	c, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(c, systemctlPath, "show", UnitName, "--property=LoadState,ActiveState,FragmentPath,DropInPaths,Transient,Names,MainPID,UnitFileState", "--no-pager")
+	cmd := exec.CommandContext(c, systemctlPath, "show", UnitName, "--property=LoadState,ActiveState,FragmentPath,DropInPaths,Transient,Names,MainPID,ControlPID,UnitFileState", "--all", "--no-pager")
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C", "LC_ALL=C", "SYSTEMD_PAGER=cat", "SYSTEMD_COLORS=0"}
 	cmd.Dir = "/"
 	cmd.WaitDelay = time.Second
@@ -38,7 +38,7 @@ func parseUnitStatus(raw string) (unitStatus, error) {
 		}
 		values[kv[0]] = kv[1]
 	}
-	required := []string{"LoadState", "ActiveState", "FragmentPath", "DropInPaths", "Transient", "Names", "MainPID", "UnitFileState"}
+	required := []string{"LoadState", "ActiveState", "FragmentPath", "DropInPaths", "Transient", "Names", "MainPID", "ControlPID", "UnitFileState"}
 	if len(values) != len(required) {
 		return unitStatus{}, &preflightFailure{"preflight_unit_members", ErrPreflight}
 	}
@@ -47,7 +47,7 @@ func parseUnitStatus(raw string) (unitStatus, error) {
 			return unitStatus{}, &preflightFailure{"preflight_unit_members", ErrPreflight}
 		}
 	}
-	if _, e := strconv.ParseUint(values["MainPID"], 10, 32); e != nil {
+	if pid, e := strconv.ParseUint(values["MainPID"], 10, 32); e != nil || strconv.FormatUint(pid, 10) != values["MainPID"] || values["ControlPID"] != "0" {
 		return unitStatus{}, &preflightFailure{"preflight_unit_pid", ErrPreflight}
 	}
 	return unitStatus{values["LoadState"], values["ActiveState"], values["FragmentPath"], values["DropInPaths"], values["Transient"], values["Names"], values["MainPID"], values["UnitFileState"]}, nil

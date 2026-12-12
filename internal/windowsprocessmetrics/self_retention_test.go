@@ -17,6 +17,62 @@ func selfRetentionPIDs() []uint32 {
 	return ids
 }
 
+func BenchmarkFitProcessMetricBudget(b *testing.B) {
+	ids := selfRetentionPIDs()
+	self := ids[len(ids)-1]
+	sampler := NewSamplerWithReader(func(context.Context, uint32) Reading {
+		return Reading{Creation: 1, Memory: 12345678}
+	}, func() time.Time { return epoch }, 4)
+	s, err := sampler.SampleWithSelfPID(context.Background(), ids, generation, grant, epoch, self)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := FitBudgetWithSelfPID(s, 1024, self); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func TestFitBudgetExactJSONBoundaries(t *testing.T) {
+	s := fixture(t)
+	cpu, memory := 100.25, "18446744073709551615"
+	s.Rows = append(s.Rows,
+		Process{PID: 900, CPUQuality: "denied", MemoryQuality: "denied"},
+		Process{PID: 1010, CPUQuality: "observed", CPUPercent: &cpu, MemoryQuality: "observed", MemoryBytes: &memory},
+		Process{PID: 12345, CPUQuality: "reset", MemoryQuality: "unavailable"},
+	)
+	s.ObservedCount = uint32(len(s.Rows))
+	for _, self := range []uint32{0, 900, 12345, 99} {
+		want := s
+		want.Rows = append([]Process{}, s.Rows...)
+		for {
+			raw, _ := json.Marshal(want)
+			got, err := FitBudgetWithSelfPID(s, len(raw), self)
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("self=%d budget=%d want %+v, got %+v, %v", self, len(raw), want, got, err)
+			}
+			got, err = FitBudgetWithSelfPID(s, len(raw)-1, self)
+			i := len(want.Rows) - 1
+			if i >= 0 && want.Rows[i].PID == self {
+				i--
+			}
+			if i < 0 {
+				if err != ErrInvalid {
+					t.Fatal("minimum envelope should not fit")
+				}
+				break
+			}
+			want.Rows = append(want.Rows[:i], want.Rows[i+1:]...)
+			want.Truncated = true
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("self=%d budget=%d want %+v, got %+v, %v", self, len(raw)-1, want, got, err)
+			}
+		}
+	}
+}
+
 func TestSelfRetentionSamplerAndEverySmallerBudget(t *testing.T) {
 	for _, rank := range []int{39, 123, 127} {
 		ids := selfRetentionPIDs()

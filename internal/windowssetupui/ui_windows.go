@@ -275,14 +275,17 @@ func windowProcedure(hwnd uintptr, message uint32, wp, lp uintptr) uintptr {
 		switch message {
 		case wmEraseBackground:
 			r, _, _ := defWindowProc.Call(hwnd, uintptr(message), wp, lp)
-			w.paintFileSurface(wp)
+			w.paintSetup(wp)
 			return r
 		case wmCtlColorStatic:
+			if lp != 0 && lp == w.controls[idStep] {
+				return headerLabel(wp)
+			}
 			// STATIC labels and read-only EDITs use the active Windows palette,
 			// not a fixed light theme. Refresh the colors on every paint so
 			// switching to a contrast theme doesn't leave mismatched text.
 			fg, bg := uintptr(colorWindowText), uintptr(colorWindow)
-			if lp != 0 && lp == w.controls[idSelectedFile] {
+			if lp != 0 && (lp == w.controls[idSelectedFile] || lp == w.controls[idReadAdmin]) {
 				fg, bg = colorButtonText, colorButtonFace
 			}
 			foreground, _, _ := getSysColor.Call(fg)
@@ -318,6 +321,7 @@ func windowProcedure(hwnd uintptr, message uint32, wp, lp uintptr) uintptr {
 			changeLayout(w.setLayoutReady, func() bool {
 				return w.fitToWorkArea(nil)
 			}, w.applyLayout, w.layoutUnavailable)
+			invalidateRect.Call(hwnd, 0, 1)
 			return 0
 		case wmCommand:
 			if (wp >> 16) == 0 {

@@ -31,10 +31,11 @@ function SettingsSection({ id, title, children }: { id: string; title: string; c
     </section>;
 }
 
-export function SettingsPage({ theme, onTheme, fleetIdentity, investigationReadiness, applicationCheckEntry }: {
+export function SettingsPage({ theme, onTheme, fleetIdentity, investigationReadiness, applicationCheckEntry, aiEntry }: {
     fleetIdentity: FleetIdentityResource;
     investigationReadiness: 'ready' | 'unavailable' | 'unknown';
     applicationCheckEntry: boolean;
+    aiEntry?: boolean;
     theme: 'light' | 'dark';
     onTheme: (theme: 'light' | 'dark') => void;
 }) {
@@ -74,6 +75,8 @@ export function SettingsPage({ theme, onTheme, fleetIdentity, investigationReadi
         target?.focus({ preventScroll: true });
         target?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
     };
+
+    useEffect(() => { if (aiEntry) focusSection('ai-settings-heading'); }, [aiEntry]);
 
     return <div className="settings-workspace">
         <header className="page-heading">

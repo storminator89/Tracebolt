@@ -242,6 +242,7 @@ func TestStorageRejectsUnsafeDirectories(t *testing.T) {
 				dir = filepath.Join(root, "missing", "enrollment")
 			case "mode":
 				storageMkdirFixture(t, dir, 0755)
+				storageChmodFixture(t, dir, 0755) // Creation honors the test runner's umask.
 			case "sticky":
 				storageMkdirFixture(t, dir, 0700)
 				storageChmodFixture(t, dir, 0700|os.ModeSticky)
@@ -285,6 +286,7 @@ func TestStorageRejectsUnsafeKnownFiles(t *testing.T) {
 				switch kind {
 				case "mode":
 					storageWriteFixture(t, path, "insecure", 0644)
+					storageChmodFixture(t, path, 0644) // Creation honors the test runner's umask.
 				case "symlink":
 					storageLinkFixture(t, target, path, true)
 				case "hardlink":
@@ -608,6 +610,7 @@ func TestStorageTelemetryRejectsUnsafeOrUnexpectedDirectory(t *testing.T) {
 			switch kind {
 			case "mode":
 				storageMkdirFixture(t, path, 0755)
+				storageChmodFixture(t, path, 0755) // Creation honors the test runner's umask.
 			case "symlink":
 				target := filepath.Join(filepath.Dir(dir), "target")
 				storageMkdirFixture(t, target, 0700)

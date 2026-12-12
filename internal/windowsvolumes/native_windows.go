@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"localrmm/internal/windowsaccess"
 	"runtime"
 	"strings"
 	"unsafe"
@@ -86,7 +87,7 @@ type nativeCursor struct {
 }
 
 func nativeError(e error) error {
-	if errors.Is(e, windows.ERROR_ACCESS_DENIED) {
+	if windowsaccess.Denied(e) {
 		return ErrDenied
 	}
 	if errors.Is(e, windows.ERROR_NO_MORE_FILES) {

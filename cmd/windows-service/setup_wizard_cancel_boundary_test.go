@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"localrmm/internal/windowsservice"
 	"localrmm/internal/windowssetup"
 )
 
@@ -74,6 +75,71 @@ func TestSetupWizardInstallCancellationBoundaries(t *testing.T) {
 			var outcome *setupWizardOutcomeError
 			if !errors.As(err, &outcome) || outcome.beforeMutation != beforeMutation || !errors.Is(err, context.Canceled) {
 				t.Errorf("wrong cancellation outcome: %#v (beforeMutation should be %t)", outcome, beforeMutation)
+			}
+		})
+	}
+}
+
+func TestSetupWizardRemovalCancellationBoundaries(t *testing.T) {
+	order := []string{"receipt", "running", "stop-progress", "stop", "stopped", "delete-progress", "delete", "pending-progress", "absence"}
+	for i, at := range order {
+		t.Run(at, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var got []string
+			hit := func(event string) {
+				got = append(got, event)
+				if event == at {
+					cancel()
+				}
+			}
+			stopped := false
+			s := setupWizardRemovalSteps{
+				receipt: func() (windowsservice.Receipt, error) {
+					hit("receipt")
+					return windowsservice.Receipt{}, nil
+				},
+				inspectOwned: func(context.Context, windowsservice.Receipt) (windowsservice.Snapshot, error) {
+					if stopped {
+						hit("stopped")
+						return windowsservice.Snapshot{Exists: true, State: windowsservice.Stopped}, nil
+					}
+					hit("running")
+					return windowsservice.Snapshot{Exists: true, State: windowsservice.Running}, nil
+				},
+				stop: func(context.Context, windowsservice.Receipt) (windowsservice.ApplyResult, error) {
+					hit("stop")
+					stopped = true
+					return windowsservice.ApplyResult{Requested: true}, nil
+				},
+				remove: func(context.Context, windowsservice.Receipt) (windowsservice.ApplyResult, error) {
+					hit("delete")
+					return windowsservice.ApplyResult{Requested: true, DeletePending: true, StateRetained: true}, nil
+				},
+				inspectRemoval: func(context.Context, windowsservice.Receipt) (windowsservice.Snapshot, error) {
+					hit("absence")
+					return windowsservice.Snapshot{}, nil
+				},
+				pending: func(error) bool { return false },
+				wait:    func(context.Context) error { t.Fatal("unexpected wait"); return nil },
+			}
+			steps := []string{"stop-progress", "delete-progress", "pending-progress"}
+			err := setupWizardUninstall(ctx, s, func(string) {
+				if len(steps) == 0 {
+					t.Fatal("announced removal without uninterrupted confirmation")
+				}
+				hit(steps[0])
+				steps = steps[1:]
+			})
+			if !slices.Equal(got, order[:i+1]) {
+				t.Errorf("events: got %v, want %v", got, order[:i+1])
+			}
+			var failure *removalFailure
+			if !errors.As(err, &failure) || !errors.Is(failure.detail, context.Canceled) {
+				t.Fatalf("missing cancellation diagnosis: %v", err)
+			}
+			if slices.Contains(got, "delete") && !errors.Is(err, errSetupRemovalPending) {
+				t.Fatal("deletion request cannot be reversed by cancellation")
 			}
 		})
 	}

@@ -1,5 +1,3 @@
-/* Hallmark · v2.0.0 · shape: app screen · genre: modern-minimal · redesign: full · theme: Tracebolt Workbench
- * Critique: inventory dominates the first screen through a compact list and a clear row action. */
 @import './tokens.css';
 
 .devices-workspace {
@@ -117,4 +115,123 @@
 @media (forced-colors: active) {
     .devices-workspace-index button:focus-visible,
     .devices-workspace-heading h2:focus { outline-color: Highlight; }
+}
+
+/* The same search, sort and group selection feed both fleet views. */
+.inventory-display, .inventory-display [role=group] {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.inventory-display [role=group] { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+.inventory-display [role=group] button {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    min-height: 32px;
+    border-radius: 6px;
+    color: var(--secondary);
+}
+.inventory-display [role=group] button:is(:hover, [aria-pressed=true]) { color: var(--accent); background: var(--accent-soft); }
+.devices-workspace .inventory-display > button.button, .devices-workspace .button.save-view {
+    min-width: 40px;
+    min-height: 40px;
+    justify-content: center;
+    padding: 0;
+}
+.devices-workspace .inventory-panel .filter-toolbar { padding: 16px 16px 6px; }
+.devices-workspace .inventory-panel .inventory-meta { padding: 4px 16px 10px; }
+.devices-workspace .inventory-panel .device-table :is(td,th) { padding: 12px 14px; }
+.devices-workspace .inventory-panel .device-table .row-arrow { width: 54px; padding-inline: 5px; }
+.devices-workspace .inventory-panel .device-table .fleet-open-device { min-width: 40px; justify-content: center; }
+.inventory-board {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(292px, 100%), 1fr));
+    align-items: start;
+    gap: 16px;
+    padding: 16px;
+    background: var(--panel-soft);
+    border-top: 1px solid var(--line);
+}
+.inventory-board > section { display: grid; min-width: 0; gap: 12px; }
+.inventory-board h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 4px;
+    font-size: 13px;
+    font-weight: 600;
+}
+.inventory-board h3::before { content: ''; width: 8px; height: 8px; background: var(--secondary); border-radius: 50%; }
+.inventory-board .healthy h3::before { background: var(--good); }
+.inventory-board .attention h3::before { background: var(--warning); }
+.inventory-board h3 span { color: var(--secondary); margin-left: auto; font-variant-numeric: tabular-nums; }
+.inventory-board article {
+    min-width: 0;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 14px;
+    overflow-wrap: anywhere;
+}
+.inventory-board article:is(:hover, :focus-within) { border-color: var(--accent); }
+.inventory-board :is(header,.board-state) { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.inventory-board .board-state { margin: 14px 0; flex-wrap: wrap; font-size: 12px; color: var(--secondary); }
+.inventory-board :is(.fleet-device-cell, .device-name-button) { display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; }
+.inventory-board .device-name-button strong { font-size: 14px; }
+.inventory-board .icon-button { min-width: 40px; min-height: 40px; }
+.inventory-board .os-icon { border-radius: 9px; color: var(--accent); background: var(--accent-soft); }
+.inventory-board dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.inventory-board dt { color: var(--secondary); font-size: 12px; }
+.inventory-board dd { margin: 4px 0 0; }
+.inventory-board .metric.compact { width: 100%; }
+.inventory-board .meter-track { height: 4px; }
+@media (max-width:760px) {
+    .devices-workspace .inventory-panel .filter-toolbar { padding: 12px 10px 4px; }
+    .devices-workspace .inventory-panel .inventory-meta { padding: 4px 10px 8px; }
+    .devices-workspace .inventory-panel .device-table :is(td,th) { padding: 10px 5px; }
+    .devices-workspace .inventory-panel .device-table .row-arrow { width: 40px; padding: 0; }
+    .inventory-board { padding: 10px; gap: 18px; }
+    .inventory-board article { padding: 12px; }
+}
+.inventory-board :is(.device-subline, .fleet-identity-addresses, .metric.compact .metric-value, .board-state .status) { font-size: 12px; }
+.inventory-board .device-subline { line-height: 1.4; }
+.inventory-board .metric.compact .meter-track { width: 100%; }
+.inventory-board .meter-track span:not([class]), .inventory-board .meter-track span[class=""] { background: #527fff; }
+.inventory-board .meter-track .danger { background: #f45b6e; }
+.inventory-board .meter-track .warning { background: #ffa629; }
+.inventory-board .board-state .status { padding: 4px 8px; border-radius: 6px; }
+.inventory-board .status-healthy { background: var(--good-soft); }
+.inventory-board .status-critical { background: var(--danger-soft); }
+.inventory-board .status-attention { background: var(--warning-soft); }
+@media (max-width: 760px) {
+    .workbench-shell .devices-workspace .inventory-panel .filter-toolbar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) 44px;
+        gap: 8px;
+    }
+    .devices-workspace .filter-toolbar .search-field { grid-column: 1 / 3; width: 100%; max-width: none; }
+    .devices-workspace .filter-toolbar .save-view { grid-area: 1 / 3; margin: 0; }
+    .workbench-shell .devices-workspace .filter-toolbar .select-wrap { min-width: 0; width: auto; }
+    .devices-workspace .filter-toolbar .select-wrap:nth-child(3) { grid-column: 2 / 4; }
+    .workbench-shell .devices-workspace .filter-toolbar .select-wrap svg:first-child { display: none; }
+    .workbench-shell .devices-workspace .filter-toolbar .select-wrap select { min-width: 0; font-size: 12px; padding-left: 9px; padding-right: 22px; }
+    .workbench-shell .devices-workspace .filter-toolbar .select-wrap svg:last-child { right: 7px; }
+    .devices-workspace .inventory-panel .inventory-meta { justify-content: space-between; }
+}
+.workbench-shell .devices-workspace > .devices-page-heading:has(.inventory-display) {
+    grid-column: 1 / -1;
+    align-items: center;
+    justify-content: space-between;
+}
+.devices-inventory-section > .devices-inventory-heading:has(h2:only-child):not(:focus-within) { position: absolute; }
+@media (min-width: 1000px) {
+    .devices-workspace .inventory-panel.inventory-simple {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) auto;
+    }
+    .devices-workspace .inventory-simple .filter-toolbar { padding-block: 14px; padding-right: 0; border: 0; }
+    .devices-workspace .inventory-simple .filter-toolbar .search-field { flex: 1; min-width: 0; max-width: none; }
+    .devices-workspace .inventory-simple .inventory-meta { padding-block: 14px; padding-left: 6px; border: 0; }
+    .devices-workspace .inventory-simple > :not(.inventory-meta,.filter-toolbar) { grid-column: 1 / -1; }
 }

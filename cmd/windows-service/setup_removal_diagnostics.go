@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"localrmm/internal/windowsaccess"
 	"localrmm/internal/windowsservice"
 	"syscall"
 )
@@ -59,10 +60,11 @@ func removalNativeCause(err error) string {
 		case context.DeadlineExceeded:
 			return "deadline"
 		}
+		if windowsaccess.DeniedLeaf(e) {
+			return "access_denied"
+		}
 		if n, ok := e.(syscall.Errno); ok {
 			switch n {
-			case 5:
-				return "access_denied"
 			case 1061:
 				return "cannot_accept_control"
 			case 1062:

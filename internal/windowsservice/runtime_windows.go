@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
+	"localrmm/internal/windowsaccess"
 )
 
 // ValidateRuntimeIdentity is read-only and must precede any private-state read.
@@ -101,7 +102,7 @@ func validateNativeRuntimeInstallation() (err error) {
 		reason := ReasonOperationFailed
 		if d := Describe(err); d.Phase == PhaseRuntimeInstallation {
 			reason = d.Reason
-		} else if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		} else if windowsaccess.Denied(err) {
 			reason = ReasonRuntimeReadDenied
 		}
 		err = Mark(PhaseRuntimeInstallation, reason, err)

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"golang.org/x/sys/windows"
+	"localrmm/internal/windowsaccess"
 	"runtime"
 	"unsafe"
 )
@@ -80,7 +81,7 @@ func readNativeUsing(ctx context.Context, q nativeQuery) Result {
 	if errors.Is(e, windows.ERROR_NO_DATA) {
 		return Result{Complete: true}
 	}
-	if errors.Is(e, windows.ERROR_ACCESS_DENIED) {
+	if windowsaccess.Denied(e) {
 		return Result{Err: ErrDenied}
 	}
 	if errors.Is(e, windows.ERROR_NOT_SUPPORTED) {

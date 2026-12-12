@@ -6,10 +6,10 @@ import type { FleetIdentityMap } from './fleet-identity-types';
 import { t, useLocale } from './i18n';
 import { useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowUpRight, Check, ChevronRight, CircleHelp, Clock3, Database, HardDrive, LoaderCircle, Monitor, Server, ShieldCheck, Terminal, TriangleAlert, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight, CircleHelp, Clock3, Database, HardDrive, LoaderCircle, Monitor, Network, Server, ShieldCheck, Terminal, TriangleAlert, X } from 'lucide-react';
 import type { Activity, Case, Device, DeviceStatus, Evidence, Metric, Platform } from './types';
 import { caseStatusLabels, fullDate, platformLabels, qualityLabels, relativeTime, statusLabels } from './utils';
-export function Logo() { return <span className="logo-mark" aria-hidden="true"><i /><i /><i /><i /></span>; }
+export function Logo() { return <span className="tracebolt-mark" aria-hidden="true"></span>; }
 export function OSIcon({ platform, small = false }: {
     platform: Platform;
     small?: boolean;
@@ -32,9 +32,9 @@ export function SectionHead({ title, count, action }: {
 }) { return <div className="section-head"><h2>{title}{count !== undefined && <> <span className="count">{count}</span></>}</h2>{action}</div>; }
 export function EmptyState({ title, detail, action }: {
     title: string;
-    detail: string;
+    detail?: string;
     action?: ReactNode;
-}) { return <div className="empty-state"><span><CircleHelp size={25}/></span><h3>{title}</h3><p>{detail}</p>{action}</div>; }
+}) { return <div className="empty-state"><span><CircleHelp size={25}/></span><h3>{title}</h3>{detail && <p>{detail}</p>}{action}</div>; }
 export function Loading({ label = t("Lokale Daten werden geladen \u2026") }: {
     label?: string;
 }) { return <div className="loading" role="status"><LoaderCircle size={21} className="spin"/><span>{label}</span></div>; }
@@ -49,11 +49,14 @@ export function MetricValue({ metric, compact = false, precision = 0 }: {
     const valid = metric.value !== null && Number.isFinite(metric.value);
     return <div className={`metric ${compact ? 'compact' : ''}`} title={`${qualityLabels[metric.quality]} · ${metric.source} · ${fullDate(metric.collectedAt)}`}><div className="metric-value">{valid ? <>{new Intl.NumberFormat(locale, { maximumFractionDigits: precision }).format(metric.value!)}<span>{metric.unit}</span></> : <span className="unavailable" aria-hidden="true">{missingMetricValue}</span>}{!compact && <span className={`metric-quality quality-${metric.quality}`}>{qualityLabels[metric.quality]}</span>}</div>{valid && <div className="meter-track"><span className={metric.quality !== 'healthy' ? 'muted' : metric.value! >= 90 ? 'danger' : metric.value! >= 75 ? 'warning' : ''} style={{ width: `${Math.max(0, Math.min(100, metric.value!))}%` }}/></div>}{compact && metric.quality !== 'healthy' && <small className="metric-note">{qualityLabels[metric.quality]}</small>}</div>;
 }
-export function DeviceTable({ devices, allDevices = devices, onSelect, overview = false, compactRows = false, identities = emptyFleetIdentity, reportsAvailable = true }: {
+export function DeviceTable({ devices, allDevices = devices, onSelect, overview = false, board = false, demoOnly = false, rankedBy, compactRows = false, identities = emptyFleetIdentity, reportsAvailable = true }: {
     devices: Device[];
     allDevices?: readonly Device[];
     onSelect: (device: Device) => void;
     overview?: boolean;
+    board?: boolean;
+    demoOnly?: boolean;
+    rankedBy?: 'cpu' | 'memory' | 'disk';
     compactRows?: boolean;
     identities?: FleetIdentityMap;
     reportsAvailable?: boolean;
@@ -68,6 +71,48 @@ export function DeviceTable({ devices, allDevices = devices, onSelect, overview 
     }
     const deviceIdLabel = locale === 'de' ? 'Geräte-ID' : 'Device ID';
     const reportLabel = locale === 'de' ? 'Letzte Meldung' : 'Last report';
+    const metrics = [
+        { key: 'cpu', label: 'CPU', hide: 'hide-medium' },
+        { key: 'memory', label: t('Arbeitsspeicher'), hide: 'hide-small' },
+        { key: 'disk', label: t('Datenträger'), hide: 'hide-small' },
+    ] as const;
+    const identify = (device: Device) => {
+        const identity = identities.get(device.id);
+        const lanDevice = device.source === 'lan' && !device.synthetic;
+        const hostname = identity?.hostname;
+        const duplicateHostname = Boolean(lanDevice && hostname && (hostnameCounts.get(hostname.toLowerCase()) ?? 0) > 1);
+        const reference = lanDevice && (!hostname || duplicateHostname) ? `${deviceIdLabel} ${labels.get(device.id) ?? device.id}` : undefined;
+        const actionName = hostname && reference ? `${hostname} · ${reference}` : hostname || reference || device.name;
+        const showReportLabel = duplicateHostname && reportTimestamp(device.lastSeen);
+        const name = lanDevice
+            ? <div className="fleet-device-cell"><OSIcon platform={device.platform}/><FleetIdentityName identity={identity} deviceId={device.id} reference={reference} group={device.group}/></div>
+            : <button className="device-name-button" onClick={() => onSelect(device)}><OSIcon platform={device.platform}/><span><strong>{device.name}</strong>{device.ip && <span className="fleet-identity-addresses mono">{device.ip}</span>}<span className="device-subline"><span>{device.group}</span>{(!demoOnly || !device.synthetic) && <Source synthetic={device.synthetic} source={device.source} compact/>}</span></span></button>;
+        return { name, actionName, duplicateHostname, showReportLabel };
+    };
+    if (board) {
+        const lanes = [
+            { key: 'attention', title: t('Aufmerksamkeit'), statuses: ['critical', 'attention'] },
+            { key: 'uncertain', title: locale === 'de' ? 'Veraltet / unbekannt' : 'Stale / unknown', statuses: ['stale', 'unknown'] },
+            { key: 'healthy', title: t('Unauffällig'), statuses: ['healthy'] },
+        ];
+        return <div className="inventory-board">{lanes.map(lane => {
+            const members = devices.filter(device => lane.statuses.includes(device.status));
+            if (!members.length) return null;
+            return <section key={lane.key} className={lane.key}>
+                <h3>{lane.title}<span>{members.length}</span></h3>
+                {members.map(device => {
+                    const { name, actionName, duplicateHostname } = identify(device);
+                    return <article key={device.id}>
+                        <header>{name}<button className="icon-button" aria-label={t("{0}: Details öffnen", { "0": actionName })} onClick={() => onSelect(device)}><ChevronRight size={17}/></button></header>
+                        <div className="board-state"><Status status={device.status} source={device.source} synthetic={device.synthetic}/>
+                            <span><span className="sr-only">{reportLabel} </span><ReportTime device={device} full={duplicateHostname} available={reportsAvailable}/></span>
+                        </div>
+                        {metrics.some(({ key }) => device[key].value !== null || device[key].quality !== device.status) && <dl>{metrics.map(({ key, label }) => <div key={key}><dt>{key === 'memory' ? 'RAM' : key === 'disk' && locale === 'de' ? 'Speicher' : label}</dt><dd><MetricValue metric={device[key]} compact/></dd></div>)}</dl>}
+                    </article>;
+                })}
+            </section>;
+        })}</div>;
+    }
     return <div className="table-scroll">
         <table className={`device-table ${overview ? 'overview-table' : ''}`}>
             <thead><tr>
@@ -75,47 +120,43 @@ export function DeviceTable({ devices, allDevices = devices, onSelect, overview 
                 <th>{lan ? locale === 'de' ? 'Gesamtzustand' : 'Overall health' : t("Status")}</th>
                 {!compactRows && <th className={overview ? "hide-mobile" : "fleet-report-column"}>{lan ? reportLabel : t("Zuletzt gesehen")}</th>}
                 <th className="hide-medium">{t("Betriebssystem")}</th>
-                {!overview && <th className="hide-medium">CPU</th>}
-                <th className="hide-small">{t("Arbeitsspeicher")}</th>
-                <th className="hide-small">{t("Datenträger")}</th>
+                {metrics.map(({ key, label, hide }) => <th key={key} className={hide} aria-sort={key === rankedBy ? 'descending' : undefined}>
+                    {label}{key === rankedBy && <span aria-hidden="true"> ↓</span>}
+                </th>)}
                 <th className="row-arrow"><span className="sr-only">{t("Details")}</span></th>
             </tr></thead>
             <tbody>{devices.map(device => {
-                const identity = identities.get(device.id);
-                const lanDevice = device.source === 'lan' && !device.synthetic;
-                const hostname = identity?.hostname;
-                const duplicateHostname = Boolean(lanDevice && hostname && (hostnameCounts.get(hostname.toLowerCase()) ?? 0) > 1);
-                const reference = lanDevice && (!hostname || duplicateHostname) ? `${deviceIdLabel} ${labels.get(device.id) ?? device.id}` : undefined;
-                const actionName = hostname && reference ? `${hostname} · ${reference}` : hostname || reference || device.name;
-                const showReportLabel = duplicateHostname && reportTimestamp(device.lastSeen);
+                const { name, actionName, duplicateHostname, showReportLabel } = identify(device);
                 return <tr key={device.id}>
-                    <td>{lanDevice
-                        ? <div className="fleet-device-cell"><OSIcon platform={device.platform}/><FleetIdentityName identity={identity} deviceId={device.id} reference={reference} group={device.group}/></div>
-                        : <button className="device-name-button" onClick={() => onSelect(device)}><OSIcon platform={device.platform}/><span><strong>{device.name}</strong>{device.ip && <span className="fleet-identity-addresses mono">{device.ip}</span>}<span className="device-subline"><span>{device.group}</span><Source synthetic={device.synthetic} source={device.source} compact/></span></span></button>}
+                    <td>{name}
                         {(compactRows || overview) && <div className={overview ? 'overview-device-report device-row-report' : 'device-row-report'}>
                             {overview && device.source === 'lan' && !device.synthetic && <Source synthetic={false} source="lan" compact/>}
                             <span className={showReportLabel ? 'fleet-duplicate-report' : undefined}><span className={showReportLabel ? undefined : 'sr-only'}>{reportLabel}{' '}</span><ReportTime device={device} full={duplicateHostname} available={reportsAvailable}/></span>
+                        </div>}
+                        {rankedBy && <div className={`compact-rank ${rankedBy}`}>
+                            {metrics.find(metric => metric.key === rankedBy)?.label} <MetricValue metric={device[rankedBy]} compact/>
                         </div>}
                     </td>
                     <td className="device-row-status"><Status status={device.status} source={device.source} synthetic={device.synthetic}/></td>
                     {!compactRows && <td className={overview ? "hide-mobile" : "fleet-report-column"}><ReportTime device={device} full={duplicateHostname} available={reportsAvailable} className={device.status === 'stale' ? 'text-warning' : 'text-secondary'}/></td>}
                     <td className="hide-medium"><span className="os-label">{device.os}</span></td>
-                    {!overview && <td className="hide-medium"><MetricValue metric={device.cpu} compact/></td>}
-                    <td className="hide-small"><MetricValue metric={device.memory} compact/></td>
-                    <td className="hide-small"><MetricValue metric={device.disk} compact/></td>
+                    {metrics.map(({ key, hide }) => <td key={key} className={hide + (rankedBy === key ? ' ranked-column' : '')}>
+                        <MetricValue metric={device[key]} compact/>
+                    </td>)}
                     <td className="row-arrow"><button className={`icon-button row-open ${overview ? '' : 'fleet-open-device'}`} aria-label={t("{0}: Details öffnen", { "0": actionName })} onClick={() => onSelect(device)}>
-                        {!overview && <span>{locale === 'de' ? 'Öffnen' : 'Open'}</span>}<ChevronRight size={17}/>
+                        <ChevronRight size={17}/>
                     </button></td>
                 </tr>;
             })}</tbody>
         </table>
     </div>;
 }
-export function CaseList({ cases, onSelect, concise = false }: {
+export function CaseList({ cases, onSelect, concise = false, demoOnly = false }: {
     cases: Case[];
     onSelect: (item: Case) => void;
     concise?: boolean;
-}) { return <div className={`case-list ${concise ? 'concise' : ''}`}>{cases.map(item => <button className="case-row" onClick={() => onSelect(item)} key={item.id}><span className={`case-symbol ${item.severity}`}>{item.category === 'storage' ? <HardDrive size={19}/> : item.category === 'service' ? <Server size={19}/> : <Monitor size={19}/>}</span><span className="case-row-main"><span className="case-row-title">{item.title}</span><span className="case-row-meta"><span className="mono">{item.deviceName}</span><span className="separator-dot">·</span><Source synthetic={item.synthetic}/></span></span><span className="case-row-end"><Severity value={item.severity}/><span className="case-age">{relativeTime(item.createdAt)}</span></span><ChevronRight className="case-chevron" size={17}/></button>)}</div>; }
+    demoOnly?: boolean;
+}) { return <div className={`case-list ${concise ? 'concise' : ''}`}>{cases.map(item => <button className="case-row" onClick={() => onSelect(item)} key={item.id}><span className={`case-symbol ${item.severity}`}>{item.category === 'storage' ? <HardDrive size={19}/> : item.category === 'service' ? <Server size={19}/> : <Network size={19}/>}</span><span className="case-row-main"><span className="case-row-title">{item.title}</span><span className="case-row-meta"><span className="mono">{item.deviceName}</span>{(!demoOnly || !item.synthetic) && <><span className="separator-dot">·</span><Source synthetic={item.synthetic}/></>}</span></span><span className="case-row-end"><Severity value={item.severity}/><span className="case-age">{relativeTime(item.createdAt)}</span></span><ChevronRight className="case-chevron" size={17}/></button>)}</div>; }
 export function ActivityList({ items, onNavigate }: {
     items: Activity[];
     onNavigate?: (item: Activity) => void;

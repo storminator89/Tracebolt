@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="225" viewBox="0 0 232 225">
+  <defs>
+    <linearGradient id="t" x2="1" y2=".3">
+      <stop stop-color="#65dfed"/>
+      <stop offset=".57" stop-color="#377bff"/>
+      <stop offset="1" stop-color="#7853ff"/>
+    </linearGradient>
+    <path id="line" d="M-25 45C52 45 63 213 135 137S169 22 266 28"/>
+    <g id="band">
+      <use href="#line"/>
+      <use href="#line" transform="rotate(2 100 140) translate(0 3)"/>
+      <use href="#line" transform="rotate(4 100 140) translate(0 6)"/>
+      <use href="#line" transform="rotate(6 100 140) translate(0 9)"/>
+    </g>
+  </defs>
+  <g fill="none" stroke="url(#t)" stroke-width=".8" opacity=".54">
+    <use href="#band"/>
+    <use href="#band" transform="rotate(8 100 140) translate(0 12)"/>
+    <use href="#band" transform="rotate(16 100 140) translate(0 24)"/>
+    <use href="#band" transform="rotate(24 100 140) translate(0 36)"/>
+    <use href="#band" transform="rotate(32 100 140) translate(0 48)"/>
+    <use href="#band" transform="rotate(40 100 140) translate(0 60)"/>
+  </g>
+</svg>

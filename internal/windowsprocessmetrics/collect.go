@@ -22,7 +22,7 @@ type Reading struct {
 	CPUErr, MemoryErr              error
 }
 type reading = Reading
-type reader func(context.Context, uint32) reading
+type reader func(ctx context.Context, pid uint32, inventoryTicks uint64) reading
 type baseline struct {
 	creation, kernel, user uint64
 	at                     time.Time
@@ -43,7 +43,23 @@ func NewSampler() *Sampler {
 
 // NewSamplerWithReader permits deterministic fixtures without native reads.
 func NewSamplerWithReader(read func(context.Context, uint32) Reading, now func() time.Time, cores uint32) *Sampler {
-	return &Sampler{read: read, now: now, cores: cores, previous: map[uint32]baseline{}}
+	s := &Sampler{now: now, cores: cores, previous: map[uint32]baseline{}}
+	if read != nil {
+		s.read = func(ctx context.Context, pid uint32, _ uint64) Reading { return read(ctx, pid) }
+	}
+	return s
+}
+
+// A process created after the inventory snapshot may have reused its PID.
+// Without a matching creation time neither counter can be attributed safely.
+func (r Reading) identityError(inventoryTicks uint64) error {
+	if r.CPUErr != nil {
+		return r.CPUErr
+	}
+	if r.Creation == 0 || r.Creation > inventoryTicks {
+		return ErrUnavailable
+	}
+	return nil
 }
 
 // Reset discards interval identity and counters on consent disable/replacement.
@@ -122,29 +138,20 @@ func (s *Sampler) sample(ctx context.Context, pids []uint32, generation, grant s
 	if sampleAt.Before(inventoryAt) || sampleAt.Year() > 9999 {
 		return Snapshot{}, ErrInvalid
 	}
-	out := Snapshot{SchemaVersion: SchemaVersion, Scope: Scope, GrantID: grant, GenerationID: generation, CollectedAt: sampleAt, ObservedCount: uint32(len(ids)), Rows: []Process{}}
-	next := map[uint32]baseline{}
+	out := Snapshot{SchemaVersion: SchemaVersion, Scope: Scope, GrantID: grant, GenerationID: generation, CollectedAt: sampleAt, ObservedCount: uint32(len(ids)), Rows: make([]Process, 0, len(ids))}
+	next := make(map[uint32]baseline, len(ids))
+	inventoryTicks := uint64(inventoryAt.Unix())*10000000 + 116444736000000000 + uint64(inventoryAt.Nanosecond()/100)
 	bounded, cancel := context.WithTimeout(ctx, collectionBudget)
 	defer cancel()
 	for _, pid := range ids {
 		r := Process{PID: pid, CPUQuality: "unavailable", MemoryQuality: "unavailable"}
 		if bounded.Err() == nil {
-			n := s.read(bounded, pid)
+			n := s.read(bounded, pid, inventoryTicks)
 			at := s.now()
-			// Creation cannot postdate the inventory capture: PID could have been
-			// reused after metadata enumeration. A failed identity read also blocks RAM.
-			inventoryTicks := uint64(inventoryAt.Unix())*10000000 + 116444736000000000 + uint64(inventoryAt.Nanosecond()/100)
-			if n.CPUErr != nil || n.Creation == 0 || n.Creation > inventoryTicks {
-				e := n.CPUErr
-				if e == nil {
-					e = ErrUnavailable
-				}
-				n.CPUErr = e
+			if e := n.identityError(inventoryTicks); e != nil {
+				r.CPUQuality = quality(e)
 				n.MemoryErr = e
-			}
-			if n.CPUErr != nil {
-				r.CPUQuality = quality(n.CPUErr)
-			} else if n.Creation != 0 {
+			} else {
 				r.CPUQuality = "first-sample"
 				prev, ok := s.previous[pid]
 				if reset || ok && (prev.creation != n.Creation || n.Kernel < prev.kernel || n.User < prev.user || !at.After(prev.at)) {

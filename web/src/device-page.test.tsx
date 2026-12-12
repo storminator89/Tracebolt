@@ -51,6 +51,44 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('dedicated device page', () => {
+ it('opens a platform section directly and leaves other sources unloaded', async () => {
+  const page = await open();
+  const menu = within(page).getByRole('navigation', { name: 'Device sections' });
+  expect(within(menu).queryByRole('button', { name: 'Software' })).toBeNull();
+  const queries = () => vi.mocked(request).mock.calls.filter(([path]) => path.endsWith('/inventory/system'));
+  expect(queries()).toHaveLength(0);
+  fireEvent.click(within(menu).getByRole('button', { name: 'Services' }));
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(window.location.hash).toBe(`#/devices/${id}/inventory/services`);
+  expect(within(menu).getByRole('tab', { name: 'Services' })).toHaveAttribute('aria-selected', 'true');
+  expect(menu.querySelector('.explorer-direct')).toBeNull();
+  const toggle = within(menu).getByRole('button', { name: 'Services' });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(toggle);
+  fireEvent.click(within(menu).getByRole('tab', { name: 'Connections' }));
+  expect(toggle).toHaveAccessibleName('Connections');
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(window.location.hash).toBe(`#/devices/${id}/inventory/sockets`);
+  fireEvent.click(toggle);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(toggle).toHaveFocus();
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(page).toBeInTheDocument();
+  expect(vi.mocked(request).mock.calls.some(([path]) => path.endsWith('/inventory/packages'))).toBe(false);
+ });
+ it('keeps filters and the device set when switching between table and board', async () => {
+  await navigate('devices'); render(<App/>);
+  const search = await screen.findByLabelText('Search devices');
+  fireEvent.click(screen.getByRole('button', { name: 'Group by status' }));
+  expect(document.querySelectorAll('.inventory-board article')).toHaveLength(2);
+  fireEvent.change(search, { target: { value: 'no-such-host' } });
+  expect(document.querySelector('.inventory-board')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'List' }));
+  expect(search).toHaveValue('no-such-host');
+  fireEvent.change(search, { target: { value: '' } });
+  expect(document.querySelectorAll('.device-table tbody tr')).toHaveLength(2);
+  expect(vi.mocked(request).mock.calls.filter(([path]) => path === '/overview')).toHaveLength(1);
+ });
  it('keeps the first Tab on the skip link when initially opening the device list', async () => {
   await navigate('devices'); render(<App/>); await screen.findByLabelText('Search devices');
   expect(screen.getByRole('main')).not.toHaveFocus(); await userEvent.tab();
@@ -67,10 +105,10 @@ describe('dedicated device page', () => {
   expect(within(within(page).getByRole('region', { name: 'Last report' })).getByText('No report recorded yet')).toBeVisible(); expect(page).not.toHaveTextContent('0001');
   expect(screen.queryByLabelText('Search devices')).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: 'Add device' })).not.toBeInTheDocument();
   fireEvent.click(within(page).getByRole('tab', { name: 'Device profile' }));
-  const technical = within(page).getByText('Device profile & technical details').closest('details')!;
+  const technical = within(page).getByText('Technical details').closest('details')!;
   expect(technical).not.toHaveAttribute('open'); expect(within(technical).queryByText('IP address')).not.toBeInTheDocument();
   expect(within(page).getByRole('heading', { name: 'Hostname & interface addresses' })).toBeVisible();
-  fireEvent.click(within(technical).getByText('Device profile & technical details'));
+  fireEvent.click(within(technical).getByText('Technical details'));
   expect(technical).toHaveAttribute('open'); expect(within(technical).getByText('Device name')).toBeVisible();
   expect(within(page).getByText('Raw logs', { selector: 'strong' })).toBeVisible(); expect(within(page).getByText('Not supported', { selector: '.capability-state' })).toBeVisible();
  });

@@ -87,6 +87,21 @@
       "response": "schemaVersion tracebolt.ai-provider-test.v1, original configRevision, and status passed|unavailable|timeout|invalid_response|canceled|busy; no model text or upstream errors",
       "effects": "One fixed synthetic request using the existing provider and global analysis slot. No stored case, device data or logs; no automatic retry, proactive approval or result persistence."
     },
+    "GET /api/cases/{id}/analysis-preview": {
+      "response": "packet and packetSHA256 for the current trusted case",
+      "effects": "Read only. Same export profile and packet limits as manual analysis. No provider contact."
+    },
+    "POST /api/cases/{id}/analyze-focused": {
+      "body": {
+        "configRevision": "exact revision last displayed to operator",
+        "packetSHA256": "lowercase hexadecimal digest from the case preview",
+        "focus": "diagnosis | challenge | gaps",
+        "language": "de | en"
+      },
+      "rawBodyMaxBytes": 1024,
+      "response": "Same as manual analysis. AI prompt version includes focus and language.",
+      "effects": "One explicit analysis of the server-rebuilt packet. Unsupported tasks or languages return 400. A changed packet or configuration returns 409. No user prompts, extra evidence, persistence or retries."
+    },
     "POST /api/cases/{id}/analyze": {
       "body": {
         "configRevision": "exact revision last displayed to operator"
@@ -111,12 +126,13 @@
     }
   },
   "errors": {
-    "400": "invalid JSON/configuration",
-    "403": "Host/Origin/CSRF blocked",
+    "400": "Invalid JSON, configuration, analysis focus or language",
+    "403": "Host, Origin, CSRF or evidence export policy blocked the request",
     "404": "unknown case/route",
-    "409": "config_revision_mismatch or analysis_busy; refresh config",
+    "409": "config_revision_mismatch, packet_changed or analysis_busy. Review the current destination and evidence again.",
     "413": "body too large",
-    "415": "wrong content type"
+    "415": "wrong content type",
+    "422": "case_evidence_invalid"
   },
   "analysisResult": {
     "schemaVersion": "tracebolt.analysis.v1",

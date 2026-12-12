@@ -2,7 +2,7 @@
  * synthetic-only gallery projection; no real local/device row is eligible. */
 export const overviewWorkStartWidths = Object.freeze([320, 375, 414, 720, 768]);
 export const overviewWorkStartOrder = Object.freeze(['.overview-context', '.attention-panel', '.summary-strip', '.fleet-panel .device-table', '.activity-panel']);
-export const overviewMobileWorkStartOrder = Object.freeze(['.overview-context', '.summary-strip', '.fleet-panel .device-table', '.attention-panel', '.activity-panel']);
+export const overviewMobileWorkStartOrder = Object.freeze(['.overview-context', '.summary-strip', '.attention-panel', '.fleet-panel .device-table', '.activity-panel']);
 
 export function overviewNoOpenWork(fixture) {
  if (!fixture.devices.length || fixture.devices.some(row => row.synthetic !== true || !row.id.startsWith('demo-')) || fixture.cases.some(row => row.synthetic !== true || !row.id.startsWith('case-demo-'))) throw new Error('Synthetic populated overview required.');
@@ -111,7 +111,7 @@ export async function reviewOverviewWorkStart({ page, expect, capture, locale, s
   await assertOverviewWorkStart({ page, expect, fixture });
   await expect(page.locator('.fleet-panel tbody tr')).toHaveCount(Math.min(6, fixture.devices.length));
   await capture('overview-populated-no-open-work');
-  state = 'held'; await page.locator('.page-footer button').click();
+  state = 'held'; await page.locator('.overview-refresh').click();
   await expect(page.locator('.overview-context-notice')).toContainText(locale === 'de' ? 'Vorheriger Stand' : 'Previous snapshot');
   await capture('overview-refreshing');
   await expect.poll(() => Boolean(release)).toBe(true);

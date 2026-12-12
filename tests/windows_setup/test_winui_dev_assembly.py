@@ -23,7 +23,8 @@ RESOURCE = 0x1000
 RAW = 0x200
 
 
-def fake_pe(machine=0x8664, kind="runtime", *, elevated=False, manifest_elements=b"", resources=b"", export=b"TBSetupExchange"):
+def fake_pe(machine=0x8664, kind="runtime", *, elevated=False, manifest_elements=b"", resources=b"",
+            export=b"TBSetupExchange", clr_flags=1):
     """Enough DOS/COFF/section bytes to exercise a verifier, not a runnable PE."""
     data = bytearray(max(0x900, RAW + 0x300 + len(manifest_elements)))
     data[:2] = b"MZ"
@@ -31,13 +32,15 @@ def fake_pe(machine=0x8664, kind="runtime", *, elevated=False, manifest_elements
     data[0x80:0x84] = b"PE\0\0"
     header, opt_size = 0x98, 240
     struct.pack_into("<HHIIIHH", data, 0x84, machine, 1, 0, 0, 0, opt_size, 0 if kind in ("app", "managed") else 0x2000)
-    struct.pack_into("<H", data, header, 0x20B)
+    pe32 = machine == 0x14C
+    directory_table = header + (96 if pe32 else 112)
+    struct.pack_into("<H", data, header, 0x10B if pe32 else 0x20B)
     struct.pack_into("<H", data, header + 68, 2 if kind in ("app", "managed") else 3)
-    struct.pack_into("<I", data, header + 108, 16)
+    struct.pack_into("<I", data, directory_table - 4, 16)
     struct.pack_into("<8sIIII", data, header + opt_size, b".fixture", len(data) - RAW, RESOURCE, len(data) - RAW, RAW)
 
     def directory(index, address, length):
-        struct.pack_into("<II", data, header + 112 + 8 * index, address, length)
+        struct.pack_into("<II", data, directory_table + 8 * index, address, length)
 
     if kind == "app":
         level = b"requireAdministrator" if elevated else b"asInvoker"
@@ -60,6 +63,7 @@ def fake_pe(machine=0x8664, kind="runtime", *, elevated=False, manifest_elements
     elif kind == "managed":
         directory(14, RESOURCE, 72)
         struct.pack_into("<IHHII", data, RAW, 72, 2, 5, RESOURCE + 128, 32)
+        struct.pack_into("<I", data, RAW + 16, clr_flags)
         struct.pack_into("<II", data, RAW + 24, RESOURCE + 256 if resources else 0, len(resources))
         data[RAW + 128:RAW + 132] = b"BSJB"
         data[RAW + 256:RAW + 256 + len(resources)] = resources
@@ -84,6 +88,8 @@ class DevAssembly(unittest.TestCase):
             (asm.HOST + ".exe", fake_pe(self.machine, "app")),
             (asm.HOST + ".dll", fake_pe(self.machine, "managed")),
             ("coreclr.dll", fake_pe(self.machine)),
+            ("hostfxr.dll", fake_pe(self.machine)),
+            ("hostpolicy.dll", fake_pe(self.machine)),
             ("Microsoft.UI.Xaml.dll", fake_pe(self.machine)),
             (asm.HOST + ".deps.json", json.dumps({"runtimeTarget": {"name": ".NETCoreApp,Version=v10.0/" + self.rid}}).encode()),
             (asm.HOST + ".runtimeconfig.json", b'{"runtimeOptions":{"includedFrameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.9"}]}}'),
@@ -166,6 +172,26 @@ class DevAssembly(unittest.TestCase):
         (self.publish / (asm.HOST + ".dll")).write_bytes(fake_pe(self.machine, "runtime"))
         with self.assertRaisesRegex(asm.Refused, "CLR assembly header"):
             self.assemble()
+
+    def test_managed_assembly_must_run_in_the_selected_64_bit_host(self):
+        app = self.publish / (asm.HOST + ".dll")
+        for machine, flags in ((0xAA64, 1), (0x14C, 3), (0x14C, 0), (0x8664, 3)):
+            with self.subTest(machine=machine, flags=flags):
+                app.write_bytes(fake_pe(machine, "managed", clr_flags=flags))
+                self.refuse("managed assembly.*architecture")
+        # AnyCPU produces an IL-only PE32 assembly even on a 64-bit target.
+        app.write_bytes(fake_pe(0x14C, "managed"))
+        self.assemble()
+
+    def test_non_single_file_publish_requires_matching_dotnet_host_libraries(self):
+        for name in ("hostfxr.dll", "hostpolicy.dll"):
+            with self.subTest(name=name):
+                library = self.publish / name
+                library.unlink()
+                self.refuse("missing.*self-contained runtime.*" + name)
+                library.write_bytes(fake_pe(0xAA64))
+                self.refuse(name + " does not match")
+                library.write_bytes(fake_pe(self.machine))
 
     def test_core_commit_kind_digest_and_builder_are_enforced(self):
         for field, wrong, pattern in (

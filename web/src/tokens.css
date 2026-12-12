@@ -1,5 +1,4 @@
-/* Hallmark · existing Tracebolt system · additive overview roles only.
- * Color and font roles keep the installed local Inter and light/dark palette. */
+/* Layout and typography shared by workspaces. */
 :root {
   --font-body: 'Inter', sans-serif;
   --font-display: var(--font-body);

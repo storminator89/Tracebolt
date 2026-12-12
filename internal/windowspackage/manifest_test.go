@@ -93,6 +93,8 @@ func TestManifestRejectsFields(t *testing.T) {
 	}
 }
 func TestManifestRejectsPayloads(t *testing.T) {
+	const optional = 0x84 + 20
+	const section = optional + 240
 	for _, tc := range []struct {
 		name, code string
 		edit       func([]byte)
@@ -109,6 +111,20 @@ func TestManifestRejectsPayloads(t *testing.T) {
 		{"setup_gui_subsystem", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint16(p[0x84+20+68:], pe.IMAGE_SUBSYSTEM_WINDOWS_GUI) }},
 		{"unknown_subsystem", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint16(p[0x84+20+68:], 0) }},
 		{"zero_entry", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint32(p[0x84+20+16:], 0) }},
+		{"entry_in_headers", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint32(p[optional+16:], 0x80) }},
+		{"entry_in_file_padding", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint32(p[optional+16:], 0x1001) }},
+		{"entry_in_unbacked_memory", "payload-pe", func(p []byte) {
+			binary.LittleEndian.PutUint32(p[section+8:], 1024)
+			binary.LittleEndian.PutUint32(p[optional+16:], 0x1200)
+		}},
+		{"entry_not_executable", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint32(p[section+36:], pe.IMAGE_SCN_MEM_READ) }},
+		{"ambiguous_entry_section", "payload-pe", func(p []byte) {
+			binary.LittleEndian.PutUint16(p[0x84+2:], 2)
+			copy(p[section+40:], p[section:section+40])
+		}},
+		{"entry_data_overlaps_headers", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint32(p[section+20:], 0) }},
+		{"section_past_image", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint32(p[section+8:], 0xffffffff) }},
+		{"headers_truncate_section_table", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint32(p[optional+60:], section+39) }},
 		{"section_out_of_file", "payload-pe", func(p []byte) { binary.LittleEndian.PutUint32(p[0x84+20+240+20:], 0xfffffff0) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -155,6 +171,10 @@ func TestParseManifestStrict(t *testing.T) {
 func TestPEMetadataBoundsBeforeDecoder(t *testing.T) {
 	for _, edit := range []func([]byte){
 		func(p []byte) { binary.LittleEndian.PutUint32(p[0x3c:], 0xffffffff) },
+		func(p []byte) {
+			copy(p[len(p)-24:], p[0x80:0x80+24])
+			binary.LittleEndian.PutUint32(p[0x3c:], uint32(len(p)-24))
+		},
 		func(p []byte) { binary.LittleEndian.PutUint16(p[0x84+2:], 97) },
 		func(p []byte) { binary.LittleEndian.PutUint32(p[0x84+12:], 1<<19) },
 		func(p []byte) { binary.LittleEndian.PutUint32(p[0x84+12:], 1) },

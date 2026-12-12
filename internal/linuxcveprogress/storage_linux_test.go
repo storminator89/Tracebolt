@@ -150,7 +150,10 @@ func TestUnsafeFilesAndStagesAreNeverRepaired(t *testing.T) {
 				case "hardlink":
 					err = os.Link(outside, path)
 				case "permissions":
-					err = os.WriteFile(path, []byte(`{}`), 0644)
+					err = os.WriteFile(path, []byte(`{}`), 0600)
+					if err == nil {
+						err = os.Chmod(path, 0644)
+					}
 				case "fifo":
 					err = unix.Mkfifo(path, 0600)
 				case "directory":
@@ -211,7 +214,10 @@ func TestUnsafeLocksRejected(t *testing.T) {
 			case "hardlink":
 				err = os.Link(outside, path)
 			case "mode":
-				err = os.WriteFile(path, nil, 0644)
+				err = os.WriteFile(path, nil, 0600)
+				if err == nil {
+					err = os.Chmod(path, 0644)
+				}
 			case "contents":
 				err = os.WriteFile(path, []byte("x"), 0600)
 			case "fifo":

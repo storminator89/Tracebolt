@@ -68,6 +68,8 @@
     "GET /api/ai/config": "See docs/ai-api-contract.json",
     "POST /api/ai/config": "See docs/ai-api-contract.json",
     "POST /api/ai/config/clear": "See docs/ai-api-contract.json",
+    "GET /api/cases/{id}/analysis-preview": "See docs/ai-api-contract.json",
+    "POST /api/cases/{id}/analyze-focused": "See docs/ai-api-contract.json",
     "POST /api/cases/{id}/analyze": "See docs/ai-api-contract.json",
     "GET /api/dev/telemetry/status": {
       "enabledOnlyWith": "--managed-preview",

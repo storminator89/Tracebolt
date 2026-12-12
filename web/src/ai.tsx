@@ -10,7 +10,7 @@ import { Dialog, Loading, SectionHead, Source } from './components';
 import { fullDate, qualityLabels } from './utils';
 import { AIProviderTest } from './ai-provider-test';
 import { publicCAFingerprint } from './ai-ca';
-function useAIConfig() {
+export function useAIConfig() {
     const [config, setConfig] = useState<AIConfig | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');

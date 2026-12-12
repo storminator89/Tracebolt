@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 
 	"localrmm/internal/collector"
@@ -222,44 +223,74 @@ func fitBytesWithSelfPID(s *Snapshot, selfPID uint32) error {
 }
 
 func fitPreviewBytesWithSelfPID(s *Snapshot, selfPID uint32, max int) error {
-	for {
-		b, err := json.Marshal(s)
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return ErrInvalidSnapshot
+	}
+	total := len(raw)
+	if total <= max {
+		return nil
+	}
+
+	// Measure each array once. Removing a row affects only its own encoded
+	// bytes, one separator (unless last), and possibly the section flags.
+	var sizes [4]int
+	for i, rows := range []any{s.Processes.Rows, s.Services.Rows, s.Software.Rows, s.Network.Rows} {
+		encoded, err := json.Marshal(rows)
 		if err != nil {
 			return ErrInvalidSnapshot
 		}
-		if len(b) <= max {
-			return nil
-		}
-		rows := []any{s.Processes.Rows, s.Services.Rows, s.Software.Rows, s.Network.Rows}
-		counts := []int{len(s.Processes.Rows), len(s.Services.Rows), len(s.Software.Rows), len(s.Network.Rows)}
-		largest, size := -1, 0
-		for i, row := range rows {
-			if counts[i] == 0 || i == 0 && processDropIndex(s.Processes.Rows, selfPID) < 0 {
+		sizes[i] = len(encoded)
+	}
+	for total > max {
+		drop := processDropIndex(s.Processes.Rows, selfPID)
+		largest := -1
+		for i, n := range sizes {
+			if n <= len("[]") || (i == 0 && drop < 0) {
 				continue
 			}
-			encoded, err := json.Marshal(row)
-			if err != nil {
-				return ErrInvalidSnapshot
-			}
-			if len(encoded) > size {
-				largest, size = i, len(encoded)
+			if largest < 0 || n > sizes[largest] {
+				largest = i
 			}
 		}
 		switch largest {
 		case 0:
-			if err := trimProcesses(&s.Processes, len(s.Processes.Rows)-1, selfPID); err != nil {
-				return err
-			}
+			err = dropPreviewRow(&s.Processes, drop, &sizes[0], &total)
 		case 1:
-			trimRows(&s.Services, len(s.Services.Rows)-1)
+			err = dropPreviewRow(&s.Services, len(s.Services.Rows)-1, &sizes[1], &total)
 		case 2:
-			trimRows(&s.Software, len(s.Software.Rows)-1)
+			err = dropPreviewRow(&s.Software, len(s.Software.Rows)-1, &sizes[2], &total)
 		case 3:
-			trimRows(&s.Network, len(s.Network.Rows)-1)
+			err = dropPreviewRow(&s.Network, len(s.Network.Rows)-1, &sizes[3], &total)
 		default:
 			return ErrSnapshotLimit
 		}
+		if err != nil {
+			return err
+		}
 	}
+	return nil
+}
+
+func dropPreviewRow[T any](s *Section[T], index int, size, total *int) error {
+	raw, err := json.Marshal(s.Rows[index])
+	if err != nil {
+		return ErrInvalidSnapshot
+	}
+	removed := len(raw)
+	if len(s.Rows) > 1 {
+		removed++
+	}
+	*size -= removed
+	*total -= removed
+	// Healthy -> partial swaps the two booleans and both labels have
+	// equal length. An already partial source only changes false to true.
+	if !s.Complete && !s.Truncated {
+		*total -= len("false") - len("true")
+	}
+	copy(s.Rows[index:], s.Rows[index+1:])
+	trimRows(s, len(s.Rows)-1)
+	return nil
 }
 
 func validMetric(m model.Metric) bool {
@@ -334,16 +365,15 @@ func FitPreviewBudgetWithSelfPID(s Snapshot, max int, selfPID uint32) (Snapshot,
 	if max <= 0 || max > MaxSnapshotBytes || Validate(s) != nil {
 		return Snapshot{}, ErrInvalidSnapshot
 	}
-	raw, e := json.Marshal(s)
-	if e != nil {
-		return Snapshot{}, ErrInvalidSnapshot
+	// All row fields are values. Clone the five slices to preserve caller
+	// ownership without a second strict JSON decode of an already valid value.
+	s.Hostname.Rows = slices.Clone(s.Hostname.Rows)
+	s.Processes.Rows = slices.Clone(s.Processes.Rows)
+	s.Services.Rows = slices.Clone(s.Services.Rows)
+	s.Software.Rows = slices.Clone(s.Software.Rows)
+	s.Network.Rows = slices.Clone(s.Network.Rows)
+	if err := fitPreviewBytesWithSelfPID(&s, selfPID, max); err != nil {
+		return Snapshot{}, err
 	}
-	copy, e := Decode(raw)
-	if e != nil {
-		return Snapshot{}, e
-	}
-	if e = fitPreviewBytesWithSelfPID(&copy, selfPID, max); e != nil {
-		return Snapshot{}, e
-	}
-	return copy, Validate(copy)
+	return s, Validate(s)
 }

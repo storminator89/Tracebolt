@@ -14,33 +14,42 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Package-Preflight.ps1')
+# Host-only progress. A missing progress sink must not interrupt cleanup.
+function Show-TraceboltSetupStep([int]$Step, [string]$Caption) {
+    try {
+        $activity = 'Tracebolt  /  Windows basic agent'
+        if ($Step -eq 0) {
+            Write-Progress -Id 37 -Activity $activity -Completed
+        } else {
+            Write-Progress -Id 37 -Activity $activity -Status "Step $Step of 4  /  $Caption"
+        }
+    } catch { } # Optional host UI only.
+}
+
 if (!$AcknowledgeBasicMetrics) {
     throw 'Review CPU/RAM/system-volume/uptime transmission and supply -AcknowledgeBasicMetrics. Default onboarding generates a new local key automatically and awaits manager approval; no token is required.'
 }
 if ($PSBoundParameters.ContainsKey('ServerCAFile') -and [string]::IsNullOrWhiteSpace($ServerCAFile)) {
     throw 'Select a server CA PEM file, or omit -ServerCAFile to use the default trust selection.'
 }
-$mode = 'auto'
-$required = @($Executable)
-if ($CredentialDirectory) {
-    if (!$FreshApprovedIdentity -or !$AgentId -or $InvitationBootstrap) { throw 'Preprovided mode requires a fresh approved identity and AgentId; do not combine it with an invitation.' }
-    $mode = 'preprovided'
-    $required += (Join-Path $CredentialDirectory 'client.pem'), (Join-Path $CredentialDirectory 'client.key')
-    if (!$ServerCAFile -and (Test-Path (Join-Path $CredentialDirectory 'server-ca.pem'))) { $ServerCAFile = Join-Path $CredentialDirectory 'server-ca.pem' }
-} elseif ($InvitationBootstrap) {
-    $mode = 'invitation'
-    $required += $InvitationBootstrap
-} elseif ($AgentId -or $FreshApprovedIdentity) { throw 'Automatic onboarding allocates its own identity; omit AgentId/FreshApprovedIdentity.' }
-if ($ServerCAFile) { $required += $ServerCAFile }
+$mode = Get-TraceboltEnrollmentMode $PSBoundParameters
+if ($mode -eq 'preprovided') {
+    $CredentialDirectory = Assert-TraceboltPlainPath $CredentialDirectory -Directory
+    foreach ($leaf in @('client.pem','client.key')) {
+        $null = Assert-TraceboltPlainPath (Join-Path $CredentialDirectory $leaf)
+    }
+    if (!$ServerCAFile -and (Test-Path -LiteralPath (Join-Path $CredentialDirectory 'server-ca.pem'))) { $ServerCAFile = Join-Path $CredentialDirectory 'server-ca.pem' }
+} elseif ($mode -eq 'invitation') {
+    $InvitationBootstrap = Assert-TraceboltPlainPath $InvitationBootstrap
+}
+if ($ServerCAFile) { $ServerCAFile = Assert-TraceboltPlainPath $ServerCAFile }
+$Executable = Assert-TraceboltPlainPath $Executable
 $name = 'TraceboltRustAgent'
 $bin = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Tracebolt Rust'
 $data = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'TraceboltRust'
-if ((Get-Service -Name $name -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $bin) -or (Test-Path -LiteralPath $data)) {
+Test-TraceboltFreshService
+if ((Test-Path -LiteralPath $bin) -or (Test-Path -LiteralPath $data)) {
     throw 'Existing installation or retained state found. No automatic adoption, upgrade or reset is supported.'
-}
-foreach ($file in $required) {
-    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Required executable or protected TLS file is missing.' }
-    $null = Assert-TraceboltPlainPath $file
 }
 # Validate the exact Rust configuration and CA parser before any persistent mutation.
 if (![Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
@@ -49,10 +58,12 @@ if (![Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -ne '
 $package = $null
 $targetLock = $null
 Initialize-TraceboltInstallerType
+[Tracebolt.RustInstallerPath]::CheckServiceCreationAccess()
 # Pin every existing target ancestor before reading its ACL. These are real
 # native read/no-follow handles, retained until startup or failure completes.
 $targetLease = [Tracebolt.InstallDirectoryLease]::Acquire([string[]]@((Split-Path -Parent $bin), (Split-Path -Parent $data)))
 try {
+    Show-TraceboltSetupStep 1 'Check the package and configuration'
     Assert-TraceboltInstallParent (Split-Path -Parent $bin) $targetLease
     Assert-TraceboltInstallParent (Split-Path -Parent $data) $targetLease
     # Do not invoke a candidate before strict package/hash and PE checks.
@@ -84,6 +95,7 @@ try {
         $acl.AddAccessRule($rule)
         Set-Acl -LiteralPath $Path -AclObject $acl
     }
+    Show-TraceboltSetupStep 2 'Stage the disabled Windows service'
     # Stage disabled. Automatic enrollment generates its own key; no invitation token is requested.
     $target = Join-Path $bin 'tracebolt-windows-agent.exe'
     New-TraceboltProtectedDirectory $bin $targetLease
@@ -117,14 +129,18 @@ try {
     }
     $json = $config | ConvertTo-Json
     [IO.File]::WriteAllText((Join-Path $data 'config.json'), $json, (New-Object Text.UTF8Encoding($false)))
+    Show-TraceboltSetupStep 3 'Initialize the local device identity'
     $initArguments = @('init','--directory',$data)
     if ($mode -eq 'invitation') { $initArguments += '--bootstrap',$InvitationBootstrap }
     & $target @initArguments
     if ($LASTEXITCODE -ne 0) { throw 'Initialization failed. Service remains disabled. Do not delete or reset sender state.' }
     if ($mode -eq 'invitation') {
+        # Release the progress area before the private console takes input.
+        Show-TraceboltSetupStep 0
         & $target claim-invitation --directory $data
         if ($LASTEXITCODE -ne 0) { throw 'Optional invitation claim failed. Service remains disabled; state retained. Retry the claim-invitation command with hidden local input.' }
     }
+    Show-TraceboltSetupStep 4 'Configure and start the Windows service'
     Invoke-SC -Arguments @('failure',$name,'reset=','86400','actions=','restart/60000/restart/60000/restart/60000')
     # A full-path atomic health rename needs FILE_ADD_FILE on its destination
     # directory. Hand off only the exact, finally protected state leaf before
@@ -133,9 +149,14 @@ try {
     $targetLease.HandoffRuntimeStateForServiceStart()
     Invoke-SC -Arguments @('config',$name,'start=','delayed-auto')
     Start-Service -Name $name
-    Write-Host 'Service started. Automatic onboarding needs no token. Review the new device and its public key fingerprint in the manager; after approval reporting starts automatically. Confirm a fresh accepted report, not only service uptime.'
+    Show-TraceboltSetupStep 0
+    if ($mode -ne 'preprovided') {
+        Write-Host 'Review the new device and compare its public key fingerprint in the manager. Reporting starts after approval.'
+    }
+    Write-Host 'Service started. Confirm a fresh accepted report in the manager.'
 } finally {
     if ($null -ne $targetLock) { $targetLock.Dispose() }
     if ($null -ne $package) { foreach ($stream in $package.Streams) { $stream.Dispose() } }
     $targetLease.Dispose()
+    Show-TraceboltSetupStep 0
 }

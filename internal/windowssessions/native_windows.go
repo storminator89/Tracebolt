@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"golang.org/x/sys/windows"
+	"localrmm/internal/windowsaccess"
 	"syscall"
 	"unsafe"
 )
@@ -26,7 +27,7 @@ type wtsSessionInfo struct {
 }
 
 func nativeError(e error) error {
-	if errors.Is(e, windows.ERROR_ACCESS_DENIED) {
+	if windowsaccess.Denied(e) {
 		return ErrDenied
 	}
 	return ErrUnavailable

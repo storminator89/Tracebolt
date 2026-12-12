@@ -3,30 +3,30 @@
 package agentinstall
 
 import (
-	"bytes"
 	"context"
 	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
 
 type cappedOutput struct {
-	bytes.Buffer
+	buffer   strings.Builder
 	exceeded bool
 }
 
+func (w *cappedOutput) String() string { return w.buffer.String() }
+
 func (w *cappedOutput) Write(p []byte) (int, error) {
-	if w.Len()+len(p) > 4096 {
+	if len(p) > 4096-w.buffer.Len() {
 		w.exceeded = true
 		return 0, ErrOperation
 	}
-	return w.Buffer.Write(p)
+	return w.buffer.Write(p)
 }
 func runFixedCommand(ctx context.Context, path string, args []string, account *accountRecord, interactive bool) (result error) {
 	if ctx == nil || ctx.Err() != nil || os.Geteuid() != 0 {
@@ -37,10 +37,9 @@ func runFixedCommand(ctx context.Context, path string, args []string, account *a
 		return ErrContract
 	}
 	cmdArgs := append([]string(nil), args...)
-	verify := ""
-	if path == systemctlPath && len(args) == 2 && (args[0] == "verify-stopped" || args[0] == "verify-active") {
-		verify = args[0]
-		cmdArgs = []string{"show", UnitName, "--property=ActiveState,MainPID,ControlPID,ControlGroup", "--no-pager"}
+	verifyStopped := path == systemctlPath && len(args) == 2 && args[0] == "verify-stopped"
+	if verifyStopped {
+		cmdArgs = []string{"show", UnitName, "--property=ActiveState,MainPID,ControlPID,ControlGroup", "--all", "--no-pager"}
 	}
 	cmd := exec.CommandContext(ctx, path, cmdArgs...)
 	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C", "LC_ALL=C", "HOME=/", "SYSTEMD_PAGER=cat", "SYSTEMD_COLORS=0"}
@@ -69,7 +68,7 @@ func runFixedCommand(ctx context.Context, path string, args []string, account *a
 	if runPreparedCommand(cmd, interactive) != nil || output.exceeded {
 		return ErrOperation
 	}
-	if verify != "" {
+	if verifyStopped {
 		values := map[string]string{}
 		for _, line := range strings.Split(strings.TrimSpace(output.String()), "\n") {
 			kv := strings.SplitN(line, "=", 2)
@@ -81,19 +80,9 @@ func runFixedCommand(ctx context.Context, path string, args []string, account *a
 			}
 			values[kv[0]] = kv[1]
 		}
-		if len(values) != 4 || values["MainPID"] == "" || values["ControlPID"] != "0" {
-			return ErrOperation
-		}
-		if _, e := strconv.ParseUint(values["MainPID"], 10, 32); e != nil {
-			return ErrOperation
-		}
-		if verify == "verify-stopped" && !stoppedCgroup(values["ControlGroup"]) {
-			return ErrOperation
-		}
-		if verify == "verify-stopped" && (values["MainPID"] != "0" || (values["ActiveState"] != "inactive" && values["ActiveState"] != "failed")) {
-			return ErrOperation
-		}
-		if verify == "verify-active" && (values["ActiveState"] != "active" || values["MainPID"] == "0") {
+		group, present := values["ControlGroup"]
+		if len(values) != 4 || !present || values["MainPID"] != "0" || values["ControlPID"] != "0" ||
+			(values["ActiveState"] != "inactive" && values["ActiveState"] != "failed") || !stoppedCgroup(group) {
 			return ErrOperation
 		}
 	}

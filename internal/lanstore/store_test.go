@@ -125,7 +125,7 @@ func TestStorageRejectsSymlinksAndInsecureExistingFiles(t *testing.T) {
 		t.Fatal("symlink database accepted")
 	}
 	insecure := filepath.Join(dir, "insecure")
-	if os.WriteFile(insecure, []byte{}, 0644) != nil {
+	if os.WriteFile(insecure, []byte{}, 0600) != nil || os.Chmod(insecure, 0644) != nil {
 		t.Fatal("fixture write failed")
 	}
 	if s, err := Open(insecure); err == nil {
@@ -148,7 +148,7 @@ func TestPrivateDirectorySidecarsAndColumnBinding(t *testing.T) {
 	}
 	parent := t.TempDir()
 	public := filepath.Join(parent, "public")
-	if os.Mkdir(public, 0755) != nil {
+	if os.Mkdir(public, 0700) != nil || os.Chmod(public, 0755) != nil {
 		t.Fatal("fixture directory failed")
 	}
 	if state, err := Open(filepath.Join(public, "state.db")); err == nil {
@@ -160,7 +160,7 @@ func TestPrivateDirectorySidecarsAndColumnBinding(t *testing.T) {
 		t.Fatal("fixture directory failed")
 	}
 	path := filepath.Join(private, "state.db")
-	if os.WriteFile(path+"-wal", []byte{}, 0644) != nil {
+	if os.WriteFile(path+"-wal", []byte{}, 0600) != nil || os.Chmod(path+"-wal", 0644) != nil {
 		t.Fatal("fixture sidecar failed")
 	}
 	if state, err := Open(path); err == nil {

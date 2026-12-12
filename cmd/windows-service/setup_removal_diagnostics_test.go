@@ -119,7 +119,7 @@ func TestRemovalFailureCancellationAndPrivateFormatting(t *testing.T) {
 	}
 }
 func TestRemovalFailureCauseFiniteAndHostileSafe(t *testing.T) {
-	for err, want := range map[error]string{context.Canceled: "canceled", context.DeadlineExceeded: "deadline", syscall.Errno(5): "access_denied", syscall.Errno(1061): "cannot_accept_control", syscall.Errno(1062): "not_active", syscall.Errno(1051): "dependent_services", syscall.Errno(1072): "delete_pending", syscall.Errno(99999): "failed", panicSetupDiagnostic{}: "failed"} {
+	for err, want := range map[error]string{context.Canceled: "canceled", context.DeadlineExceeded: "deadline", syscall.Errno(5): "access_denied", syscall.Errno(740): "access_denied", syscall.Errno(1314): "access_denied", syscall.Errno(1061): "cannot_accept_control", syscall.Errno(1062): "not_active", syscall.Errno(1051): "dependent_services", syscall.Errno(1072): "delete_pending", syscall.Errno(99999): "failed", panicSetupDiagnostic{}: "failed"} {
 		if got := removalCause(err); got != want {
 			t.Fatalf("cause got %s want %s", got, want)
 		}

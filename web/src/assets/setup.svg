@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="270" height="164" viewBox="0 0 270 164" fill="none">
+  <defs>
+    <linearGradient id="glass" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#759eff"/><stop offset="1" stop-color="#2855d1"/>
+    </linearGradient>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1" fill="#7399fd" opacity=".45"/>
+    </pattern>
+  </defs>
+  <rect x="3" y="1" width="264" height="161" fill="url(#grid)"/>
+  <g stroke="#7296f3" stroke-width="1.5" stroke-dasharray="4 4">
+    <path d="M37 67v39q0 12 12 12h75M229 101V51q0-12-12-12h-74"/>
+  </g>
+  <path d="M96 124h83l-12-6h-59z" fill="#a2bcfa"/>
+  <path d="M113 119h49l-6-21h-37z" fill="#7194e6"/>
+  <rect x="67" y="31" width="140" height="77" rx="8" fill="#244cb3"/>
+  <rect x="67" y="28" width="140" height="77" rx="8" fill="url(#glass)" stroke="#82abff"/>
+  <path d="m113 55 48-10-24 28h-22l17-14z" fill="#fff"/>
+  <path d="M137 67h22l-38 30 13-21h-19z" fill="#94f0ff"/>
+  <g fill="#eaf2ff" stroke="#7ea5fc" stroke-width="1.5">
+    <rect x="18" y="32" width="38" height="38" rx="12"/>
+    <rect x="207" y="86" width="44" height="44" rx="14"/>
+  </g>
+  <path d="M28 47h18m-18 7h18m-18 7h18" stroke="#426cd7" stroke-width="3" stroke-linecap="round"/>
+  <path d="M220 108h18m-9-9v18" stroke="#3366e4" stroke-width="3" stroke-linecap="round"/>
+</svg>

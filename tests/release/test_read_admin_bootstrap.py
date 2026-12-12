@@ -19,7 +19,7 @@ VERSION = "v0.1.0-inert.1"
 
 def args(*flags):
     return b.parse_args(["--action", "install", "--apply", "--read-admin", "--manager-origin", "https://manager.example:8443",
-        "--invitation-id", "invite_" + "a" * 32, "--bootstrap-sha256", "b" * 64, "--server-ca-base64", "PUBLIC-CA-FIXTURE", "--read-admin-agent-origin", "https://telemetry.example:8444", *flags])
+        "--invitation-id", "invite_" + "a" * 32, "--bootstrap-sha256", "b" * 64, "--server-ca-base64", "UFVCTElDLUNBLUZJWFRVUkU=", "--read-admin-agent-origin", "https://telemetry.example:8444", *flags])
 
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -122,6 +122,25 @@ class Tests(unittest.TestCase):
                 args("--read-admin-agent-origin", origin)
         public = args()
         self.assertEqual(public.read_admin_agent_origin, "https://telemetry.example:8444")
+
+    def test_public_origins_must_match_native_contract_before_display_or_download(self):
+        for flag in ("--manager-origin", "--read-admin-agent-origin"):
+            for bad in ("host\n.example", "host\x1b", "host:443", "host:08080", "host:0", "host:invalid",
+                        "host:", "host?", "host#", "@host", "host.EXAMPLE", "host..example", "-host",
+                        "host.", "[::1]suffix", "[fe80::1%25zone]", "a" * 64 + ".example"):
+                with self.subTest(flag=flag, bad=bad), self.assertRaises(b.Rejected):
+                    args(flag, "https://" + bad)
+            for host in ("manager.example", "127.0.0.1:8443", "[::1]", "[fd00::1]:8444"):
+                with self.subTest(flag=flag, host=host):
+                    parsed = args(flag, "https://" + host)
+                    self.assertEqual(getattr(parsed, flag[2:].replace("-", "_")), "https://" + host)
+
+    def test_public_ca_and_checksum_rejected_before_staging(self):
+        for value in ("not-base64", "YQ==\n", "YR==", "AAAA" * 10923):
+            with self.assertRaises(b.Rejected):
+                args("--server-ca-base64", value)
+        with self.assertRaises(b.Rejected):
+            args("--bootstrap-sha256", "0" * 64)
 
     def test_source_existing_public_pin_is_not_rewritten_or_misrepresented(self):
         self.assertIsNone(b.RELEASE_PIN)

@@ -221,7 +221,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			s.receiveTelemetry(w, r)
 			return
 		}
-		if p == "/api/ai/config" || p == "/api/ai/config/clear" || p == "/api/ai/config/persistent" || p == "/api/ai/config/lan" || p == "/api/ai/config/lan-private-ca" || p == "/api/ai/test" || (strings.HasPrefix(p, "/api/cases/") && strings.HasSuffix(p, "/analyze")) {
+		if p == "/api/ai/config" || p == "/api/ai/config/clear" || p == "/api/ai/config/persistent" || p == "/api/ai/config/lan" || p == "/api/ai/config/lan-private-ca" || p == "/api/ai/test" || (strings.HasPrefix(p, "/api/cases/") && (strings.HasSuffix(p, "/analyze") || strings.HasSuffix(p, "/analyze-focused"))) {
 			s.aiMutation(w, r)
 			return
 		}
@@ -352,6 +352,10 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.HasPrefix(p, "/api/cases/") {
 			id := strings.TrimPrefix(p, "/api/cases/")
+			if name, ok := strings.CutSuffix(id, "/analysis-preview"); ok && validID(name) {
+				s.previewAnalysis(w, r, name)
+				return
+			}
 			if !validID(id) {
 				fail(w, 404, "not_found", "Case not found.")
 				return

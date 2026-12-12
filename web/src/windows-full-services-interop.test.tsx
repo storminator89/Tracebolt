@@ -29,7 +29,7 @@ describe('real SQLite-backed Go page to protected UI interoperability', () => {
         render(<WindowsFullServicesPanel deviceId={first.page.deviceId} sessionKey="fixture"/>); await screen.findByText('InventedService00000'); expect(document.querySelectorAll('tbody tr')).toHaveLength(100);
         expect(screen.getByText(locale === 'en' ? 'Captured rows' : 'Erfasste Zeilen').nextElementSibling).toHaveTextContent('2051');
         fireEvent.change(screen.getByRole('searchbox'), { target: { value: later.query.search } }); fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Apply search and sort' : 'Suche und Sortierung anwenden' }));
-        await screen.findByText('InventedService02049'); expect(document.querySelectorAll('tbody tr')).toHaveLength(1); expect(sent).toHaveLength(2); expect(screen.getByText(locale === 'en' ? 'Matching rows in the whole generation' : 'Treffer in der gesamten Generation').nextElementSibling).toHaveTextContent('1');
+        await screen.findByText('InventedService02049'); expect(document.querySelectorAll('tbody tr')).toHaveLength(1); expect(sent).toHaveLength(2); expect(screen.getByText(locale === 'en' ? 'Matches' : 'Treffer').nextElementSibling).toHaveTextContent('1');
     });
     it('follows the actual authenticated byte-short cursor from 77 to the final51 rows', async () => {
         const began = Date.now(); const first = find('byteShort'), next = find('byteShortContinuation'), sent: FullServicesQuery[] = [];

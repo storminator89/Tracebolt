@@ -5,6 +5,7 @@ package windowsresourcecontext
 import (
 	"context"
 	"golang.org/x/sys/windows"
+	"localrmm/internal/windowsaccess"
 	"runtime"
 	"syscall"
 	"unsafe"
@@ -168,7 +169,7 @@ type enumPageFileInformation struct {
 }
 
 func nativeCallError(e error) error {
-	if e == windows.ERROR_ACCESS_DENIED {
+	if windowsaccess.Denied(e) {
 		return ErrDenied
 	}
 	if e == windows.ERROR_INVALID_DATA {

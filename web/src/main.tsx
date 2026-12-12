@@ -9,4 +9,5 @@ import './styles.css';
 import './workbench.css';
 import './device-finder.css';
 import './windows-mutation-status.css';
+import './workspace-shell.css';
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);

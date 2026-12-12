@@ -37,7 +37,7 @@ const copy = {
         retained: 'Gespeichert', matching: 'Treffer', gaps: 'Lücken', omitted: 'Ausgelassene Änderungen', expiredCount: 'Abgelaufene Änderungen', search: 'Softwareverlauf durchsuchen', placeholder: 'Name, Version, Herausgeber oder Registrierung', apply: 'Anwenden',
         registration: 'Registrierung', change: 'Beobachtete Änderung', observed: 'Spätere Beobachtung', detail: 'Details', registration_added: 'Registrierung hinzugefügt', registration_removed: 'Registrierung entfernt', metadata_changed: 'Metadaten geändert', name: 'Name', version: 'Version', publisher: 'Herausgeber', before: 'Vorher', after: 'Nachher', absent: 'Nicht in dieser Erfassung', unknown: 'Nicht verfügbar', empty: 'Leerer Wert', id: 'Registrierungs-ID', view: 'Registrierungsansicht', expires: 'Läuft ab',
         noChanges: 'Keine Änderungen gespeichert.', noMatches: 'Keine passenden gespeicherten Änderungen.', pages: 'Softwareverlaufsseiten', previous: 'Vorherige Verlaufsseite', next: 'Nächste Verlaufsseite', scope: 'Umfang & Aufbewahrung',
-        coverage: 'Verglichen werden nur vollständige, vergleichbare aufeinanderfolgende HKLM-Geräteregistrierungen nach separater Verlaufszustimmung. Benutzerbezogene, Store-/MSIX- und portable Software sind ausgeschlossen. Unbekannte Felder gelten nicht als beobachtete Änderungen.',
+        coverage: 'Verglichen werden nur vollständige, vergleichbare aufeinanderfolgende HKLM-Gerät nach separater Verlaufszustimmung. Benutzerbezogene, Store-/MSIX- und portable Software sind ausgeschlossen. Unbekannte Felder gelten nicht als beobachtete Änderungen.',
         meaning: 'Die Zeitangaben stammen aus den Erfassungen. Ein Registrierungseintrag allein belegt weder Installation noch Deinstallation oder Upgrade.',
         retention: 'Bis zu 7 Tage ab dem ursprünglichen Beginn der früheren Erfassung, höchstens 1.024 Änderungszeilen und 1 MiB je Gerät. Lücken, abgelaufene und durch Grenzen ausgelassene Änderungen werden ausdrücklich gezählt. Suche und Seitenabrufe sind private Operator-Lesezugriffe. Diese Ansicht erteilt keine Verlaufsfreigabe und erfasst, exportiert oder verändert keine Software.',
         earlier: 'Früherer Vergleich gespeichert', attempt: 'Neueste Erfassung', pending: 'Ausstehend', complete: 'Vollständig', source_failed: 'Fehlgeschlagen', attempt_expired: 'Abgelaufen',
@@ -48,9 +48,12 @@ type Context = { deviceId: string; sessionKey: string | null; enabled?: boolean 
 const softwareViews = ['machine', 'selectedAccount', 'machineHistory'] as const;
 export function WindowsSoftwareWorkspace(props: Context) {
     const [locale] = useLocale(), [view, setView] = useState<(typeof softwareViews)[number]>('machine'), id = useId(), c = copy[locale];
+    const labels = locale === 'de'
+        ? { machine: 'Gerät', selectedAccount: 'Konto', machineHistory: 'Verlauf' }
+        : { machine: 'Machine', selectedAccount: 'User apps', machineHistory: 'History' };
     return <>
         <div className="windows-software-views" role="group" aria-label={c.views}>
-            {softwareViews.map(item => <button key={item} type="button" className="button small" aria-pressed={view === item} aria-controls={`${id}-view`} onClick={() => setView(item)}>{c[item]}</button>)}
+            {softwareViews.map(item => <button key={item} type="button" className="button small" aria-pressed={view === item} aria-controls={`${id}-view`} aria-label={c[item]} title={c[item]} onClick={() => setView(item)}>{labels[item]}</button>)}
         </div>
         <div id={`${id}-view`}>{view === 'machineHistory' ? <WindowsSoftwareHistoryPanel {...props}/> : view === 'selectedAccount' ? <WindowsUserSoftwarePanel {...props}/> : <WindowsFullSoftwarePanel {...props}/>}</div>
         <div className="windows-software-actions"><WindowsManagedMSI deviceId={props.deviceId} enabled={props.enabled}/><WindowsSoftwareJobs deviceId={props.deviceId} enabled={props.enabled}/></div>
@@ -123,7 +126,7 @@ function History({ deviceId, sessionKey, enabled = true }: Context) {
         <header className="windows-full-software-header">
             <h3 id={`${id}-title`} className="windows-inventory-page-heading" ref={heading} tabIndex={-1}>{c.title}</h3>
             <button type="button" className="button small" aria-label={restart ? c.reload : c.refresh} disabled={!enabled || resource.loading || resource.error === 'session'} onClick={restart ? resource.restart : resource.refresh}>
-                <RefreshCw size={14} aria-hidden="true"/>{restart ? c.reload : locale === 'de' ? 'Aktualisieren' : 'Refresh'}
+                <RefreshCw size={14} aria-hidden="true"/>{restart && c.reload}
             </button>
         </header>
         {resource.loading && <p className="windows-full-software-status" role="status">{c.loading}</p>}

@@ -1,3 +1,4 @@
+import { InventoryNavigation, SectionIcon } from './device-explorer';
 import type { LinuxCVEUpdateReview } from './linux-cve-update-review';
 import { useEffect, useId, useState } from 'react';
 import { useOperator } from './auth';
@@ -29,16 +30,16 @@ export function DeviceInventoryWorkspace({ deviceId, initialSource, onSelectSect
     const tabs: { key: LinuxInventorySection; text: string }[] = authorized ? [{ key: 'processes', text: locale === 'de' ? 'Prozesse' : 'Processes' }, { key: 'volumes', text: 'Mounts' }, { key: 'packages', text: locale === 'de' ? 'Pakete' : 'Packages' }, { key: 'updates', text: 'Updates' }, { key: 'services', text: locale === 'de' ? 'Dienste' : 'Services' }, { key: 'sockets', text: locale === 'de' ? 'Verbindungen' : 'Connections' }] : [{ key: 'preview', text: locale === 'de' ? 'Begrenzte Vorschau' : 'Bounded preview' }];
     if (authorized && selected === 'preview') tabs.push({ key: 'preview', text: locale === 'de' ? 'Ältere begrenzte Vorschau' : 'Legacy bounded preview' });
     return <div className="inventory-workspace">
-        <div className="inventory-navigation">
+        <InventoryNavigation section={selected}><div className="inventory-navigation">
             <div className="inventory-source-tabs" role="tablist" aria-label={locale === 'de' ? 'Inventarquelle' : 'Inventory source'}>{tabs.map((tab, index) =>
                 <button key={tab.key} id={`${id}-${tab.key}`} role="tab" aria-selected={selected === tab.key} aria-controls={`${id}-panel`} tabIndex={selected === tab.key ? 0 : -1} onClick={() => select(tab.key)} onKeyDown={event => {
                     const next = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
                     if (next !== null) { event.preventDefault(); select(tabs[next].key); document.getElementById(`${id}-${tabs[next].key}`)?.focus(); }
-                }}>{tab.text}</button>)}</div>
+                }}><SectionIcon section={tab.key}/>{tab.text}</button>)}</div>
             {authorized && <details className="device-legacy-sources inventory-legacy-source" onToggle={event => { if (!event.currentTarget.open && selected === 'preview') select('packages'); }} open={selected === 'preview' ? true : undefined}>
                 <summary>{locale === 'de' ? 'Ältere Inventarquelle' : 'Legacy inventory source'}</summary><button type="button" id={`${id}-open-preview`} className="button small" aria-pressed={selected === 'preview'} aria-label={locale === 'de' ? 'Begrenzte Vorschau öffnen' : 'Open bounded preview'} onClick={() => select('preview')}>{locale === 'de' ? 'Vorschau öffnen' : 'Open preview'}</button>
             </details>}
-        </div>
+        </div></InventoryNavigation>
         <div className="inventory-panel" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${selected}`}>
         {selected === 'preview' && <><p className="inventory-preview-intro">{locale === 'de' ? 'Begrenzte Stichprobe, keine vollständigen Inventarzahlen.' : 'Bounded sample, not full inventory totals.'}</p><OperationalInventoryPanel deviceId={deviceId}/></>}
         {authorized && (selected === 'processes' || selected === 'volumes') && <CompleteOverviewPanel deviceId={deviceId} section={selected} sessionKey={operator.expiresAt ?? undefined}/>}

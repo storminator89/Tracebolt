@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
-	"strings"
 	"time"
 	"unicode/utf16"
 )
@@ -58,7 +57,7 @@ func nativeName(values [NativeNameUnits]uint16) *string {
 		}
 	}
 	value := string(utf16.Decode(units))
-	if !validText(value, false) || strings.ContainsAny(value, `/\`) {
+	if !validName(value) {
 		return nil
 	}
 	return &value
@@ -81,20 +80,22 @@ func collectSnapshot(parent context.Context, open openSnapshot, now func() time.
 	}
 	ctx, cancel := context.WithTimeout(parent, CaptureTimeout)
 	defer cancel()
+	last := start
 	check := func() string {
+		at := now().UTC()
 		if e := ctx.Err(); e != nil {
 			if errors.Is(e, context.DeadlineExceeded) {
 				return "deadline"
 			}
 			return "canceled"
 		}
-		at := now().UTC()
-		if at.Before(start) {
+		if at.Before(last) {
 			return "malformed_source"
 		}
 		if at.Sub(start) > CaptureTimeout {
 			return "deadline"
 		}
+		last = at
 		return ""
 	}
 	reason := func(e error) string {
@@ -146,13 +147,10 @@ func collectSnapshot(parent context.Context, open openSnapshot, now func() time.
 		}
 		if done {
 			sort.Slice(out.Rows, func(i, j int) bool { return out.Rows[i].PID < out.Rows[j].PID })
-			out.FinishedAt = now().UTC()
-			if out.FinishedAt.Before(start) {
-				return fail("malformed_source")
+			if r := check(); r != "" {
+				return fail(r)
 			}
-			if out.FinishedAt.Sub(start) > CaptureTimeout {
-				return fail("deadline")
-			}
+			out.FinishedAt = last
 			out.Complete = true
 			return out, nil
 		}

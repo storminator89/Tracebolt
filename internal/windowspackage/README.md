@@ -14,8 +14,17 @@ Version is a v-prefixed strict SemVer (at most 80 ASCII bytes), sourceCommit is
 lowercase full 40-hex, and SHA256 is lowercase full 64-hex. `ParseManifest` rejects
 unknown/duplicated/missing/trailing fields. `Validate` enforces a 128 MiB payload
 cap, its digest, PE32+ executable/image sections, and exact amd64/arm64 machine.
+The entry point must map to file-backed bytes in one executable section,
+outside the headers, file padding and zero-filled memory.
 Provenance binds package bytes, not a publisher signature or release approval.
 The runtime architecture must also match before writes.
+
+On a fresh target, Setup checks directory creation access on both pinned
+KnownFolders and opens the local service manager with connect and create-service
+rights. It closes each probe handle immediately. Both phases repeat these checks
+before creating files. A denial stops setup without granting rights or changing
+permissions. The checks cannot guarantee that later writes or service startup
+will succeed.
 
 Only machine KnownFolders define paths. Every ancestor is pinned through the
 physical local-volume handle and component-relative no-reparse opens. Native

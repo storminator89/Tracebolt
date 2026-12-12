@@ -5,6 +5,7 @@ package windowshardware
 import (
 	"context"
 	"golang.org/x/sys/windows"
+	"localrmm/internal/windowsaccess"
 	"runtime"
 	"syscall"
 	"unsafe"
@@ -177,7 +178,7 @@ func nativePower(ctx context.Context) (Power, error) {
 	r, _, e := getSystemPowerStatus.Call(uintptr(unsafe.Pointer(&v)))
 	runtime.KeepAlive(&v)
 	if r == 0 {
-		if e == windows.ERROR_ACCESS_DENIED {
+		if windowsaccess.Denied(e) {
 			return Power{}, ErrDenied
 		}
 		return Power{}, ErrUnavailable

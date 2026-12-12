@@ -102,7 +102,7 @@ class AIBoundaryTests(unittest.TestCase):
         self.assertIsNone(result['ai']['findings'])
     def test_02_all_mutations_require_guards(self):
         before = self.config()['revision']
-        for path in ('/api/ai/config', '/api/ai/config/clear', self.analyze_path):
+        for path in ('/api/ai/config', '/api/ai/config/clear', self.analyze_path, self.analyze_path + '-focused'):
             for headers in ({'Content-Type': 'application/json'}, {**self.headers(), 'Origin': 'https://evil.invalid'}, {**self.headers(), 'X-CSRF-Token': 'invalid'}):
                 with self.subTest(path=path, headers=list(headers)):
                     status, _, body = self.request('POST', path, {}, headers)
@@ -185,6 +185,34 @@ class AIBoundaryTests(unittest.TestCase):
             self.assertEqual(len(provider.requests), 1)
         finally:
             provider.release.set()
+            self.clear()
+            provider.close()
+
+
+    def test_07_reviewed_packet_is_exact_and_requires_an_explicit_task(self):
+        provider = FakeProvider()
+        try:
+            cfg = self.save(provider)
+            path = '/api/cases/' + self.case_id
+            status, _, raw = self.request('GET', path + '/analysis-preview')
+            self.assertEqual(status, 200)
+            preview = json.loads(raw)
+            self.assertNotIn(FAKE_KEY.encode(), raw)
+            body = dict(configRevision=cfg['revision'], focus='challenge', language='en',
+                        packetSHA256=preview['packetSHA256'])
+            for patch, expected in (({'packetSHA256': '0' * 64}, 409), ({'language': 'custom'}, 400),
+                                    ({'focus': 'custom'}, 400), ({'evidence': []}, 400)):
+                status, _, _ = self.request('POST', path + '/analyze-focused', {**body, **patch}, self.headers())
+                self.assertEqual(status, expected)
+            self.assertEqual(len(provider.requests), 0)
+            status, _, raw = self.request('POST', path + '/analyze-focused', body, self.headers())
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(raw)['ai']['status'], 'completed')
+            self.assertEqual(len(provider.requests), 1)
+            messages = json.loads(provider.requests[0][2])['messages']
+            self.assertEqual(json.loads(messages[1]['content']), preview['packet'])
+            self.assertIn('skeptical', messages[0]['content'])
+        finally:
             self.clear()
             provider.close()
 

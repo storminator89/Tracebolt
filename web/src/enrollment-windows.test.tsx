@@ -2,7 +2,7 @@ import type {} from 'vitest/jsdom';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnrollmentSection } from './enrollment';
-import { mutate, request } from './api';
+import { APIError, mutate, request } from './api';
 import { preparedEnrollmentCommand, publicEnrollmentArguments } from './enrollment-command';
 import { OFFICIAL_LINUX_BOOTSTRAP_PIN, selectEnrollmentCommand, verifiedDownloadCommand } from './verified-download-command';
 import { publicBootstrap, validEnrollmentList } from './enrollment-types';
@@ -75,6 +75,15 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); jsdom.reconfigure({ url: 'https://localhost/' }); });
 
 describe('Windows enrollment contract and creation consent', () => {
+ it('disables Windows setup after a refused refresh without exposing the response', async () => {
+  await windows();
+  vi.mocked(request).mockRejectedValueOnce(new APIError('private cause', 403));
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh enrollment status' }));
+  expect(await screen.findByText('The manager denied access. Check its status again.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add device' })).toBeDisabled();
+  expect(document.body.textContent).not.toContain('private cause');
+  expect(mutate).not.toHaveBeenCalled();
+ });
  it('does not fetch Windows until selected, and keeps Linux as the initial platform', async () => {
   render(section()); await waitFor(() => expect(screen.getByRole('button', { name: 'Add device' })).toBeEnabled());
   expect(screen.getByRole('combobox', { name: 'Operating system' })).toHaveValue('linux');

@@ -34,7 +34,7 @@ it('routes a real LAN investigation to its device Health, Details and exact-serv
  const fetch=server();render(<App/>);await screen.findByText('fixture.service: service inactive');fireEvent.click(screen.getByText('Evidence & next check'));
  const health=screen.getByRole('link',{name:'Check Health'}).getAttribute('href')!;const details=screen.getByRole('link',{name:'Device details'}).getAttribute('href')!;const logs=screen.getByRole('link',{name:'Service logs'}).getAttribute('href')!;
  route(health);await settleDetailImport();await screen.findByRole('heading',{name:'Health'});expect(screen.getByRole('tab',{name:'Health & history'})).toHaveAttribute('aria-selected','true');
- route(details);await settleDetailImport();fireEvent.click(await screen.findByText('Device profile & technical details')); expect(screen.getByText('Device ID')).toBeVisible();expect(screen.getByRole('tab',{name:'Device profile'})).toHaveAttribute('aria-selected','true');
+ route(details);await settleDetailImport();fireEvent.click(await screen.findByText('Technical details')); expect(screen.getByText('Device ID')).toBeVisible();expect(screen.getByRole('tab',{name:'Device profile'})).toHaveAttribute('aria-selected','true');
  route(logs);await settleDetailImport();await screen.findByText('Awaiting a request');expect(screen.getByRole('tab',{name:'Logs'})).toHaveAttribute('aria-selected','true');
  fireEvent.click(document.querySelector('.journal-advanced summary')!);expect(screen.getByLabelText('Exact service unit')).toHaveValue('fixture.service');
  expect(fetch.mock.calls.some(([url])=>url.endsWith('/journal/create'))).toBe(false);

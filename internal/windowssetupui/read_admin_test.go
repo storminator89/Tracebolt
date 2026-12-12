@@ -112,13 +112,15 @@ func TestCompactReviewKeepsExactTrustAndSeparateRiskDisclosures(t *testing.T) {
 		}
 	}
 	if !strings.Contains(compact, "21 read scopes") || !strings.Contains(compact, "personal data or secrets") ||
+		!strings.Contains(compact, c.ReadAdminSummary) || strings.Contains(compact, c.ReadAdminHTTPSummary) ||
 		strings.Contains(compact, "plaintext") || strings.Contains(compact, "Optional renewal") ||
 		strings.Contains(compact, c.ReadAdminDisclosure) || !strings.Contains(details, c.ReadAdminDisclosure) ||
 		len(compact)*2 >= len(details) {
 		t.Fatal("unexpected compact review")
 	}
 	trust.HTTPTest = true
-	if got := reviewScreenText(c, trust, true, false); !strings.Contains(got, "plaintext") || !strings.Contains(got, "can be forged") {
+	if got := reviewScreenText(c, trust, true, false); !strings.Contains(got, "plaintext") || !strings.Contains(got, "can be forged") ||
+		!strings.Contains(got, c.ReadAdminHTTPSummary) || !strings.Contains(got, c.ReadAdminSummary) {
 		t.Fatal("HTTP risk hidden")
 	}
 	if !strings.Contains(reviewScreenText(c, trust, true, true), c.ReadAdminHTTPDisclosure) {
@@ -162,6 +164,10 @@ func TestReadAdminAutomaticComparisonIsPublicAndDoesNotGiveConsent(t *testing.T)
 	trust.AutomaticPairing = true
 	if f.selectBootstrap([]byte("public fixture"), trust) != nil || !f.next() || f.canInstall() || f.scope || f.compared || f.service || f.identity {
 		t.Fatal("automatic setup must still require all four local confirmations")
+	}
+	compact := reviewScreenText(c, trust, true, false)
+	if !strings.Contains(compact, c.ReadAdminSummary) || strings.Contains(compact, "console") || strings.Contains(compact, c.ReadAdminHTTPSummary) {
+		t.Fatal("automatic setup lost its reviewed scope summary or showed an unrelated warning")
 	}
 	details := reviewScreenText(c, trust, true, true)
 	if !strings.Contains(details, c.ReadAdminDisclosure) || !strings.Contains(details, "No invitation token") || strings.Contains(details, "console") {

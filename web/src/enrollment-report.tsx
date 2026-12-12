@@ -12,7 +12,10 @@ export function matchingReportDevice(devices: Device[] | undefined, id: string):
 
 /** Read-only display evidence. Never use this to authorize an enrollment action. */
 export function enrollmentReportIdentity(item: EnrollmentSnapshot, device: Device | undefined, now: number | null) {
-    const matching = device?.id === item.approval.deviceID && device.source === 'lan' && !device.synthetic ? device : undefined;
+    // The manager already labels Windows placeholders before the first
+    // observation. A foreign platform with the same ID cannot confirm this PC.
+    const matching = device?.id === item.approval.deviceID && device.source === 'lan' && !device.synthetic &&
+        (item.platform !== 'windows' || device.platform === 'windows') ? device : undefined;
     const identity = Array.isArray(matching?.capabilities) ? matching.capabilities.filter(capability => capability?.id === 'agent_identity') : [];
     const certificate = certificateExpiry(matching?.agentCertificate);
     const value = certificate.certificate;

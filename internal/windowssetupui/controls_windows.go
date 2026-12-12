@@ -6,32 +6,6 @@ import (
 	"unsafe"
 )
 
-// Draw decoration only, behind the native file-picker and accessible status.
-// Theme brushes are system-owned, read on each paint, and need no cleanup.
-// If a paint/measurement fails the standard window and controls still work.
-func (w *wizard) paintFileSurface(dc uintptr) {
-	if dc == 0 || w.flow.page != pageInput || w.controls[idChoose] == 0 {
-		return
-	}
-	var client rect
-	if ok, _, _ := getClientRect.Call(w.window, uintptr(unsafe.Pointer(&client))); ok == 0 {
-		return
-	}
-	l, ok := layoutForClient(int(client.Right-client.Left), int(client.Bottom-client.Top), w.dpi, pageInput, false)
-	if !ok {
-		return
-	}
-	choose, file := l[idChoose], l[idSelectedFile]
-	pad := scale(8, w.dpi)
-	card := rect{int32(choose.X - pad), int32(choose.Y - pad),
-		int32(file.X + file.Width + pad), int32(choose.Y + choose.Height + pad)}
-	face, _, _ := getSysColorBrush.Call(colorButtonFace)
-	fillRect.Call(dc, uintptr(unsafe.Pointer(&card)), face)
-	card.Right = card.Left + int32(scale(3, w.dpi))
-	accent, _, _ := getSysColorBrush.Call(colorHighlight)
-	fillRect.Call(dc, uintptr(unsafe.Pointer(&card)), accent)
-}
-
 func (w *wizard) control(class, title string, style uintptr, id int, perPage bool) uintptr {
 	h, _, _ := createWindow.Call(0, uintptr(unsafe.Pointer(utf16(class))), uintptr(unsafe.Pointer(utf16(title))),
 		style|wsChild|wsVisible, 0, 0, 1, 1,
@@ -72,7 +46,7 @@ func (w *wizard) selectedFileText() string {
 	if w.fileName == "" {
 		return "No file selected"
 	}
-	return "Ready: " + w.fileName
+	return w.fileName
 }
 
 func (w *wizard) chooseLabel() string {
@@ -100,10 +74,10 @@ func (w *wizard) render() bool {
 	var tabOrder []int
 	switch w.flow.page {
 	case pageInput:
-		setText(w.controls[idStep], "STEP 1 OF 3   ·   PREVIEW")
+		setText(w.controls[idStep], "Tracebolt     /     1 of 3")
 		setText(w.heading, "Connect this PC")
 		setText(w.controls[idNext], "&Review")
-		if w.control("STATIC", "Choose the file from Tracebolt → Devices → Windows. Check the filename, then select Review.", ssNoPrefix, idInputText, true) == 0 {
+		if w.control("STATIC", "Configuration from Tracebolt → Devices → Windows", ssNoPrefix, idInputText, true) == 0 {
 			return false
 		}
 		if w.flow.readAdmin && w.control("STATIC", "Read admin  ·  21 read scopes", ssNoPrefix, idReadAdmin, true) == 0 {
@@ -115,11 +89,11 @@ func (w *wizard) render() bool {
 		if w.selected == 0 || choose == 0 || uninstall == 0 {
 			return false
 		}
-		setText(w.note, "Installation and restart on Windows are not yet verified.")
+		setText(w.note, "Preview build. Installation and restart are unverified.")
 		tabOrder = []int{idChoose, idNext, idCancel, idProvenance, idUninstall}
 	case pageReview:
-		setText(w.controls[idStep], "STEP 2 OF 3   ·   PREVIEW")
-		setText(w.heading, "Review and approve")
+		setText(w.controls[idStep], "Tracebolt     /     2 of 3")
+		setText(w.heading, "Permissions")
 		setText(w.controls[idNext], "&Install")
 		w.content = w.control("EDIT", reviewScreenText(w.config, w.flow.trust, w.flow.readAdmin, w.flow.details), esMultiline|esReadOnly|esAutoVScroll|wsVScroll|wsTabStop|wsBorder, idReviewText, true)
 		scopeText := "Allow the five read scopes and data access described above."
@@ -164,12 +138,12 @@ func (w *wizard) render() bool {
 		}
 		tabOrder = append(tabOrder, idNext, idBack, idCancel, idProvenance)
 		if w.flow.trust.AutomaticPairing {
-			setText(w.note, "No token needed. After Install, compare this PC with the dashboard.")
+			setText(w.note, "After choosing Install, compare this PC in Tracebolt. No token needed.")
 		} else {
 			setText(w.note, "Enter your invitation in the private prompt after Install. Then approve this PC in Tracebolt.")
 		}
 	case pageOperation:
-		setText(w.controls[idStep], "STEP 3 OF 3   ·   PREVIEW")
+		setText(w.controls[idStep], "Tracebolt     /     3 of 3")
 		setText(w.heading, "Connecting this PC")
 		if w.flow.trust.AutomaticPairing {
 			setText(w.note, "Keep Setup open until approval finishes. Cancel keeps changes already made.")
@@ -177,7 +151,7 @@ func (w *wizard) render() bool {
 			setText(w.note, "Keep both windows open. Cancel requests a stop. Completed work is retained.")
 		}
 		if w.flow.operation == opUninstall {
-			setText(w.controls[idStep], "SERVICE REMOVAL   ·   PREVIEW")
+			setText(w.controls[idStep], "Tracebolt")
 			setText(w.heading, "Removing the service")
 			setText(w.note, "Files, identity and grants stay on this PC.")
 		}

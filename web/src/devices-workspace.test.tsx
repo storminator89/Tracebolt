@@ -170,9 +170,10 @@ describe('local device workspaces', () => {
         render(<StableWorkspace/>); await waitFor(() => expect(summary()).toHaveAttribute('data-state', 'retained-review'));
         expect(summary()).toHaveTextContent('Review retained invitations'); expect(summary()).toHaveTextContent('Complete inventory'); expect(summary()).not.toHaveTextContent('(1)');
     });
-    it('leaves all local-development destinations visible without inventing LAN setup or tool availability', () => {
-        render(developmentWorkspace()); expect(screen.getByRole('heading', { name: 'Setup' })).toBeVisible();
-        expect(screen.getByText('Device setup requires a LAN manager.')).toBeVisible(); expect(screen.getByText('Fleet tools are unavailable in this context.')).toBeVisible();
+    it('offers only inventory when setup and fleet tools are unavailable', () => {
+        render(developmentWorkspace()); expect(screen.getByRole('heading', { name: 'Inventory' })).toBeVisible();
+        expect(screen.queryByRole('heading', { name: 'Setup' })).toBeNull(); expect(screen.queryByRole('heading', { name: 'Fleet tools' })).toBeNull();
+        expect(screen.queryByRole('navigation')).toBeNull();
         expect(summary()).toBeNull(); expect(request).not.toHaveBeenCalled();
     });
 });

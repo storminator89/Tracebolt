@@ -60,8 +60,10 @@ this extension does not turn them into an all-disk aggregate.
 Enumeration is capped at 128 native rows, with a cooperative five-second budget
 checked between synchronous native calls. Windows cannot preempt an in-flight
 volume API call here; no detached worker or unbounded goroutine is used. The
-normal sender interval is reused; there is no additional polling loop. Transport
-carries at most 64 rows and 12 KiB, with deterministic complete-row trimming.
+normal sender interval is reused. After sorting the enumerated GUIDs, the agent
+queries drive type and capacity for at most the first 64. If enumeration consumes
+the budget, the remaining rows show unavailable data. Transport carries at most
+64 rows and 12 KiB, with deterministic complete-row trimming.
 The whole frame remains at most 72 KiB; additional trimming to its remaining
 budget preserves original capture, observed count and exact/lower-bound count.
 At the native cap, the count is a lower bound and completeness is not claimed.

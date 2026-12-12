@@ -50,7 +50,7 @@ type linuxTransaction struct {
 }
 
 func (t *linuxTransaction) Inspect(ctx context.Context, r Request) (HostFacts, error) {
-	return (&LinuxBackend{t.h}).Inspect(ctx, r)
+	return (&LinuxBackend{t.h}).inspect(ctx, r, true)
 }
 func (t *linuxTransaction) Before(ctx context.Context, op Operation) error {
 	if ctx.Err() != nil {
@@ -214,7 +214,14 @@ func (t *linuxTransaction) Apply(ctx context.Context, op Operation, r Request) e
 		if e := t.systemctl(ctx, "start", UnitName); e != nil {
 			return e
 		}
-		return t.systemctl(ctx, "verify-active", UnitName)
+		// A successful enable/start request alone does not establish that the
+		// expected unit is running with the requested startup policy.
+		status, err := t.h.unit(ctx)
+		if err != nil || !status.owned() || status.ActiveState != "active" || status.MainPID == "0" ||
+			(status.UnitFileState == "enabled") != t.enabled {
+			return ErrState
+		}
+		return nil
 	case OpDisable:
 		t.disabled = true
 		return t.systemctl(ctx, "disable", UnitName)

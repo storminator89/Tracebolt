@@ -2,7 +2,6 @@ package windowsvolumes
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"sort"
@@ -59,7 +58,7 @@ func collectUsing(ctx context.Context, generation string, c Consent, binding str
 		s.CountExact = false
 		s.Reason = reason(err)
 		s.Quality = "partial"
-		if len(s.Rows) == 0 {
+		if s.ObservedCount == 0 {
 			s.Quality = "unavailable"
 			if errors.Is(err, ErrDenied) {
 				s.Quality = "denied"
@@ -74,7 +73,8 @@ func collectUsing(ctx context.Context, generation string, c Consent, binding str
 	} else {
 		defer r.Close()
 		seen := map[string]bool{}
-		for len(s.Rows) < MaxNativeRows {
+		var ids []string
+		for len(ids) < MaxNativeRows {
 			if err = bounded.Err(); err != nil {
 				fail(err)
 				break
@@ -93,82 +93,66 @@ func collectUsing(ctx context.Context, generation string, c Consent, binding str
 				break
 			}
 			seen[id] = true
-			v := Volume{VolumeID: id, DriveType: "unknown", Quality: "unavailable", Reason: ErrUnavailable.Error()}
-			if err = bounded.Err(); err == nil {
-				v.DriveType, err = r.DriveType(bounded, id)
-				switch v.DriveType {
-				case "fixed", "removable", "cdrom", "ramdisk", "unknown":
-				default:
-					v.DriveType = "unknown"
-					err = ErrDriveType
-				}
+			ids = append(ids, id)
+			s.ObservedCount++
+		}
+		// Exhaustion is not proven when the native row cap is reached.
+		if len(ids) == MaxNativeRows {
+			s.CountExact = false
+		}
+		// Enumeration order is unspecified. Only query drive type and capacity
+		// for GUIDs that can survive the deterministic transport row limit.
+		sort.Strings(ids)
+		s.Rows = make([]Volume, min(len(ids), MaxRows))
+		if len(ids) > MaxRows {
+			s.markTruncated()
+		}
+		for i := range s.Rows {
+			if err := ctx.Err(); err != nil {
+				return Snapshot{}, err
 			}
-			if err == nil {
-				err = bounded.Err()
-			}
-			if err == nil {
-				var total, free, available uint64
-				total, free, available, err = r.Capacity(bounded, id)
-				if err == nil {
-					if available > total || available > free {
-						err = ErrMetadata
-					} else {
-						v.Capacity = &Capacity{strconv.FormatUint(total, 10), strconv.FormatUint(free, 10), strconv.FormatUint(available, 10)}
-						v.Quality = "observed"
-						v.Reason = ""
-					}
-				}
-			}
-			if err != nil {
-				v.Reason = reason(err)
-				if errors.Is(err, ErrDenied) {
-					v.Quality = "denied"
-				}
-			}
-			s.Rows = append(s.Rows, v)
-			if err = bounded.Err(); err != nil {
-				fail(err)
-				break
-			}
-			if len(s.Rows) == MaxNativeRows {
-				s.Complete = false
-				s.CountExact = false
-				s.Truncated = true
-				s.Quality = "bounded"
-			}
+			s.Rows[i] = readVolume(bounded, r, ids[i])
 		}
 	}
 	if err = ctx.Err(); err != nil {
 		return Snapshot{}, err
 	}
-	s.ObservedCount = uint32(len(s.Rows))
-	sort.Slice(s.Rows, func(i, j int) bool { return s.Rows[i].VolumeID < s.Rows[j].VolumeID })
-	trim := func() {
-		s.Rows = s.Rows[:len(s.Rows)-1]
-		s.Complete = false
-		s.Truncated = true
-		if s.Reason == "" {
-			s.Quality = "bounded"
+	return fitRows(s, MaxBytes)
+}
+
+// Capacity errors belong to individual rows, independent of GUID enumeration.
+func readVolume(ctx context.Context, r cursor, id string) Volume {
+	v := Volume{VolumeID: id, DriveType: "unknown", Quality: "unavailable"}
+	err := ctx.Err()
+	if err == nil {
+		v.DriveType, err = r.DriveType(ctx, id)
+		switch v.DriveType {
+		case "fixed", "removable", "cdrom", "ramdisk":
+		default:
+			v.DriveType = "unknown"
+			if err == nil {
+				err = ErrDriveType
+			}
 		}
 	}
-	for len(s.Rows) > MaxRows {
-		trim()
+	if err == nil {
+		err = ctx.Err()
 	}
-	for {
-		b, e := json.Marshal(s)
-		if e != nil {
-			return Snapshot{}, ErrInvalid
+	if err == nil {
+		var total, free, available uint64
+		total, free, available, err = r.Capacity(ctx, id)
+		if err == nil {
+			if available <= total && available <= free {
+				v.Capacity = &Capacity{strconv.FormatUint(total, 10), strconv.FormatUint(free, 10), strconv.FormatUint(available, 10)}
+				v.Quality = "observed"
+				return v
+			}
+			err = ErrMetadata
 		}
-		if len(b) <= MaxBytes {
-			break
-		}
-		if len(s.Rows) == 0 {
-			return Snapshot{}, ErrInvalid
-		}
-		trim()
 	}
-	if err = Validate(s); err != nil {
-		return Snapshot{}, err
+	v.Reason = reason(err)
+	if errors.Is(err, ErrDenied) {
+		v.Quality = "denied"
 	}
-	return s, nil
+	return v
 }

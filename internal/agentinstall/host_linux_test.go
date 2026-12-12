@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"io"
 	"localrmm/internal/enrollmentclient"
 	"localrmm/internal/enrollmentcrypto"
 	"math/big"
@@ -64,11 +65,16 @@ func installerHostFixture(t *testing.T) (Request, *LinuxBackend, *[]string) {
 		}
 	}
 	h.terminal = func() bool { return true }
+	active := false
 	h.unit = func(context.Context) (unitStatus, error) {
 		if _, e := os.Lstat(h.path(UnitPath)); os.IsNotExist(e) {
 			return unitStatus{LoadState: "not-found", ActiveState: "inactive", Transient: "no", MainPID: "0"}, nil
 		}
-		return unitStatus{LoadState: "loaded", ActiveState: "inactive", FragmentPath: UnitPath, UnitFileState: "enabled", Transient: "no", Names: UnitName, MainPID: "0"}, nil
+		status := unitStatus{LoadState: "loaded", ActiveState: "inactive", FragmentPath: UnitPath, UnitFileState: "enabled", Transient: "no", Names: UnitName, MainPID: "0"}
+		if active {
+			status.ActiveState, status.MainPID = "active", "1234"
+		}
+		return status, nil
 	}
 	acct := accountRecord{UID: os.Geteuid(), GID: os.Getegid()}
 	exists := false
@@ -106,15 +112,19 @@ func installerHostFixture(t *testing.T) (Request, *LinuxBackend, *[]string) {
 		if name != "systemctl" || a != nil {
 			t.Fatal("unexpected command")
 		}
+		switch args[0] {
+		case "start":
+			active = true
+		case "stop":
+			active = false
+		}
 		return nil
 	}
 	inputs := t.TempDir()
 	r := Request{Action: Install, Apply: true, AgentBinary: filepath.Join(inputs, "lan-agent"), EnrollBinary: filepath.Join(inputs, "enroll-agent"), SourceArchive: filepath.Join(inputs, "source.tar"), BootstrapFile: filepath.Join(inputs, "bootstrap.json")}
-	for _, v := range []struct{ path, cmd string }{{r.AgentBinary, "lan-agent"}, {r.EnrollBinary, "enroll-agent"}} {
-		c := exec.Command("go", "build", "-buildvcs=false", "-o", v.path, "../../cmd/"+v.cmd)
-		if c.Run() != nil {
-			t.Fatal("fixture build")
-		}
+	c := exec.Command("go", "build", "-buildvcs=false", "-o", inputs, "../../cmd/lan-agent", "../../cmd/enroll-agent")
+	if c.Run() != nil {
+		t.Fatal("fixture build")
 	}
 	os.WriteFile(r.SourceArchive, []byte("disposable source byte fixture"), 0600)
 	os.WriteFile(r.BootstrapFile, installerBootstrap(t, "tls"), 0600)
@@ -167,12 +177,67 @@ func TestLinuxAdapterRefusesForeignControlAndFailedValidation(t *testing.T) {
 	os.Mkdir(dir, 0700)
 	sentinel := filepath.Join(dir, "foreign")
 	os.WriteFile(sentinel, []byte("preserve"), 0600)
+	r.Apply = false
+	if _, e := Execute(context.Background(), r, b); e == nil {
+		t.Fatal("dry run accepted foreign installer directory")
+	}
+	r.Apply = true
 	if _, e := Execute(context.Background(), r, b); e == nil || len(*events) != 0 {
 		t.Fatal("foreign control adopted")
 	}
 	raw, _ := os.ReadFile(sentinel)
 	if string(raw) != "preserve" {
 		t.Fatal("foreign state changed")
+	}
+}
+
+func TestLinuxAdapterPreflightPreservesPendingJournal(t *testing.T) {
+	r, b, events := installerHostFixture(t)
+	dir := b.host.path(controlDirectory)
+	if err := b.host.ensureControl(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"transaction.json", "transaction.json.new"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("preserve"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, apply := range []bool{false, true} {
+			r.Apply = apply
+			out, err := Execute(context.Background(), r, b)
+			if err == nil || out.FailureStage != "preflight_begin_journal" || len(*events) != 0 {
+				t.Fatal("pending journal passed preflight", name, apply)
+			}
+			if raw, err := os.ReadFile(path); err != nil || string(raw) != "preserve" {
+				t.Fatal("pending journal changed")
+			}
+			if _, err := os.Lstat(filepath.Join(dir, "install.lock")); !os.IsNotExist(err) {
+				t.Fatal("pending journal reached lock creation")
+			}
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestLinuxAdapterDoesNotCommitWhenEnableWasIneffective(t *testing.T) {
+	r, b, _ := installerHostFixture(t)
+	original := b.host.unit
+	b.host.unit = func(ctx context.Context) (unitStatus, error) {
+		status, err := original(ctx)
+		if status.ActiveState == "active" {
+			status.UnitFileState = "disabled"
+		}
+		return status, err
+	}
+	out, err := Execute(context.Background(), r, b)
+	if err == nil || out.Committed || out.FailureStage != OpStart || !out.RolledBack {
+		t.Fatal("ineffective enablement did not trigger rollback", err, out.FailureStage)
+	}
+	owner, err := b.host.readOwnership()
+	if err != nil || owner.Status != "prepared" || b.host.validateRetained(owner) != nil {
+		t.Fatal("rollback lost retained preparation")
 	}
 }
 
@@ -421,7 +486,7 @@ func TestInstallerPreflightDetailPreservesSafeErrors(t *testing.T) {
 			t.Fatal("unit member diagnostic lost")
 		}
 	}
-	raw := "LoadState=not-found\nActiveState=inactive\nFragmentPath=\nDropInPaths=\nTransient=no\nNames=tracebolt-agent.service\nMainPID=invalid\nUnitFileState=\n"
+	raw := "LoadState=not-found\nActiveState=inactive\nFragmentPath=\nDropInPaths=\nTransient=no\nNames=tracebolt-agent.service\nMainPID=invalid\nControlPID=0\nUnitFileState=\n"
 	_, err := parseUnitStatus(raw)
 	if !errors.Is(err, ErrPreflight) || checkpointFailureStage(err, "preflight_unit_status") != "preflight_unit_pid" {
 		t.Fatal("unit PID diagnostic lost")
@@ -434,5 +499,35 @@ func TestInstallerPreflightDetailPreservesSafeErrors(t *testing.T) {
 	private := &preflightFailure{stage: "private host value", cause: errors.New("private underlying error")}
 	if checkpointFailureStage(private, "preflight_begin") != "preflight_inspect" {
 		t.Fatal("untrusted diagnostic escaped")
+	}
+}
+
+func TestInstallerUnitStatusRequiresStableCanonicalPIDs(t *testing.T) {
+	raw := "LoadState=loaded\nActiveState=active\nFragmentPath=" + UnitPath + "\nDropInPaths=\nTransient=no\nNames=" + UnitName + "\nMainPID=1234\nControlPID=0\nUnitFileState=enabled\n"
+	status, err := parseUnitStatus(raw)
+	if err != nil || !status.owned() || status.MainPID != "1234" {
+		t.Fatal("valid status rejected")
+	}
+	for _, invalid := range []string{
+		strings.Replace(raw, "MainPID=1234", "MainPID=00", 1),
+		strings.Replace(raw, "ControlPID=0", "ControlPID=12", 1),
+		strings.Replace(raw, "ControlPID=0", "Other=0", 1),
+	} {
+		if _, err := parseUnitStatus(invalid); err == nil {
+			t.Fatal("invalid PID state accepted")
+		}
+	}
+}
+
+func TestInstallerCommandOutputLimitDuringCopy(t *testing.T) {
+	var out cappedOutput
+	// os/exec copies pipe output with io.Copy, which can bypass Write when
+	// the destination implements io.ReaderFrom.
+	source := strings.NewReader(strings.Repeat("x", 4097))
+	if n, err := io.Copy(&out, io.LimitReader(source, 4096)); n != 4096 || err != nil || out.exceeded {
+		t.Fatal("bounded command output rejected")
+	}
+	if _, err := io.Copy(&out, io.LimitReader(source, 1)); !errors.Is(err, ErrOperation) || !out.exceeded || len(out.String()) != 4096 {
+		t.Fatal("command output exceeded buffer limit")
 	}
 }

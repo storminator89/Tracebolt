@@ -2,13 +2,18 @@ using System;
 using System.IO;
 using Microsoft.Win32.SafeHandles;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Security.Principal;
 using System.Text.Json;
 
 namespace Tracebolt.Installer;
 
+internal sealed class ElevatedSetupException : UnauthorizedAccessException { }
+internal sealed class CoreAccessException : UnauthorizedAccessException { }
+
 // Developer distribution only. Never load an app-local native library from
 // this unpackaged directory under an elevated administrator token.
+
 internal sealed class SetupBridge
 {
     private const string LibraryName = "Tracebolt.Setup.Core.dll";
@@ -27,14 +32,22 @@ internal sealed class SetupBridge
         // WindowsPrincipal needs to duplicate a primary token for the role check.
         using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query | TokenAccessLevels.Duplicate);
         if (!GetTokenInformation(identity.AccessToken, TokenElevation, out uint elevated, sizeof(uint), out uint returned) ||
-            returned != sizeof(uint) || elevated != 0 ||
+            returned != sizeof(uint) || elevated > 1)
+            throw new SecurityException();
+        if (elevated != 0 ||
             new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-            throw new UnauthorizedAccessException();
+            throw new ElevatedSetupException();
         string library = Path.Combine(AppContext.BaseDirectory, LibraryName);
         // Keep the loaded Go runtime alive for the lifetime of the process.
         IntPtr module = LoadLibraryExW(library, IntPtr.Zero, 0x00000100 | 0x00000800);
         if (module == IntPtr.Zero)
+        {
+            // Access denied, elevation required, privilege not held, policy block.
+            // None are a reason to run the development bridge as administrator.
+            if (Marshal.GetLastPInvokeError() is 5 or 740 or 1314 or 1260)
+                throw new CoreAccessException();
             throw new DllNotFoundException();
+        }
         _exchange = Marshal.GetDelegateForFunctionPointer<ExchangeNative>(
             NativeLibrary.GetExport(module, "TBSetupExchange"));
     }
@@ -48,7 +61,7 @@ internal sealed class SetupBridge
     // Use only the app-local absolute load directory and System32 for the
     // dependencies of this specific library, never a process working directory.
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern IntPtr LoadLibraryExW(string path, IntPtr reserved, uint flags);
 
     internal SetupReply Exchange<T>(T request)

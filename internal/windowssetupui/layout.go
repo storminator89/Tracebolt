@@ -104,9 +104,9 @@ func layoutForClient(width, height, dpi int, p page, httpTest bool, automaticRen
 	bodyTop := top + 78
 	bodyBottom := noteY - gap
 	l := map[int]box{
-		idStep:       {left, top + 5, contentWidth - 148, 20},
+		idStep:       {left + 40, top + 5, contentWidth - 188, 20},
 		idProvenance: {right - 132, top, 132, 30},
-		idHeading:    {left, top + 36, contentWidth, 34},
+		idHeading:    {left, top + 40, contentWidth, 34},
 		idDivider:    {left, noteY - 5, contentWidth, 2},
 		idNote:       {left, noteY, contentWidth, 34},
 		idCancel:     {right - 100, buttonsY, 100, actionHeight},
@@ -117,11 +117,14 @@ func layoutForClient(width, height, dpi int, p page, httpTest bool, automaticRen
 	case pageInput:
 		// The chooser is adjacent to its instruction and filename, not pinned
 		// to the bottom of the window. Extra height never stretches the copy.
-		l[idInputText] = box{left, bodyTop, contentWidth, 38}
-		fileY := bodyTop + 38 + 16
+		// Use the spare height here to separate the title from the step bar.
+		l[idHeading] = box{left, top + 52, contentWidth, 34}
+		bodyTop += 12
+		l[idInputText] = box{left, bodyTop, contentWidth, 22}
+		fileY := bodyTop + 22 + 16
 		l[idChoose] = box{left, fileY, 144, 38}
 		l[idSelectedFile] = box{left + 144 + 12, fileY + 2, contentWidth - 144 - 12, 34}
-		l[idReadAdmin] = box{left, fileY + 38 + 16, contentWidth, 34}
+		l[idReadAdmin] = box{left + 16, fileY + 38 + 30, contentWidth - 32, 22}
 		l[idUninstall] = box{left, buttonsY, 164, actionHeight}
 	case pageReview:
 		l[idDetails] = box{left, buttonsY, 164, actionHeight}

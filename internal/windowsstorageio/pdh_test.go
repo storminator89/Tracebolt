@@ -92,6 +92,8 @@ func TestFunctionAndCounterStatusBothRequired(t *testing.T) {
 	}{
 		{"denied", pdhAccessDenied, 0, 9, ErrDenied.Error()},
 		{"win32 denied", 5, 0, 9, ErrDenied.Error()},
+		{"privilege not held", 1314, 0, 9, ErrDenied.Error()},
+		{"elevation required", 740, 0, 9, ErrDenied.Error()},
 		{"missing object", pdhNoObject, 0, 9, ErrMissing.Error()},
 		{"missing instance output", pdhInvalidData, pdhNoInstance, 9, ErrMissing.Error()},
 		{"success missing", 0, pdhNoInstance, 9, ErrMissing.Error()},

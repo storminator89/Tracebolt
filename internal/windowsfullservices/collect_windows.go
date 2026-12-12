@@ -5,6 +5,7 @@ package windowsfullservices
 import (
 	"context"
 	"errors"
+	"localrmm/internal/windowsaccess"
 	"runtime"
 	"time"
 	"unsafe"
@@ -28,7 +29,7 @@ func Collect(ctx context.Context) (Capture, error) {
 	manager, e := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_ENUMERATE_SERVICE)
 	if e != nil {
 		reason := "unavailable"
-		if errors.Is(e, windows.ERROR_ACCESS_DENIED) {
+		if windowsaccess.Denied(e) {
 			reason = "access_denied"
 		}
 		at := time.Now().UTC()
@@ -44,7 +45,7 @@ func Collect(ctx context.Context) (Capture, error) {
 		var needed, count uint32
 		e := windows.EnumServicesStatusEx(manager, windows.SC_ENUM_PROCESS_INFO, windows.SERVICE_WIN32, windows.SERVICE_STATE_ALL, &buf[0], uint32(len(buf)), &needed, &count, &resume, nil)
 		if e != nil && !errors.Is(e, windows.ERROR_MORE_DATA) {
-			if errors.Is(e, windows.ERROR_ACCESS_DENIED) {
+			if windowsaccess.Denied(e) {
 				return enumerationPage{}, ErrDenied
 			}
 			return enumerationPage{}, ErrUnavailable

@@ -58,6 +58,32 @@ function Assert-RejectedUnchanged([string]$Directory, [string]$Executable) {
     }
 }
 try {
+    Assert-TraceboltServiceAbsent 1060
+    foreach ($denial in 5,740,1314) {
+        $message = ''
+        try { Assert-TraceboltServiceAbsent $denial } catch { $message = $_.Exception.Message }
+        Assert ($message -like 'Windows denied the service query*') 'Missing service permission was mistaken for absence.'
+    }
+    foreach ($code in @(0,5,1072,1722,-1,$null,'1060')) {
+        $rejected = $false
+        try { Assert-TraceboltServiceAbsent $code } catch { $rejected = $true }
+        Assert $rejected 'An existing or unconfirmed service was treated as absent.'
+    }
+    Assert ((Get-TraceboltEnrollmentMode @{}) -ceq 'auto') 'Automatic onboarding default changed.'
+    Assert ((Get-TraceboltEnrollmentMode @{InvitationBootstrap='public.json'}) -ceq 'invitation') 'Invitation mode was lost.'
+    Assert ((Get-TraceboltEnrollmentMode @{CredentialDirectory='identity'; AgentId='agent'; FreshApprovedIdentity=$true}) -ceq 'preprovided') 'Preprovided mode was lost.'
+    foreach ($case in @(
+        @{InvitationBootstrap=''}, @{CredentialDirectory=$null}, @{AgentOrigin=' '}, @{AgentId=''},
+        @{AgentId='agent'}, @{FreshApprovedIdentity=$true}, @{CredentialDirectory='identity'; AgentId='agent'},
+        @{CredentialDirectory='identity'; FreshApprovedIdentity=$true},
+        @{InvitationBootstrap='public.json'; FreshApprovedIdentity=$true},
+        @{InvitationBootstrap='public.json'; AgentId='agent'},
+        @{InvitationBootstrap='public.json'; CredentialDirectory='identity'; AgentId='agent'; FreshApprovedIdentity=$true}
+    )) {
+        $rejected = $false
+        try { $null = Get-TraceboltEnrollmentMode $case } catch { $rejected = $true }
+        Assert $rejected 'Ambiguous installer options selected an enrollment mode.'
+    }
     # Compile only our reviewed interop source; no Win32 method is called here.
     Initialize-TraceboltInstallerType
     foreach ($case in @(
@@ -70,6 +96,14 @@ try {
         Assert (!$diagnostic.Contains($case[0])) 'ACL diagnostic disclosed a raw principal.'
     }
     $root = New-FixturePackage
+    Push-Location -LiteralPath $root
+    try {
+        $expected = Join-Path $root 'Install-Tracebolt.ps1'
+        Assert ((Assert-TraceboltPlainPath './Install-Tracebolt.ps1') -ceq $expected) 'Relative input ignored the PowerShell working directory.'
+        $rejected = $false
+        try { $null = Assert-TraceboltPlainPath 'Env:PATH' } catch { $rejected = $true }
+        Assert $rejected 'Non-filesystem input was accepted.'
+    } finally { Pop-Location }
     $before = Get-Snapshot $root
     for ($i = 0; $i -lt 2; $i++) {
         $lock = Open-TraceboltPackage (Join-Path $root 'tracebolt-windows-agent.exe') $root

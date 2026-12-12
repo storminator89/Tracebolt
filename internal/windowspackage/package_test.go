@@ -160,7 +160,7 @@ func TestProvisionRejectsInputsWithoutNativeCalls(t *testing.T) {
 	}
 }
 func TestProvisionCancellationAtEveryBoundary(t *testing.T) {
-	steps := []string{"fresh", "program-files", "program-data", "setup-directory", "service-file", "bootstrap-file", "manifest-file", "verify"}
+	steps := []string{"open", "fresh", "program-files", "program-data", "setup-directory", "service-file", "bootstrap-file", "manifest-file", "verify"}
 	for _, step := range steps {
 		t.Run(step, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
@@ -173,6 +173,23 @@ func TestProvisionCancellationAtEveryBoundary(t *testing.T) {
 			}
 			if fake.events[len(fake.events)-2] != step || fake.events[len(fake.events)-1] != "close" {
 				t.Fatal("continued after cancellation", fake.events)
+			}
+		})
+	}
+}
+func TestPreflightInterruptedChecksNeverConfirmFreshness(t *testing.T) {
+	for _, step := range []string{"open", "fresh", "close"} {
+		t.Run(step, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			fake := &fakeSession{cancel: cancel, cancelAfter: step}
+			err := preflightWith(ctx, fake.open)
+			want := []string{"open", "fresh", "close"}
+			if step == "open" {
+				want = []string{"open", "close"}
+			}
+			if Code(err) != "cancelled" || !reflect.DeepEqual(fake.events, want) {
+				t.Fatalf("interrupted preflight returned %v after %v", err, fake.events)
 			}
 		})
 	}

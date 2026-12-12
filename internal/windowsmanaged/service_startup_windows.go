@@ -5,6 +5,7 @@ package windowsmanaged
 import (
 	"context"
 	"errors"
+	"localrmm/internal/windowsaccess"
 	"runtime"
 	"unsafe"
 
@@ -34,7 +35,7 @@ func serviceStartupNativeReader(ctx context.Context) (ServiceStartupReader, func
 }
 
 func serviceStartupNativeError(err error) error {
-	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+	if windowsaccess.Denied(err) {
 		return ErrServiceStartupDenied
 	}
 	return ErrServiceStartupUnavailable

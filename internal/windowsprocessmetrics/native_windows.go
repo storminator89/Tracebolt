@@ -4,8 +4,8 @@ package windowsprocessmetrics
 
 import (
 	"context"
-	"errors"
 	"golang.org/x/sys/windows"
+	"localrmm/internal/windowsaccess"
 	"runtime"
 	"unsafe"
 )
@@ -56,13 +56,15 @@ func nativeError(e error) error {
 	if e == nil {
 		return nil
 	}
-	if errors.Is(e, windows.ERROR_ACCESS_DENIED) {
+	if windowsaccess.Denied(e) {
 		return ErrDenied
 	}
 	return ErrUnavailable
 }
-func readNative(ctx context.Context, pid uint32) reading { return readNativeUsing(ctx, pid, systemAPI) }
-func readNativeUsing(ctx context.Context, pid uint32, api nativeAPI) (r reading) {
+func readNative(ctx context.Context, pid uint32, inventoryTicks uint64) reading {
+	return readNativeUsing(ctx, pid, inventoryTicks, systemAPI)
+}
+func readNativeUsing(ctx context.Context, pid uint32, inventoryTicks uint64, api nativeAPI) (r reading) {
 	if e := ctx.Err(); e != nil {
 		return reading{CPUErr: e, MemoryErr: e}
 	}
@@ -77,6 +79,9 @@ func readNativeUsing(ctx context.Context, pid uint32, api nativeAPI) (r reading)
 	}
 	r.Creation, r.Kernel, r.User, e = api.times(h)
 	r.CPUErr = nativeError(e)
+	if e = r.identityError(inventoryTicks); e != nil {
+		return reading{CPUErr: e, MemoryErr: e}
+	}
 	if e = ctx.Err(); e != nil {
 		r.MemoryErr = e
 		return r

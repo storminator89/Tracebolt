@@ -4,6 +4,7 @@ package windowsstorage
 
 import (
 	"context"
+	"localrmm/internal/windowsaccess"
 	"runtime"
 	"syscall"
 	"unicode/utf16"
@@ -55,9 +56,10 @@ func hrError(hr uintptr) error {
 	if int32(uint32(hr)) >= 0 {
 		return nil
 	}
-	switch uint32(hr) {
-	case 0x80070005, 0x80041003:
+	if windowsaccess.HRESULTDenied(uint32(hr)) {
 		return ErrDenied
+	}
+	switch uint32(hr) {
 	case 0x8004100e, 0x80041010, 0x80040154:
 		return ErrUnsupported
 	default:

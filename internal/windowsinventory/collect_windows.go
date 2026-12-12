@@ -209,8 +209,7 @@ func (nativeProvider) software(ctx context.Context) result[Software] {
 			continue
 		}
 		if err != nil {
-			r.complete = false
-			r.err = err
+			r.recordFailure(err)
 			continue
 		}
 		for index := uint32(0); ; index++ {
@@ -233,14 +232,12 @@ func (nativeProvider) software(ctx context.Context) result[Software] {
 				break
 			}
 			if err != nil {
-				r.complete = false
-				r.err = err
+				r.recordFailure(err)
 				break
 			}
 			sub, err := registry.OpenKey(key, windows.UTF16ToString(name[:length]), registry.QUERY_VALUE|view.flag)
 			if err != nil {
-				r.complete = false
-				r.err = err
+				r.recordFailure(err)
 				continue
 			}
 			display, displayErr := registryString(sub, "DisplayName")
@@ -248,7 +245,9 @@ func (nativeProvider) software(ctx context.Context) result[Software] {
 			publisher, publisherErr := registryString(sub, "Publisher")
 			sub.Close()
 			if displayErr != nil || versionErr != nil || publisherErr != nil {
-				r.complete = false
+				r.recordFailure(displayErr)
+				r.recordFailure(versionErr)
+				r.recordFailure(publisherErr)
 				continue
 			}
 			if display == "" {

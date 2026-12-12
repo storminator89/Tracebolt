@@ -48,7 +48,7 @@ export function WindowsPairing({ config, refreshing, onCheck }: {
         <div className="windows-task">
             <FolderOpen aria-hidden="true" size={20}/>
             <div><h3>{de ? 'Öffne Tracebolt Setup auf dem PC' : 'Open Tracebolt Setup on the PC'}</h3>
-            <p>{de ? 'Speichere die Datei im selben Ordner wie Setup. Falls Setup sie nicht erkennt, wähle sie über „Choose file“ aus.' : 'Save the file next to Setup. If Setup doesn’t find it, select it with “Choose file”.'}</p></div>
+            <p>{de ? 'Datei neben Setup speichern oder über „Choose file“ auswählen.' : 'Save the file beside Setup or select “Choose file”.'}</p></div>
         </div>
         <div className="windows-task">
             <ShieldCheck aria-hidden="true" size={20}/>
@@ -57,7 +57,7 @@ export function WindowsPairing({ config, refreshing, onCheck }: {
         </div>
         <WindowsTrust config={config}/>
         <div className="windows-wait">
-            <span role="status">{de ? 'Warte auf diesen PC. Der Gerätevergleich öffnet sich hier automatisch.' : 'Waiting for this PC. Device comparison will open here automatically.'}</span>
+            <span role="status">{de ? 'Warte auf diesen PC …' : 'Waiting for this PC…'}</span>
             <button type="button" className="button" onClick={onCheck} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : ''} aria-hidden="true"/>{de ? 'Jetzt prüfen' : 'Check now'}</button>
         </div>
     </div>;

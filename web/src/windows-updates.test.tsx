@@ -187,10 +187,14 @@ describe('Updates share the existing private resource and expiry', () => {
         fireEvent.click(screen.getByRole('tab', { name: de ? 'Geräteprofil' : 'Device profile' }));
         const scope = screen.getByText(de ? /Die Abdeckung hängt von lokalen APIs/ : /Coverage depends on the local APIs/);
         expect(scope).not.toBeVisible();
-        fireEvent.click(screen.getByText(de ? 'Geräteprofil & technische Details' : 'Device profile & technical details', { selector: 'summary' }));
+        fireEvent.click(screen.getByText(de ? 'Technische Details' : 'Technical details', { selector: 'summary' }));
         expect(scope).toBeVisible();
     });
     it('keeps filters for a same-generation reread but clears them on changed generation/grant/capture and tab departure', async () => {
+        // All rereads return the same manager time. Keep both local clocks
+        // fixed so slow rendering cannot trigger the replay guard.
+        vi.useFakeTimers();
+        vi.setSystemTime(windowsNow);
         vi.mocked(request).mockResolvedValue(windowsUpdatesView(61)); render(<Harness/>); await ready();
         fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Synthetic' } }); fireEvent.change(screen.getByRole('combobox'), { target: { value: 'title-desc' } }); fireEvent.click(screen.getByRole('button', { name: 'Next page' })); refresh(); expect(screen.queryByRole('table')).toBeNull(); await flush(); expect(screen.getByRole('searchbox')).toHaveValue('Synthetic'); expect(screen.getByRole('combobox')).toHaveValue('title-desc'); expect(screen.getByText('Page 2 of 3')).toBeVisible();
         for (const kind of ['generation', 'grant', 'capture']) { const v = windowsUpdatesView(61); if (kind === 'generation') v.snapshot!.generationId = v.updates.generationId = `sample_${'b'.repeat(32)}`; if (kind === 'grant') v.updates.grantId = 'e'.repeat(32); if (kind === 'capture') v.snapshot!.collectedAt = v.updates.collectedAt = '2026-10-07T12:00:01Z'; vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(screen.getByRole('searchbox')).toHaveValue(''); expect(screen.getByRole('combobox')).toHaveValue('title-asc'); expect(screen.getByText('Page 1 of 3')).toBeVisible(); fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'private filter' } }); }

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"localrmm/internal/windowsaccess"
 	"net/url"
 	"strings"
 	"unicode"
@@ -334,8 +335,6 @@ func validTrust(t TrustPreview) bool {
 	return true
 }
 
-const publicFileLocation = "Use a regular file up to 64 KiB on a fixed or removable local drive. Copy from CD/DVD or a network share first; links and reparse points are not accepted. Wrong Downloads folder after UAC? Enter the full local path to the public JSON."
-
 // Public file selection errors never include original paths or profile bytes.
 var (
 	ErrPublicFileBusy       = errors.New("public bootstrap file in use")
@@ -348,7 +347,7 @@ func publicFileError(err error) error {
 	switch {
 	case errors.Is(err, ErrPublicFileBusy) || isPublicFileBusy(err):
 		return ErrPublicFileBusy
-	case errors.Is(err, fs.ErrPermission):
+	case windowsaccess.Denied(err):
 		return fs.ErrPermission
 	case errors.Is(err, fs.ErrNotExist):
 		return fs.ErrNotExist
@@ -443,28 +442,29 @@ func writeTrustValues(b *strings.Builder, t TrustPreview) {
 // values the operator must independently verify. Details exposes the unchanged
 // complete profile, exact data categories, and optional-risk disclosures.
 func reviewScreenText(c Config, t TrustPreview, readAdmin, details bool) string {
-	if !readAdmin || details {
-		return reviewText(reviewProfile(c, readAdmin), t)
-	}
-	var b strings.Builder
-	b.WriteString("Read admin · 21 read scopes\r\n")
-	b.WriteString("Device, software, network, storage, security, users and event history. Identifiers and selected messages may contain personal data or secrets.\r\n")
-	if t.HTTPTest {
-		b.WriteString("Isolated HTTP test: invitation and telemetry are plaintext. Manager replies can be forged.\r\n")
-	}
-	if t.AutomaticRenewal {
-		b.WriteString("Optional renewal: seven-day certificates for the same identity and key.\r\n")
-	}
-	b.WriteString("\r\nVerify with your manager operator\r\n")
-	writeTrustValues(&b, t)
-	return b.String()
+	return reviewText(reviewPresentation(c, readAdmin, details), t)
 }
 
 func reviewText(c Config, t TrustPreview) string {
 	var b strings.Builder
-	b.WriteString("PUBLIC TRUST COMPARISON\r\n")
+	if c.concise {
+		b.WriteString("Read admin · 21 read scopes\r\n")
+		b.WriteString("Identifiers and selected messages may contain personal data or secrets.\r\n")
+		if t.HTTPTest {
+			b.WriteString("Isolated HTTP test: invitation and telemetry are plaintext. Manager replies can be forged.\r\n")
+		}
+		if t.AutomaticRenewal {
+			b.WriteString("Optional renewal: seven-day certificates for the same identity and key.\r\n")
+		}
+		b.WriteString("\r\nVerify with your manager operator\r\n")
+	} else {
+		b.WriteString("PUBLIC TRUST COMPARISON\r\n")
+	}
 	writeTrustValues(&b, t)
-	b.WriteString("\r\nIndependently compare every value above with your authorized manager operator before checking the trust box. This does not replace the later device fingerprint comparison and manager approval.\r\n\r\n")
+	b.WriteString("\r\n")
+	if !c.concise {
+		b.WriteString("Independently compare every value above with your authorized manager operator before checking the trust box. This does not replace the later device fingerprint comparison and manager approval.\r\n\r\n")
+	}
 	if t.HTTPTest {
 		b.WriteString("ISOLATED HTTP TEST: SEPARATE RISK APPROVAL REQUIRED\r\n")
 		b.WriteString(strings.ReplaceAll(strings.ReplaceAll(c.HTTPDisclosure, "\r\n", "\n"), "\n", "\r\n"))
@@ -476,12 +476,11 @@ func reviewText(c Config, t TrustPreview) string {
 		b.WriteString("\r\n\r\n")
 	}
 	b.WriteString(strings.ReplaceAll(strings.ReplaceAll(c.Disclosure, "\r\n", "\n"), "\n", "\r\n"))
-	if t.AutomaticPairing {
-		b.WriteString("\r\n\r\nSERVICE AND IDENTITY\r\nSetup creates a protected, persistent device identity and a LocalService Windows service. Startup stays disabled until activation and scope verification. Setup then enables automatic startup and requests Start.\r\n\r\nNo invitation token is needed. Compare both device values here and in the dashboard before approving this PC. Cancel may leave changes. Existing state is never adopted or reset.")
+	if c.concise {
 		return b.String()
 	}
-	if c.concise {
-		b.WriteString("\r\n\r\nSERVICE AND IDENTITY\r\nInstall a LocalService Windows service with protected files and a persistent device identity. Startup stays disabled until manager approval and all selected grants are verified; Setup then enables automatic startup and requests Start.\r\n\r\nEnter the invitation only in the separate hidden-input console. Compare the device fingerprint and approve it in the manager. Keep both windows open until Setup finishes.\r\n\r\nCancel may leave durable changes for inspection. Existing state is never adopted or reset.")
+	if t.AutomaticPairing {
+		b.WriteString("\r\n\r\nSERVICE AND IDENTITY\r\nSetup creates a protected, persistent device identity and a LocalService Windows service. Startup stays disabled until activation and scope verification. Setup then enables automatic startup and requests Start.\r\n\r\nNo invitation token is needed. Compare both device values here and in the dashboard before approving this PC. Cancel may leave changes. Existing state is never adopted or reset.")
 		return b.String()
 	}
 	b.WriteString("\r\n\r\nSERVICE AND IDENTITY\r\nInstall a Windows service running as LocalService with its own service SID, protected local files and persistent device identity. The fresh coordinator keeps startup disabled until that identity is activated and all selected exact grants are verified; it then configures automatic startup and requests Start. Existing services, identities, grants or setup state block this fresh installer. No upgrade or recovery is performed.\r\n\r\nA separate local console will request the invitation with input hidden. Never paste the invitation into this wizard, a file, command line, environment variable or log. When the console shows the public device identity, compare it with the pending device and approve it separately in your manager dashboard while setup waits. Keep both windows open until the operation finishes. This wizard does not open a browser.\r\n\r\nCancellation after Install may leave durable changes. Existing files, identity and state are retained for inspection; cancellation is not rollback. HTTPS is the default. No transport downgrade or fallback is performed. An explicitly marked HTTP-test bootstrap requires its own plaintext-risk acknowledgement.")

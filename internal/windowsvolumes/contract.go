@@ -150,6 +150,10 @@ func Validate(s Snapshot) error {
 	if int(s.ObservedCount) > len(s.Rows) && !s.Truncated {
 		return ErrInvalid
 	}
+	// Reaching the cap prevents an extra Next call to prove exhaustion.
+	if s.CountExact && s.ObservedCount == MaxNativeRows {
+		return ErrInvalid
+	}
 	switch s.Quality {
 	case "observed":
 		if !s.Complete || s.Truncated || !s.CountExact || s.Reason != "" || int(s.ObservedCount) != len(s.Rows) {
@@ -230,29 +234,53 @@ func FitBudget(s Snapshot, maxBytes int) (Snapshot, error) {
 	if Validate(s) != nil || maxBytes <= 0 {
 		return Snapshot{}, ErrInvalid
 	}
-	if maxBytes > MaxBytes {
-		maxBytes = MaxBytes
-	}
 	s.Rows = append([]Volume{}, s.Rows...)
-	for {
-		b, e := json.Marshal(s)
-		if e != nil {
-			return Snapshot{}, ErrInvalid
-		}
-		if len(b) <= maxBytes {
-			if Validate(s) != nil {
-				return Snapshot{}, ErrInvalid
-			}
-			return s, nil
-		}
+	return fitRows(s, min(maxBytes, MaxBytes))
+}
+
+func (s *Snapshot) markTruncated() {
+	s.Complete = false
+	s.Truncated = true
+	if s.Reason == "" {
+		s.Quality = "bounded"
+	}
+}
+
+func fitRows(s Snapshot, maxBytes int) (Snapshot, error) {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return Snapshot{}, ErrInvalid
+	}
+	if len(raw) > maxBytes {
 		if len(s.Rows) == 0 {
 			return Snapshot{}, ErrInvalid
 		}
+		// The first omission may change the coverage fields. After that, each
+		// trim removes only the last encoded row and its preceding comma.
+		s.markTruncated()
 		s.Rows = s.Rows[:len(s.Rows)-1]
-		s.Complete = false
-		s.Truncated = true
-		if s.Reason == "" {
-			s.Quality = "bounded"
+		raw, err = json.Marshal(s)
+		if err != nil {
+			return Snapshot{}, ErrInvalid
+		}
+		for size := len(raw); size > maxBytes; {
+			n := len(s.Rows)
+			if n == 0 {
+				return Snapshot{}, ErrInvalid
+			}
+			row, err := json.Marshal(s.Rows[n-1])
+			if err != nil {
+				return Snapshot{}, ErrInvalid
+			}
+			size -= len(row)
+			if n > 1 {
+				size--
+			}
+			s.Rows = s.Rows[:n-1]
 		}
 	}
+	if err := Validate(s); err != nil {
+		return Snapshot{}, err
+	}
+	return s, nil
 }

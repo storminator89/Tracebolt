@@ -22,9 +22,8 @@ CORE = "Tracebolt.Setup.Core.dll"
 HOST = "Tracebolt.Installer.Dev"
 WARNING = "README-DEVELOPMENT.txt"
 EVIDENCE = "TRACEBOLT-DEV-BUILD.json"
-REQUIRED = {HOST + s for s in (".exe", ".dll", ".deps.json", ".runtimeconfig.json")} | {
-    "Microsoft.UI.Xaml.dll", "coreclr.dll",
-}
+NATIVE_RUNTIME = {"Microsoft.UI.Xaml.dll", "coreclr.dll", "hostfxr.dll", "hostpolicy.dll"}
+REQUIRED = {HOST + s for s in (".exe", ".dll", ".deps.json", ".runtimeconfig.json")} | NATIVE_RUNTIME
 PUBLISH_ROLES = {name.casefold(): name for name in REQUIRED}
 ARCHES = {"win-x64": (0x8664, "AMD64"), "win-arm64": (0xAA64, "ARM64")}
 SHADOWS = {name.casefold() for name in (CORE, "Tracebolt.Setup.Core.h", WARNING, EVIDENCE, HOST + ".exe.manifest")}
@@ -143,8 +142,9 @@ def publish_files(directory: Path) -> tuple[list[tuple[str, Path]], list[str]]:
                 need(total <= MAX_PACKAGE, "The publish tree exceeds the development package size limit.")
                 files.append((rel, path))
     files.sort()
-    need(PUBLISH_ROLES.keys() <= {name.casefold() for name, _ in files},
-         "Publish output is missing the WinUI host, managed app, or self-contained runtime.")
+    missing = PUBLISH_ROLES.keys() - {name.casefold() for name, _ in files}
+    need(not missing, "Publish output is missing required WinUI or self-contained runtime files: " +
+         ", ".join(sorted(PUBLISH_ROLES[key] for key in missing)))
     return files, sorted(empty)
 
 
@@ -271,7 +271,7 @@ class PE:
                 self.map(address, 1)
         self.check(tb_exports == [b"TBSetupExchange"], "does not contain exactly the expected TBSetupExchange ABI")
 
-    def managed_resources(self) -> dict | None:
+    def managed_resources(self, machine: int) -> dict | None:
         rva, size = self.directory(14)
         # WinExe compiles a managed entry-point assembly even when the apphost
         # gives the assembly a .dll filename. Only native DLLs require the
@@ -280,6 +280,13 @@ class PE:
         cli = self.map(rva, size)
         header_size, = struct.unpack_from("<I", self.data, cli)
         self.check(72 <= header_size <= size, "has an invalid CLR assembly header size")
+        # A platform-specific WinExe must match the apphost. AnyCPU is stored
+        # as PE32/I386 with IL-only code and no 32-bit runtime requirement.
+        flags, = struct.unpack_from("<I", self.data, cli + 16)
+        il_only, requires_32bit = 0x1, 0x2
+        any_cpu = not self.pe64 and self.machine == 0x14C and bool(flags & il_only)
+        self.check(not (flags & requires_32bit) and (any_cpu or (self.pe64 and self.machine == machine)),
+                   "does not match the host architecture")
         meta_rva, meta_size = struct.unpack_from("<II", self.data, cli + 8)
         self.check(meta_size >= 16, "has no bounded CLR metadata")
         offset = self.map(meta_rva, meta_size)
@@ -368,8 +375,8 @@ def assemble(publish: Path, core: Path, output: Path, rev: str, rid: str, builde
                     host.native(machine, dll=False)
                     host.as_invoker()
                 elif role == HOST + ".dll":
-                    managed = PE(data, "WinUI managed assembly").managed_resources()
-                elif role in ("Microsoft.UI.Xaml.dll", "coreclr.dll"):
+                    managed = PE(data, "WinUI managed assembly").managed_resources(machine)
+                elif role in NATIVE_RUNTIME:
                     PE(data, role).native(machine, dll=True)
                 elif role == HOST + ".deps.json":
                     runtime = read_json(data, "Managed dependency manifest").get("runtimeTarget")

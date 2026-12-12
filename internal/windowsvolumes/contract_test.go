@@ -258,3 +258,95 @@ func TestUnknownTypeNeverHasCapacity(t *testing.T) {
 		t.Fatal("denied type query must remain representable")
 	}
 }
+
+type reverseCursor struct {
+	fakeCursor
+	probed []string
+}
+
+func (f *reverseCursor) Next(context.Context) (string, error) {
+	if f.index >= f.count {
+		return "", io.EOF
+	}
+	f.index++
+	return guid(f.count + 1 - f.index), nil
+}
+
+func (f *reverseCursor) DriveType(_ context.Context, id string) (string, error) {
+	f.probed = append(f.probed, id)
+	return "fixed", nil
+}
+
+func TestProbeOnlyTransportCandidatesInGUIDOrder(t *testing.T) {
+	f := &reverseCursor{fakeCursor: fakeCursor{count: MaxNativeRows}}
+	s, err := collectUsing(context.Background(), generation(), consent(), consent().SenderBinding, func(context.Context) (cursor, error) { return f, nil }, func() time.Time { return stamp })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.closed || len(f.probed) != MaxRows || f.reads != MaxRows || s.ObservedCount != MaxNativeRows || s.CountExact || !s.Truncated || len(s.Rows) == 0 {
+		t.Fatalf("native bounds or reported coverage incorrect, type calls %d, capacity calls %d", len(f.probed), f.reads)
+	}
+	for i, id := range f.probed {
+		if id != guid(i+1) || i < len(s.Rows) && s.Rows[i].VolumeID != id {
+			t.Fatalf("unexpected probe order at index %d", i)
+		}
+	}
+	s.CountExact = true
+	if Validate(s) == nil {
+		t.Fatal("accepted exact volume count at native cap")
+	}
+}
+
+func TestFitBudgetKeepsLargestPrefixAtByteBoundary(t *testing.T) {
+	for _, nextErr := range []error{nil, ErrDenied} {
+		s := collectFake(t, &fakeCursor{count: 12, nextErr: nextErr})
+		for n := 0; n <= len(s.Rows); n++ {
+			want := s
+			if n < len(s.Rows) {
+				want.Rows = s.Rows[:n]
+				want.Truncated = true
+				want.Complete = false
+				if nextErr == nil {
+					want.Quality = "bounded"
+				}
+			}
+			raw, _ := json.Marshal(want)
+			got, err := FitBudget(s, len(raw))
+			if err != nil || len(got.Rows) != n || got.Reason != want.Reason || got.Quality != want.Quality {
+				t.Fatalf("exact budget for %d rows: %v, got %d", n, err, len(got.Rows))
+			}
+			got, err = FitBudget(s, len(raw)-1)
+			if n == 0 && err == nil || n > 0 && (err != nil || len(got.Rows) != n-1) {
+				t.Fatalf("short budget for %d rows: %v, got %d", n, err, len(got.Rows))
+			}
+		}
+	}
+}
+
+type unknownCursor struct{ fakeCursor }
+
+func (f *unknownCursor) DriveType(context.Context, string) (string, error) {
+	return "unknown", nil
+}
+
+func TestUnknownDriveTypeSkipsCapacityEvenWithoutSourceError(t *testing.T) {
+	f := &unknownCursor{}
+	v := readVolume(context.Background(), f, guid(1))
+	if f.reads != 0 || v.Capacity != nil || v.Quality != "unavailable" || v.Reason != ErrDriveType.Error() {
+		t.Fatalf("unexpected capacity lookup or result for unknown drive type, reads=%d", f.reads)
+	}
+}
+
+func BenchmarkVolumeCollectionAtNativeLimit(b *testing.B) {
+	c := consent()
+	g := generation()
+	now := func() time.Time { return stamp }
+	b.ReportAllocs()
+	for b.Loop() {
+		f := &fakeCursor{count: MaxNativeRows}
+		_, err := collectUsing(context.Background(), g, c, c.SenderBinding, func(context.Context) (cursor, error) { return f, nil }, now)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}

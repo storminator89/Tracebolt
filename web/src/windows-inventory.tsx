@@ -1,3 +1,4 @@
+import { InventoryNavigation, SectionIcon } from './device-explorer';
 import { WindowsContextPanel } from './windows-retained-context';
 import { WindowsUpdateSources } from './windows-account-updates';
 import type { WindowsAccountUpdateAccess } from './windows-account-updates-resource';
@@ -25,6 +26,9 @@ import { InventoryState, inventoryCopy as copy } from './windows-device-overview
 function sectionCount(section: WindowsInventorySection<unknown>, locale: 'en' | 'de', captured = false): string {
     const c = copy[locale];
     if (section.quality === 'denied' || section.quality === 'unavailable') return c[section.quality];
+    if (section.countExact && section.rows.length === section.observedCount) {
+        return `${section.rows.length} ${captured ? c.captured.toLocaleLowerCase(locale) : c.shown}`;
+    }
     return `${section.rows.length} ${captured ? c.captured.toLocaleLowerCase(locale) : c.shown} · ${section.countExact ? '' : `${c.atLeast} `}${section.observedCount} ${c.observed}`;
 }
 function SectionScope({ section, receivedAt }: { section: WindowsInventorySection<unknown>; receivedAt?: string | null }) {
@@ -38,6 +42,27 @@ function SectionScope({ section, receivedAt }: { section: WindowsInventorySectio
     </details>;
 }
 
+const contextGroups = {
+    system: ['resourceContext', 'hardwareContext', 'sessionContext', 'securityPosture', 'securityCoverage'],
+    storage: ['storageContext', 'storageIO'],
+} as const;
+
+function ContextSections({ resource, group }: { resource: WindowsInventoryResource; group: keyof typeof contextGroups }) {
+    const [locale] = useLocale();
+    // Only absent optional sources can collapse. Keep denied, expired and
+    // partially collected sources in place, including their original times.
+    const kinds = contextGroups[group];
+    const visible = kinds.filter(kind => resource[kind] || resource.view?.[kind]);
+    const absent = kinds.filter(kind => !resource[kind] && !resource.view?.[kind]);
+    return <>
+        {visible.map(kind => <WindowsContextPanel key={kind} resource={resource} kind={kind}/>)}
+        {absent.length > 0 && !resource.loading && !resource.error && <details className="windows-inventory-scope">
+            <summary>{locale === 'de' ? 'Nicht gemeldet' : 'Not reported'} · {absent.length}</summary>
+            {absent.map(kind => <WindowsContextPanel key={kind} resource={resource} kind={kind}/>)}
+        </details>}
+    </>;
+}
+
 function WindowsHostname({ resource }: { resource: WindowsInventoryResource }) {
     const [locale] = useLocale(), c = copy[locale], hostname = resource.snapshot?.hostname;
     if (!hostname) return null;
@@ -46,7 +71,7 @@ function WindowsHostname({ resource }: { resource: WindowsInventoryResource }) {
             <h3>{c.hostname}</h3>
             {hostname.quality !== 'healthy' && <span className={`windows-inventory-quality quality-${hostname.quality}`}>{c[hostname.quality]}</span>}
         </div>
-        <p>{hostname.rows[0]?.value ?? (hostname.quality === 'healthy' ? c.empty : c.unknown)}</p>
+        {(hostname.rows.length > 0 || hostname.quality === 'healthy') && <p>{hostname.rows[0]?.value ?? c.empty}</p>}
         <SectionScope section={hostname} receivedAt={resource.view?.receivedAt}/>
     </section>;
 }
@@ -60,9 +85,9 @@ function WindowsInterfaceAddresses({ resource }: { resource: WindowsInventoryRes
     const visible = rows.filter(row => row.some(value => value.toLocaleLowerCase(locale).includes(query.toLocaleLowerCase(locale))));
     return <section aria-label={c.network} className="windows-interface-addresses">
         <div className="windows-inventory-section-header">
-            <h3>{c.network}</h3><span className={`windows-inventory-quality quality-${section.quality}`}>{c[section.quality]}</span>
+            <h3>{c.network}</h3><span className={section.quality === 'healthy' ? 'sr-only' : `windows-inventory-quality quality-${section.quality}`}>{c[section.quality]}</span>
         </div>
-        {(section.quality === 'healthy' || section.quality === 'partial') && <p className="windows-inventory-count">{sectionCount(section, locale)}</p>}
+        {(section.quality === 'healthy' || section.quality === 'partial') && <p className={section.countExact && !section.truncated ? "sr-only" : "windows-inventory-count"}>{sectionCount(section, locale)}</p>}
         {section.truncated && <p className="windows-inventory-caution">{c.truncated}</p>}
         {rows.length ? <>
             {rows.length > 8 && <label className="windows-inventory-search" htmlFor={id}>{c.search}<input id={id} type="search" value={query} maxLength={256} onChange={event => setQuery(event.target.value)}/></label>}
@@ -118,23 +143,23 @@ export function WindowsInventoryWorkspace({ resource, initialTab, onSelectSectio
     const fullServiceInventory = selected === 'services' && fullServices;
     const legacySection = section && <div>
                 {(fullSoftware || fullServiceInventory) && <InventoryState resource={resource} showRefresh={!fullServiceInventory}/>}
-                <div className="windows-inventory-section-header"><h3>{c[selected]}</h3><span className={`windows-inventory-quality quality-${section.quality}`}>{c[section.quality]}</span></div>
+                <div className="windows-inventory-section-header"><h3>{c[selected]}</h3><span className={section.quality === 'healthy' ? 'sr-only' : `windows-inventory-quality quality-${section.quality}`}>{c[section.quality]}</span></div>
                 {(section.quality === 'healthy' || section.quality === 'partial') && <p className="windows-inventory-count">{sectionCount(section, locale, true)}</p>}{section.truncated && <p className="windows-inventory-caution">{c.truncated}</p>}
                 {selected === 'services' && <WindowsServiceStartupNote resource={resource} locale={locale}/>}
                 {section.rows.length > 0 && snapshot && tableKind ? <WindowsInventoryTable snapshot={snapshot} serviceStartup={resource.serviceStartup} kind={tableKind} locale={locale} controls={tableControls} onChange={setTableControls}/> : <p className="windows-inventory-empty">{section.quality === 'healthy' ? c.empty : c.missing}</p>}
                 <SectionScope section={section} receivedAt={resource.view?.receivedAt}/>
             </div>;
     return <section className="windows-inventory windows-inventory-workspace" aria-label={c.title}>
-        <div className="windows-inventory-navigation">
+        <InventoryNavigation section={selected}><div className="windows-inventory-navigation">
             {overflow.visible && <button type="button" className="device-tab-scroll" disabled={!overflow.previous} onClick={() => browse(-1)} aria-label={locale === 'de' ? 'Vorherige Inventarbereiche anzeigen' : 'Show previous inventory sections'}><ChevronLeft size={17} aria-hidden="true"/></button>}
             <div className="windows-inventory-tabs" role="tablist" aria-label={c.source} ref={listRef}>
                 {tabs.map((key, index) => <button type="button" key={key} id={`${id}-${key}`} role="tab" aria-selected={selected === key} aria-controls={`${id}-panel`} tabIndex={selected === key ? 0 : -1} onClick={() => select(key)} onKeyDown={event => {
                     const next = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
                     if (next !== null) { event.preventDefault(); select(tabs[next]); focus(document.getElementById(`${id}-${tabs[next]}`)); }
-                }}>{c[key]}</button>)}
+                }}><SectionIcon section={key}/>{c[key]}</button>)}
             </div>
             {overflow.visible && <button type="button" className="device-tab-scroll" disabled={!overflow.next} onClick={() => browse(1)} aria-label={locale === 'de' ? 'Weitere Inventarbereiche anzeigen' : 'Show more inventory sections'}><ChevronRight size={17} aria-hidden="true"/></button>}
-        </div>
+        </div></InventoryNavigation>
         <div className="windows-inventory-panel" role="tabpanel" tabIndex={-1} ref={landing} id={`${id}-panel`} aria-labelledby={`${id}-${selected}`}>
             {!fullSoftware && !fullProcesses && !fullServiceInventory && <InventoryState resource={resource} quiet={Boolean(fullServices)}/>}
             {fullServiceInventory && <WindowsFullServicesPanel {...fullServiceInventory} preview={legacySection ?? <InventoryState resource={resource} showRefresh={false}/>} refreshPreview={resource.refresh}/>}
@@ -143,11 +168,7 @@ export function WindowsInventoryWorkspace({ resource, initialTab, onSelectSectio
                 : selected === 'processes' && snapshot && processSample}
             {selected === 'system' && <div className="windows-inventory-source-stack">
                 <WindowsHostname resource={resource}/>
-                <WindowsContextPanel resource={resource} kind="resourceContext"/>
-                <WindowsContextPanel resource={resource} kind="hardwareContext"/>
-                <WindowsContextPanel resource={resource} kind="sessionContext"/>
-                <WindowsContextPanel resource={resource} kind="securityPosture"/>
-                <WindowsContextPanel resource={resource} kind="securityCoverage"/>
+                <ContextSections resource={resource} group="system"/>
             </div>}
             {selected === 'updates' && <div className="windows-inventory-source-stack">
                 <WindowsUpdateSources resource={resource} account={accountUpdates}/>
@@ -156,7 +177,7 @@ export function WindowsInventoryWorkspace({ resource, initialTab, onSelectSectio
                 <WindowsNetworkPanel key={`${fullServices?.deviceId}:${fullServices?.sessionKey}`} resource={resource} context={fullServices}
                     addresses={<WindowsInterfaceAddresses key={`${resource.view?.deviceId}:${snapshot?.generationId}:${snapshot?.collectedAt}`} resource={resource}/>}/>
             </div>}
-            {selected === 'storage' && <div className="windows-inventory-source-stack"><WindowsStoragePanel resource={resource}/><WindowsContextPanel resource={resource} kind="storageContext"/><WindowsContextPanel resource={resource} kind="storageIO"/></div>}
+            {selected === 'storage' && <div className="windows-inventory-source-stack"><WindowsStoragePanel resource={resource}/><ContextSections resource={resource} group="storage"/></div>}
             {!fullServiceInventory && (fullSoftware && legacySection ? <details className="windows-inventory-scope windows-inventory-preview">
                 <summary>{locale === 'de' ? 'Begrenzte Softwarevorschau' : 'Bounded preview · separate source, up to 128 rows'}</summary>{legacySection}
             </details> : legacySection)}

@@ -118,7 +118,7 @@ func nativeSession(ctx context.Context) (result session, err error) {
 				h, err = windowspath.OpenChild(parent.handle, filepath.Base(path), true, windowspath.DirectoryAccess, windowspath.DirectoryShare)
 			}
 			if err != nil {
-				return nil, failure("ancestor-open")
+				return nil, pathFailure("ancestor-open", err)
 			}
 			b := &binding{handle: h, path: path, directory: true, programData: path == layout.ProgramData}
 			s.held = append(s.held, b)
@@ -212,7 +212,7 @@ func (s *nativeState) CheckFresh(ctx context.Context) error {
 		// Only a missing direct child is freshness. A lost parent, denied access,
 		// malformed/reparse object, or any other uncertain result blocks creation.
 		if !missingDirectChild(err) {
-			return failure("absence-unverified")
+			return pathFailure("absence-unverified", err)
 		}
 	}
 	if cancelled(ctx) {
@@ -220,10 +220,46 @@ func (s *nativeState) CheckFresh(ctx context.Context) error {
 	}
 	snapshot, err := windowsservice.Inspect(ctx)
 	if err != nil {
-		return failure("service-inspection")
+		return serviceAccessFailure(err)
 	}
 	if snapshot.Exists {
 		return failure("existing-service")
+	}
+	if cancelled(ctx) {
+		return failure("cancelled")
+	}
+	// Check both target parents before creating the first directory. Request
+	// FILE_ADD_SUBDIRECTORY only on these temporary handles, never ancestors
+	// or the paths used by optional package readers. Re-open by pinned parent.
+	for _, base := range []string{s.layout.ProgramFiles, s.layout.ProgramData} {
+		if cancelled(ctx) {
+			return failure("cancelled")
+		}
+		parent, target := s.directories[filepath.Dir(base)], s.directories[base]
+		if parent == nil || target == nil || parent == target {
+			return failure("path-binding")
+		}
+		const fileAddSubdirectory = 0x0004
+		h, err := windowspath.OpenChild(parent.handle, filepath.Base(base), true, fileAddSubdirectory, windowspath.DirectoryShare)
+		if err != nil {
+			return pathFailure("ancestor-open", err)
+		}
+		id, err := inspectHandle(h, base, true)
+		if windows.CloseHandle(h) != nil {
+			return failure("close-failed")
+		}
+		if err != nil {
+			return err
+		}
+		if id != target.id {
+			return failure("path-binding")
+		}
+	}
+	if cancelled(ctx) {
+		return failure("cancelled")
+	}
+	if err := checkServiceCreationAccess(windows.OpenSCManager, windows.CloseServiceHandle); err != nil {
+		return err
 	}
 	return s.checkBindings(ctx)
 }
@@ -248,7 +284,7 @@ func (s *nativeState) CreateDirectory(ctx context.Context, role objectRole) erro
 	}
 	h, err := windowspath.CreateChild(parent.handle, filepath.Base(path), true, sd)
 	if err != nil {
-		return failure("directory-create")
+		return pathFailure("directory-create", err)
 	}
 	// Retain the create handle before validation. No error removes the object.
 	b := &binding{handle: h, path: path, directory: true, created: true, mask: roleMask(role)}
@@ -288,7 +324,7 @@ func (s *nativeState) WriteFile(ctx context.Context, role objectRole, bytes []by
 	}
 	h, err := windowspath.CreateChild(parent.handle, filepath.Base(path), false, sd)
 	if err != nil {
-		return failure("file-create")
+		return pathFailure("file-create", err)
 	}
 	f := os.NewFile(uintptr(h), "<new package file>")
 	if f == nil {
@@ -314,12 +350,12 @@ func (s *nativeState) WriteFile(ctx context.Context, role objectRole, bytes []by
 		end := min(offset+(1<<20), len(bytes))
 		n, err := f.Write(bytes[offset:end])
 		if err != nil || n != end-offset {
-			return failure("file-write")
+			return pathFailure("file-write", err)
 		}
 		offset = end
 	}
-	if f.Sync() != nil {
-		return failure("file-flush")
+	if err := f.Sync(); err != nil {
+		return pathFailure("file-flush", err)
 	}
 	if err = verifyFile(ctx, f, b); err != nil {
 		return err
@@ -334,7 +370,7 @@ func (s *nativeState) WriteFile(ctx context.Context, role objectRole, bytes []by
 	// the same still-held protected parent. Reject substitution by object ID/hash.
 	pin, err := windowspath.OpenChild(parent.handle, filepath.Base(path), false, windows.GENERIC_READ|windows.READ_CONTROL, windows.FILE_SHARE_READ)
 	if err != nil {
-		return failure("file-pin")
+		return pathFailure("file-pin", err)
 	}
 	b.handle = pin
 	s.held = append(s.held, b)

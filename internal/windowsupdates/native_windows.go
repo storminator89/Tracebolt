@@ -102,11 +102,12 @@ func hrError(hr uintptr) error {
 	}
 	switch uint32(hr) {
 	case 0x80070005, // E_ACCESSDENIED
+		0x80070522, // ERROR_PRIVILEGE_NOT_HELD
+		0x800702e4, // ERROR_ELEVATION_REQUIRED
 		0x80240044: // WU_E_PER_MACHINE_UPDATE_ACCESS_DENIED
 		return ErrDenied
-	default:
-		return ErrUnavailable
 	}
+	return ErrUnavailable
 }
 func openNative(ctx context.Context) (Source, error) {
 	return openWUA(ctx, verifyNativeActivationTrust)

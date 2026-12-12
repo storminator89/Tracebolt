@@ -138,6 +138,41 @@ func TestSnapshotDeadlineIncludesOpenAndReadAndClosesOnce(t *testing.T) {
 		})
 	}
 }
+func TestSnapshotRejectsRollbackWithinCaptureAndLateCancellation(t *testing.T) {
+	for _, lateCancel := range []bool{false, true} {
+		at := testConsent().ChangedAt
+		ctx, cancel := context.WithCancel(context.Background())
+		s := &fixtureSnapshot{rows: []nativeEntry{entry(7, "test.exe")}}
+		s.after = func() {
+			if s.calls == 1 {
+				at = at.Add(2 * time.Second)
+			} else if !lateCancel {
+				// Still later than the start, but earlier than the first read.
+				at = at.Add(-time.Second)
+			}
+		}
+		lastChecks := 0
+		c, e := collectSnapshot(ctx, func(context.Context) (processSnapshot, error) {
+			return s, nil
+		}, func() time.Time {
+			if s.calls == 2 {
+				lastChecks++
+				if lateCancel && lastChecks == 2 {
+					cancel() // During the final timestamp check, after sorting.
+				}
+			}
+			return at
+		})
+		cancel()
+		want := "malformed_source"
+		if lateCancel {
+			want = "canceled"
+		}
+		if !errors.Is(e, ErrUnavailable) || c.Complete || len(c.Rows) != 0 || c.Reason != want || s.closed != 1 {
+			t.Errorf("want %s with no prefix and one close, got %+v, %v, closes=%d", want, c, e, s.closed)
+		}
+	}
+}
 func TestInvalidNativeNameRetainsSnapshotPIDWithoutPathOrGuess(t *testing.T) {
 	cases := [][NativeNameUnits]uint16{{}, {0xD800, 0}, {0xDC00, 0}}
 	var unterminated [NativeNameUnits]uint16

@@ -73,6 +73,9 @@ func (h *linuxHost) path(p string) string {
 	return filepath.Join(h.root, p)
 }
 func (b *LinuxBackend) Inspect(ctx context.Context, r Request) (HostFacts, error) {
+	return b.inspect(ctx, r, false)
+}
+func (b *LinuxBackend) inspect(ctx context.Context, r Request, inTransaction bool) (HostFacts, error) {
 	if b == nil || b.host == nil || ctx == nil || ctx.Err() != nil {
 		return HostFacts{}, ErrPreflight
 	}
@@ -95,6 +98,19 @@ func (b *LinuxBackend) Inspect(ctx context.Context, r Request) (HostFacts, error
 		facts.inspectionStage = []Operation{"preflight_opt_directory", "preflight_etc_directory", "preflight_state_directory", "preflight_unit_directory"}[index]
 		if h.secureDirectory(h.path(p), false) != nil {
 			return facts, ErrPreflight
+		}
+	}
+	// Report existing blockers even in a dry run. Begin repeats these checks
+	// before publishing its own journal under the exclusive lock.
+	dir := h.path(controlDirectory)
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		facts.inspectionStage = "preflight_ownership_state"
+		if err != nil || h.validateControl(dir) != nil {
+			return facts, ErrState
+		}
+		if !inTransaction && !journalAbsent(dir) {
+			facts.inspectionStage = "preflight_begin_journal"
+			return facts, ErrState
 		}
 	}
 	facts.inspectionStage = "preflight_unit_status"
@@ -456,8 +472,7 @@ func (b *LinuxBackend) Begin(ctx context.Context, r Request, p Plan) (result Tra
 		return fail()
 	}
 	checkpoint = "preflight_begin_journal"
-	journalPath := filepath.Join(dir, "transaction.json")
-	if _, e := os.Lstat(journalPath); !os.IsNotExist(e) {
+	if !journalAbsent(dir) {
 		return fail()
 	} // Uncertain prior work needs explicit recovery, never automatic cleanup.
 	checkpoint = "preflight_begin_entropy"
@@ -534,6 +549,19 @@ func (h *linuxHost) ensureControl(dir string) error {
 	} else if !os.IsExist(e) {
 		return ErrState
 	}
+	return h.validateControl(dir)
+}
+
+func journalAbsent(dir string) bool {
+	for _, name := range []string{"transaction.json", "transaction.json.new"} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			return false
+		}
+	}
+	return true
+}
+
+func (h *linuxHost) validateControl(dir string) error {
 	if h.secureDirectory(dir, true) != nil || h.secureFile(filepath.Join(dir, "ownership"), true, 128) != nil {
 		return ErrState
 	}

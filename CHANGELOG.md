@@ -6,6 +6,42 @@ remaining work. Source changes are not automatically included in published asset
 
 ## Current development
 
+The AI assistant adds local fleet queries, peer comparisons and direct entry
+from devices and cases. Operators can review the exact evidence and compare
+a diagnosis, a second opinion and data gaps with citations. LAN deployments
+also surface Health and journal findings alongside the network review.
+
+Windows inventory now skips malformed provider rows and marks the affected
+section as partial. Canceling a capture stops subsequent providers. Large previews
+and process generations use incremental byte accounting while preserving row
+order, the sender's own process sample, original counts and capture times.
+Volume discovery queries capacity only for the first 64 sorted volume IDs.
+Rust Basic rejects inconsistent CPU counter deltas.
+
+Windows Setup shows the selected scope summary during review, checks the service
+image before staging and honors cancellation before service removal steps.
+The dashboard keeps checking for the first Windows report when current data is
+unavailable. The Rust installer rejects ambiguous enrollment options and checks
+for an existing service before staging. WinUI development packages check the
+architecture of the bundled .NET runtime. Linux bootstrap validates public
+inputs earlier, and the installer checks for interrupted transactions and
+verifies the unit's startup policy after starting it.
+
+Windows Setup checks service creation and destination directory permissions
+before writing files. Windows collectors distinguish access denials from
+missing data and preserve readable software entries when access is partial.
+After a manager denies a Windows inventory read, the dashboard clears the
+displayed records and pauses polling until a manual refresh or a change of
+device or session.
+
+The device list now offers a board grouped by status. Switching views keeps
+the current filters and sort order. A device menu opens individual inventory
+sections directly on Windows, Linux and macOS. Optional Windows sources with
+no report share one disclosure. Denied and partial results remain visible.
+
+These changes apply to development source. Published packages and their
+native acceptance records remain unchanged.
+
 Windows Updates has a private [retained-event review](docs/windows-update-history-review.md)
 with title/ID/HRESULT search, exact result/operation filters, inclusive UTC dates
 and twenty-row pages. It uses only existing authorized rows, keeps original

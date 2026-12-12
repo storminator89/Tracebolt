@@ -1,5 +1,34 @@
 # Evidence-grounded AI diagnostics
 
+## AI assistant
+
+Open `#/ai` from the main navigation, a device or a case. Fleet search filters
+the loaded snapshot in the browser. It accepts a single percentage metric,
+comparisons, platform and inventory terms in English or German. Try
+`Windows CPU >= 80%`, `Linux RAM unter 60 %`, `CPU denied` or `Datenlücken`.
+The query stays in component memory. No model is needed for search or comparison.
+A peer median requires at least three other devices of the same platform, source
+and synthetic status with valid percentage observations for that metric.
+The largest absolute difference appears first. This comparison describes a
+snapshot and does not change the device health assessment.
+
+For an eligible case, choose **Diagnosis**, **Second opinion** or **Data gaps**.
+Review the destination and expand the exact export packet before sending.
+Every mode needs a separate confirmation. The manager reloads the stored case
+and checks its packet digest and the provider revision before inference.
+A mismatch requires another review. The digest identifies the data and grants
+no access by itself. Each mode uses a fixed task in the system prompt and
+requests the selected UI language. A second opinion is another pass over the
+same evidence with the same model. It supplies no independent verification.
+
+The assistant compares suggestions only for the same packet and configuration.
+Expand a citation to inspect its evidence. Suggestions are temporary and clear
+when changing cases, hiding the page or leaving the assistant. The existing
+manual case endpoint remains available. Both flows exclude managed profiles.
+LAN operators can open the separate network review and browse saved Linux
+Health findings and journal review states by investigation page. The underlying
+permissions, retention periods and separate consent requirements still apply.
+
 ## Current scope
 
 The separately approved [proactive health workflow](proactive-ai-diagnostics.md)

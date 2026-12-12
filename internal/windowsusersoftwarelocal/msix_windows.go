@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"golang.org/x/sys/windows"
+	"localrmm/internal/windowsaccess"
 	"localrmm/internal/windowsusersoftware"
 	"syscall"
 	"unsafe"
@@ -67,9 +68,10 @@ func hresult(hr uintptr) error {
 	if int32(hr) >= 0 {
 		return nil
 	}
-	switch uint32(hr) {
-	case 0x80070005:
+	if windowsaccess.HRESULTDenied(uint32(hr)) {
 		return windowsusersoftware.ErrDenied
+	}
+	switch uint32(hr) {
 	case 0x80040154, 0x80004002, 0x8007007f:
 		return windowsusersoftware.ErrUnsupported
 	case 0x8000000c:

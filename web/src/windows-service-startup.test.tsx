@@ -35,7 +35,7 @@ describe('localized startup mode in the existing Services table', () => {
         expect(cells('Service-008')[4]).toBe('Automatic · delayed status: Access denied (partial)');
         expect(cells('Service-009')[4]).toBe('Automatic · delayed status: Unavailable (partial)');
         expect(cells('Service-010')[4]).toBe('Automatic · delayed status: Unknown (partial)');
-        expect(screen.getByText(/Captured startup configuration is separate/)).toHaveTextContent('Trigger information is not collected.');
+        expect(screen.getByText(/Startup mode does not predict service state/)).toHaveTextContent('Triggers excluded.');
         expect(screen.queryByRole('link')).toBeNull(); expect(screen.queryByRole('button', { name: /grant|enable|start service|stop service|restart|apply/i })).toBeNull();
         expect(request).not.toHaveBeenCalled();
     });
@@ -93,10 +93,10 @@ describe('localized startup mode in the existing Services table', () => {
     });
     it('distinguishes absent scope, trimmed rows and successful zero without inventing disabled', () => {
         const ui = render(<WindowsInventoryWorkspace resource={resource(windowsView())}/>); selectServices();
-        expect(screen.getByText('Not configured or not captured')).toBeVisible(); expect(screen.getByText(/Service startup metadata is not configured/)).toBeVisible();
+        expect(screen.getByText('Not configured or not captured')).toBeVisible(); expect(screen.getByText(/Startup mode unknown/)).toBeVisible();
         expect(screen.queryByText('Disabled')).toBeNull();
         const v = windowsServiceStartupView(0); ui.rerender(<WindowsInventoryWorkspace resource={resource(v)}/>);
-        expect(screen.getByText('0 startup rows captured · 0 base service rows requested')).toBeVisible(); expect(screen.getByText('No rows observed within this collection scope.')).toBeVisible(); expect(screen.queryByRole('table')).toBeNull();
+        expect(screen.getByText('0 startup rows captured · 0 base service rows requested')).toBeVisible(); expect(screen.getByText('No entries in scope.')).toBeVisible(); expect(screen.queryByRole('table')).toBeNull();
     });
     it('keeps labels as inert text and does not search them as regex or convert them to links', () => {
         const view = windowsServiceStartupView(); view.snapshot!.services.rows[0].name = '<img src=x onerror=alert(1)>'; view.snapshot!.services.rows[0].displayName = '[.*] https://fixture.invalid/'; view.serviceStartup.servicesSHA256 = windowsServicesDigest(view.snapshot!.services.rows);

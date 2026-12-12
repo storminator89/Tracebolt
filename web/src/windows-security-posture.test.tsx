@@ -83,7 +83,7 @@ describe('Compact private Security tab', () => {
         fireEvent.click(details()[0].querySelector('summary')!); const v = windowsSecurityPostureView(); v.securityPosture.grantId = 'd'.repeat(32); v.securityPosture.defender.signatureVersion = '9.9'; vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(details()[0].open).toBe(false); expect(screen.queryByText('1.437.1234.0')).toBeNull();
     });
     it('shows an honest absent-scope state and rejects untrusted fields without rendering them', async () => {
-        vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); expect(screen.getByText(/Security observations are unavailable/)).toBeVisible();
+        vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); const disclosure = screen.getByText('Not reported · 5'); expect(disclosure).toBeVisible(); fireEvent.click(disclosure); expect(screen.getByText(/Security observations are unavailable/)).toBeVisible();
         vi.mocked(request).mockResolvedValue({ ...windowsSecurityPostureView(), securityPosture: { ...windowsSecurityPostureView().securityPosture, raw: 'private raw marker' } }); refresh(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private raw marker');
     });
 });

@@ -91,6 +91,10 @@ pub fn validate_initial_bootstrap(
     bootstrap: Option<&wire::Bootstrap>,
 ) -> Result<()> {
     ensure!(
+        config.enrollment_mode == EnrollmentMode::Preprovided || config.agent_id.is_empty(),
+        "only preprovided identities may specify an agent ID at initialization"
+    );
+    ensure!(
         (config.enrollment_mode == EnrollmentMode::Invitation) == bootstrap.is_some(),
         "invitation bootstrap required only in invitation mode"
     );

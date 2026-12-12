@@ -8,6 +8,7 @@ import (
 	"errors"
 	"localrmm/internal/model"
 	"localrmm/internal/rules"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -38,6 +39,47 @@ func (s *Service) Analyze(ctx context.Context, c model.Case, evidence []model.Ev
 
 // analyzePacket is private so HTTP callers cannot supply arbitrary export packets.
 func (s *Service) analyzePacket(ctx context.Context, c model.Case, p Packet) (Result, error) {
+	return s.runPacket(ctx, c, p, systemPrompt, PromptVersion)
+}
+
+// Preview builds exactly the user message sent by AnalyzeReviewed. Only a
+// server-loaded case is accepted, never evidence supplied by an HTTP client.
+func Preview(c model.Case) (Packet, string, error) {
+	p, err := BuildPacket(c, c.Evidence)
+	if err != nil {
+		return Packet{}, "", err
+	}
+	encoded, err := p.encode()
+	if err != nil {
+		return Packet{}, "", err
+	}
+	return p, packetHash(encoded), nil
+}
+
+var ErrPacketChanged = errors.New("reviewed evidence changed")
+var ErrAnalysisFocus = errors.New("unsupported analysis focus or language")
+
+func (s *Service) AnalyzeReviewed(ctx context.Context, c model.Case, digest, focus, language string) (Result, error) {
+	task := map[string]string{
+		"diagnosis": "Prioritize the best supported tentative explanation. Distinguish the observed symptom from its possible cause and identify a discriminating check.",
+		"challenge": "Act as a skeptical second reviewer. Look for competing explanations and prioritize observations contradicting the obvious interpretation. Never invent counterevidence.",
+		"gaps":      "Prioritize missing, stale or denied observations by how well they could distinguish explanations. State what remains unknowable. Prefer no hypothesis over weak inference.",
+	}[focus]
+	lang := map[string]string{"de": "German", "en": "English"}[language]
+	if task == "" || lang == "" {
+		return Result{}, ErrAnalysisFocus
+	}
+	p, current, err := Preview(c)
+	if err != nil {
+		return Result{}, err
+	}
+	if digest != current {
+		return Result{}, ErrPacketChanged
+	}
+	return s.runPacket(ctx, c, p, strings.Replace(systemPrompt, "German", lang, 1)+"\n"+task, "tracebolt.diagnostics-prompt.v2."+focus+"."+language)
+}
+
+func (s *Service) runPacket(ctx context.Context, c model.Case, p Packet, prompt, version string) (Result, error) {
 	encoded, err := p.encode()
 	if err != nil {
 		return Result{}, err
@@ -59,7 +101,7 @@ func (s *Service) analyzePacket(ctx context.Context, c model.Case, p Packet) (Re
 	result := Result{
 		SchemaVersion: ResultVersion, ID: "analysis-" + hex.EncodeToString(idBytes), GeneratedAt: time.Now().UTC(), Packet: p,
 		Baseline:           Baseline{Summary: c.Summary, EvidenceIDs: ids, NextCheck: check, NextSteps: stepsFor(check), Provenance: baseProvenance},
-		AI:                 AIResult{Status: "not_configured", Reason: "No model provider is configured. The existing rule baseline remains available.", NextSteps: []string{}, Provenance: Provenance{Method: "ai", Provider: "none", Model: "none", PromptVersion: PromptVersion, RunbookVersion: RunbookVersion, RuleID: c.RuleID, PacketSHA256: hash, Destination: "none"}},
+		AI:                 AIResult{Status: "not_configured", Reason: "No model provider is configured. The existing rule baseline remains available.", NextSteps: []string{}, Provenance: Provenance{Method: "ai", Provider: "none", Model: "none", PromptVersion: version, RunbookVersion: RunbookVersion, RuleID: c.RuleID, PacketSHA256: hash, Destination: "none"}},
 		RootCauseConfirmed: false,
 		Limitations: []string{
 			"Model findings are unverified suggestions. Valid citation IDs do not prove that evidence supports a claim.",
@@ -107,7 +149,7 @@ func (s *Service) analyzePacket(ctx context.Context, c model.Case, p Packet) (Re
 	ctx, cancel := context.WithTimeout(ctx, MaxTimeout)
 	defer cancel()
 	schema := OutputSchema()
-	request := ProviderRequest{Messages: []Message{{Role: "system", Content: systemPrompt + "\nOutput JSON schema:\n" + string(schema)}, {Role: "user", Content: string(encoded)}}, Schema: schema}
+	request := ProviderRequest{Messages: []Message{{Role: "system", Content: prompt + "\nOutput JSON schema:\n" + string(schema)}, {Role: "user", Content: string(encoded)}}, Schema: schema}
 	raw, err := safeProviderGenerate(ctx, s.provider, request)
 	if err == nil {
 		err = ctx.Err()

@@ -227,6 +227,10 @@ func validDrives(s Drives) bool {
 	return true
 }
 func validDisks(s Disks) bool {
+	// The enumerator stops at the native cap without an extra Next call.
+	if s.CountExact && s.ObservedCount == MaxNativeDiskRows {
+		return false
+	}
 	if s.Rows == nil || !validCoverage(s.Quality, s.Reason, len(s.Rows), s.ObservedCount, MaxDiskRows, s.CountExact, s.Complete, s.Truncated) {
 		return false
 	}

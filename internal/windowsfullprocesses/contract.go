@@ -51,42 +51,84 @@ func DecodeConsent(raw []byte) (Consent, error) {
 	}
 	return c, nil
 }
-func validText(s string, empty bool) bool {
-	return (empty || s != "") && len(s) <= MaxFieldBytes && utf8.ValidString(s) && !strings.ContainsRune(s, 0) && len(utf16.Encode([]rune(s))) <= MaxFieldUTF16
+func validName(s string) bool {
+	if s == "" || len(s) > MaxFieldBytes || !utf8.ValidString(s) || strings.ContainsAny(s, "/\\\x00") {
+		return false
+	}
+	// UTF-8 needs at least as many bytes as UTF-16 code units.
+	if len(s) <= MaxFieldUTF16 {
+		return true
+	}
+	units := 0
+	for _, r := range s {
+		units += utf16.RuneLen(r)
+		if units > MaxFieldUTF16 {
+			return false
+		}
+	}
+	return true
 }
 func ValidateRow(r Row) error {
 	if r.Name == nil {
 		if r.NameQuality != "unavailable" {
 			return ErrInvalid
 		}
-	} else if r.NameQuality != "observed" || !validText(*r.Name, false) || strings.ContainsAny(*r.Name, `/\\`) {
+	} else if r.NameQuality != "observed" || !validName(*r.Name) {
 		return ErrInvalid
 	}
 	return nil
 }
 
-// RowsDigest validates exact numeric snapshot PID order, including PID zero.
-// Duplicate PIDs fail the generation; names need not be unique.
+// Strictly ascending PID order also excludes duplicates. PID zero is valid.
+func validRows(rows []Row) bool {
+	for i, r := range rows {
+		if ValidateRow(r) != nil || i > 0 && rows[i-1].PID >= r.PID {
+			return false
+		}
+	}
+	return true
+}
+
 func RowsDigest(rows []Row) (string, int, error) {
+	return digestRows(rows, nil)
+}
+
+// Hash the canonical JSON array incrementally to enforce the byte ceiling
+// without allocating a whole array first. Build reuses the exact row lengths
+// for chunk placement instead of encoding each row again.
+func digestRows(rows []Row, sizes []int) (string, int, error) {
 	if len(rows) > MaxRows {
 		return "", 0, ErrBudget
 	}
-	if rows == nil {
+	if rows == nil || !validRows(rows) {
 		return "", 0, ErrInvalid
 	}
-	seen := make(map[uint32]bool, len(rows))
-	for i, r := range rows {
-		key := r.PID
-		if ValidateRow(r) != nil || seen[key] || i > 0 && rows[i-1].PID >= r.PID {
+	h := sha256.New()
+	h.Write([]byte("tracebolt.windows-complete-processes.rows.v1\x00["))
+	size := 2 // brackets
+	var buffer bytes.Buffer
+	enc := json.NewEncoder(&buffer)
+	for i := range rows {
+		buffer.Reset()
+		if err := enc.Encode(&rows[i]); err != nil {
 			return "", 0, ErrInvalid
 		}
-		seen[key] = true
+		raw := buffer.Bytes()[:buffer.Len()-1] // drop Encode's trailing newline
+		if i > 0 {
+			h.Write([]byte{','})
+			size++
+		}
+		size += len(raw)
+		if size > MaxSourceBytes {
+			return "", 0, ErrBudget
+		}
+		h.Write(raw)
+		if sizes != nil {
+			sizes[i] = len(raw)
+		}
 	}
-	raw, e := json.Marshal(rows)
-	if e != nil || len(raw) > MaxSourceBytes {
-		return "", 0, ErrBudget
-	}
-	return Hash(append([]byte("tracebolt.windows-complete-processes.rows.v1\x00"), raw...)), len(raw), nil
+	h.Write([]byte{']'})
+	return hex.EncodeToString(h.Sum(nil)), size, nil
 }
 func GenerationID(device, grant string, sequence uint64) (string, error) {
 	if !enrollmentcrypto.ValidID(device, "agent_") || !ValidHex(grant, 32) || !ValidSequence(sequence) {
@@ -154,8 +196,10 @@ func ValidateMessage(m Message) error {
 		if e != nil || digest != m.ManifestSHA256 || m.DeviceID != v.DeviceID || m.Consent.SenderBinding != v.SenderBinding || m.Consent.GrantID != v.GrantID || m.Consent.Revision != v.GrantRevision || m.Sequence != v.Sequence || v.CaptureStartedAt.Before(m.Consent.ChangedAt) || m.Index < 0 || m.Index >= v.ChunkCount || m.Offset < 0 || m.Offset > v.RowCount || len(m.Rows) > MaxChunkRows || m.Offset+len(m.Rows) > v.RowCount || v.RowCount > 0 && len(m.Rows) == 0 || m.Index == 0 && m.Offset != 0 || m.Index == v.ChunkCount-1 && m.Offset+len(m.Rows) != v.RowCount {
 			return ErrInvalid
 		}
-		if _, _, e := RowsDigest(append([]Row{}, m.Rows...)); e != nil {
-			return e
+		// The message byte limit below is stricter than the full rows budget.
+		// The whole-generation digest is checked after assembling all chunks.
+		if !validRows(m.Rows) {
+			return ErrInvalid
 		}
 	default:
 		return ErrInvalid
@@ -231,9 +275,13 @@ func Build(device string, c Consent, sequence uint64, capture Capture) ([]Messag
 	if ValidateConsent(c) != nil || !c.Enabled || !capture.Complete || capture.Reason != "" {
 		return nil, ErrInvalid
 	}
+	if len(capture.Rows) > MaxRows {
+		return nil, ErrBudget
+	}
 	rows := append([]Row{}, capture.Rows...)
 	sort.Slice(rows, func(i, j int) bool { return rows[i].PID < rows[j].PID })
-	digest, size, e := RowsDigest(rows)
+	sizes := make([]int, len(rows))
+	digest, size, e := digestRows(rows, sizes)
 	if e != nil {
 		return nil, e
 	}
@@ -245,9 +293,8 @@ func Build(device string, c Consent, sequence uint64, capture Capture) ([]Messag
 	// consent. Compute each source row once to avoid quadratic full-generation work.
 	pieces := [][]Row{}
 	start, used := 0, 2
-	for i, row := range rows {
-		raw, _ := json.Marshal(row)
-		needed := len(raw) + 1
+	for i, rowSize := range sizes {
+		needed := rowSize + 1
 		if i > start && (i-start >= MaxChunkRows || used+needed > MaxChunkBytes-4096) {
 			pieces = append(pieces, rows[start:i])
 			start = i

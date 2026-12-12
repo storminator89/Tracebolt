@@ -50,7 +50,7 @@ describe('Compact private Users / Sessions tab', () => {
         fireEvent.click(details().querySelector('summary')!); const v = windowsSessionContextView(); v.sessionContext.grantId = 'd'.repeat(32); v.sessionContext.generationId = v.snapshot!.generationId = `sample_${'9'.repeat(32)}`; v.sessionContext.sessions.rows[1].userName = 'fixture-replacement'; vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(details().open).toBe(false); expect(screen.queryByText('fixture-alex')).toBeNull(); expect(screen.getByText('fixture-replacement')).toBeVisible();
     });
     it('shows absent consent and rejects untrusted fields before rendering them', async () => {
-        vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); expect(screen.getByText(/Session context is unavailable/)).toBeVisible();
+        vi.mocked(request).mockResolvedValue(windowsView()); render(<Harness/>); await ready(); const disclosure = screen.getByText('Not reported · 5'); expect(disclosure).toBeVisible(); fireEvent.click(disclosure); expect(screen.getByText(/Session context is unavailable/)).toBeVisible();
         const v = windowsSessionContextView(); Object.assign(v.sessionContext.sessions.rows[0], { clientIP: 'private-marker' }); vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('private-marker'); namesGone();
     });
 });

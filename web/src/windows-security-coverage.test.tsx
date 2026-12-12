@@ -69,7 +69,7 @@ it.each(['blur', 'pagehide', 'hashchange', AUTH_REQUIRED_EVENT])('clears current
 it('rejects raw fields, removes missing scope and closes details on replacement generation', async () => {
     render(<Harness/>); await ready(); fireEvent.click(details()[0].querySelector('summary')!); const v = windowsSecurityCoverageView(); v.snapshot!.generationId = v.securityCoverage.generationId = `sample_${'b'.repeat(32)}`; vi.mocked(request).mockResolvedValue(v); refresh(); await flush(); expect(details().every(d => !d.open)).toBe(true);
     vi.mocked(request).mockResolvedValue({ ...v, securityCoverage: { ...v.securityCoverage, rawTPM: 'raw marker' } }); refresh(); await flush(); expect(screen.getByRole('alert')).toHaveTextContent('inconsistent'); expect(document.body).not.toHaveTextContent('raw marker');
-    vi.mocked(request).mockResolvedValue(windowsView()); refresh(); await flush(); expect(screen.queryByText('Example Antivirus')).toBeNull(); expect(screen.getByText(/Antivirus and TPM observations are unavailable/)).toBeVisible();
+    vi.mocked(request).mockResolvedValue(windowsView()); refresh(); await flush(); expect(screen.queryByText('Example Antivirus')).toBeNull(); const disclosure = screen.getByText('Not reported · 5'); expect(disclosure).toBeVisible(); fireEvent.click(disclosure); expect(screen.getByText(/Antivirus and TPM observations are unavailable/)).toBeVisible();
 });
 it('ignores late old-device replies and clears disabled authority', async () => {
     let resolve!: (v: ReturnType<typeof windowsSecurityCoverageView>) => void; vi.mocked(request).mockReturnValueOnce(new Promise(done => { resolve = done; })); const result = render(<Harness/>); await ready(); const signal = vi.mocked(request).mock.calls.at(-1)![1]?.signal;

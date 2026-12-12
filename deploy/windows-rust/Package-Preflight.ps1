@@ -1,5 +1,56 @@
 # Read-only package checks. Hashes establish consistency, not publisher trust.
 # Dot-source only from the independently reviewed installer/package.
+function Get-TraceboltEnrollmentMode([System.Collections.IDictionary]$Options) {
+    # An explicitly empty path or pin must never turn into automatic onboarding.
+    foreach ($option in @('InvitationBootstrap','CredentialDirectory','AgentId','AgentOrigin')) {
+        if ($Options.ContainsKey($option) -and [string]::IsNullOrWhiteSpace($Options[$option])) {
+            throw "Supply a value for -$option or omit it."
+        }
+    }
+    if ($Options.ContainsKey('CredentialDirectory')) {
+        if (!$Options['FreshApprovedIdentity'] -or !$Options.ContainsKey('AgentId') -or $Options.ContainsKey('InvitationBootstrap')) {
+            throw 'Preprovided mode requires a fresh approved identity and AgentId. Do not combine it with an invitation.'
+        }
+        return 'preprovided'
+    }
+    if ($Options.ContainsKey('AgentId') -or $Options['FreshApprovedIdentity']) {
+        throw 'AgentId and FreshApprovedIdentity require CredentialDirectory.'
+    }
+    if ($Options.ContainsKey('InvitationBootstrap')) { return 'invitation' }
+    return 'auto'
+}
+
+function Assert-TraceboltServiceAbsent([object]$QueryExitCode) {
+    # Only ERROR_SERVICE_DOES_NOT_EXIST confirms a clean target. Access denied,
+    # deletion in progress and an unrecognized status all stop fresh staging.
+    if ($QueryExitCode -is [int] -and $QueryExitCode -in 5,740,1314) {
+        throw 'Windows denied the service query. Check service permissions.'
+    }
+    if ($QueryExitCode -isnot [int] -or $QueryExitCode -ne 1060) {
+        throw 'Cannot confirm that TraceboltRustAgent is absent. Check the existing service and permissions before installing.'
+    }
+}
+
+function Test-TraceboltFreshService {
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = Join-Path ([Environment]::SystemDirectory) 'sc.exe'
+    $info.Arguments = 'query TraceboltRustAgent'
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $query = [Diagnostics.Process]::Start($info)
+    try {
+        $query.BeginOutputReadLine()
+        $query.BeginErrorReadLine()
+        if (!$query.WaitForExit(5000)) {
+            $query.Kill() # The read-only query child only.
+            throw 'Local service presence query timed out.'
+        }
+        Assert-TraceboltServiceAbsent $query.ExitCode
+    } finally { $query.Dispose() }
+}
+
 function Initialize-TraceboltInstallerType {
     if (!('Tracebolt.RustInstallerPath' -as [type])) {
         Add-Type -TypeDefinition @'
@@ -14,6 +65,22 @@ using System.Text;
 using Microsoft.Win32.SafeHandles;
 namespace Tracebolt {
     public static class RustInstallerPath {
+        [DllImport("advapi32.dll", ExactSpelling=true, SetLastError=true)]
+        private static extern IntPtr OpenSCManagerW(IntPtr machine, IntPtr database, uint access);
+        [DllImport("advapi32.dll", ExactSpelling=true)]
+        private static extern bool CloseServiceHandle(IntPtr handle);
+        public static void CheckServiceCreationAccess() {
+            const uint connect = 1, createService = 2;
+            IntPtr manager = OpenSCManagerW(IntPtr.Zero, IntPtr.Zero, connect | createService);
+            if (manager == IntPtr.Zero) {
+                int code = Marshal.GetLastWin32Error();
+                if (code == 5 || code == 740 || code == 1314)
+                    throw new UnauthorizedAccessException("Windows denied service creation. Check local service permissions.");
+                throw new IOException("Cannot verify service creation rights.");
+            }
+            if (!CloseServiceHandle(manager)) throw new IOException("Cannot close service manager handle.");
+        }
+
         [StructLayout(LayoutKind.Sequential)]
         private struct FileInformation {
             public uint Attributes;
@@ -451,11 +518,20 @@ function Open-TraceboltReadFile([string]$Path) {
 }
 
 function Assert-TraceboltPlainPath([string]$Path, [switch]$Directory) {
-    $full = [IO.Path]::GetFullPath($Path)
-    if ($full.StartsWith('\\') -or $full.Substring(2).Contains(':')) {
+    # Set-Location does not change the process working directory used by .NET.
+    # Use PowerShell's literal filesystem path without following a link first.
+    $provider = $null
+    $drive = $null
+    try {
+        $resolved = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path, [ref]$provider, [ref]$drive)
+        $full = [IO.Path]::GetFullPath($resolved)
+    } catch { throw 'Unable to resolve a required filesystem path.' }
+    if ($provider.Name -ne 'FileSystem' -or $full.StartsWith('\\') -or $full.Substring(2).Contains(':')) {
         throw 'Only local filesystem paths without alternate streams are supported.'
     }
-    $item = Get-Item -LiteralPath $full -Force -ErrorAction Stop
+    try { $item = Get-Item -LiteralPath $full -Force -ErrorAction Stop }
+    catch [UnauthorizedAccessException] { throw 'Windows denied access to a required file or folder.' }
+    catch { throw 'A required file or directory is missing or inaccessible.' }
     if ($item.PSIsContainer -ne [bool]$Directory) { throw 'Unexpected package or installation path type.' }
     $current = $item
     while ($null -ne $current) {

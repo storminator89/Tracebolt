@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"sync"
 
+	"localrmm/internal/windowsaccess"
 	"localrmm/internal/windowsservice"
 )
 
@@ -27,6 +28,35 @@ type packageError struct{ code string }
 func (e *packageError) Error() string { return "Windows package: " + e.code }
 func (e *packageError) Unwrap() error { return ErrPackage }
 func failure(code string) error       { return &packageError{code} }
+
+// Only the finite code crosses the package boundary, never the path or OS error.
+func pathFailure(code string, err error) error {
+	if windowsaccess.Denied(err) {
+		return failure("folder-access-denied")
+	}
+	return failure(code)
+}
+
+func serviceAccessFailure(err error) error {
+	if windowsaccess.Denied(err) {
+		return failure("service-access-denied")
+	}
+	return failure("service-inspection")
+}
+
+// Check the right used by CreateService without creating a service or retaining
+// a privileged handle. This is a point-in-time check, never a grant or a lease.
+func checkServiceCreationAccess[H ~uintptr](open func(*uint16, *uint16, uint32) (H, error), closeHandle func(H) error) error {
+	const scmConnectAndCreate = 0x0001 | 0x0002
+	h, err := open(nil, nil, scmConnectAndCreate)
+	if err != nil || h == 0 {
+		return serviceAccessFailure(err)
+	}
+	if closeHandle(h) != nil {
+		return failure("close-failed")
+	}
+	return nil
+}
 
 // Code returns only a finite package diagnostic, never a path or native error.
 func Code(err error) string {
@@ -89,7 +119,7 @@ type session interface {
 type openSession func(context.Context) (session, error)
 
 // Preflight makes only read-only checks: fixed KnownFolders, elevation, NTFS,
-// pinned no-reparse trusted ancestors, absent app roots, and absent SCM service.
+// pinned no-reparse trusted ancestors, absent app roots, service absence and SCM create access.
 // Provision repeats all checks using its own pinned handles before any create.
 func Preflight(ctx context.Context) error { return preflightWith(ctx, nativeSession) }
 func preflightWith(ctx context.Context, open openSession) (err error) {
@@ -104,7 +134,13 @@ func preflightWith(ctx context.Context, open openSession) (err error) {
 		if e := s.Close(); err == nil {
 			err = e
 		}
+		if err == nil && cancelled(ctx) {
+			err = failure("cancelled")
+		}
 	}()
+	if cancelled(ctx) {
+		return failure("cancelled")
+	}
 	return s.CheckFresh(ctx)
 }
 
@@ -126,17 +162,18 @@ func provisionWith(ctx context.Context, payload []byte, manifest Manifest, boots
 	if len(payload) < 512 || len(payload) > MaxPayloadBytes {
 		return result, failure("payload-size")
 	}
-	// Snapshot caller-owned bytes before verification and keep exactly that image
-	// through create/readback. No hash-to-write alias remains with the caller.
-	payload = append([]byte(nil), payload...)
-	if err = manifest.Validate(payload); err != nil {
-		return result, err
-	}
+	// Reject incompatible inputs before copying and hashing up to 128 MiB.
 	if manifest.Architecture != architecture {
 		return result, failure("architecture-mismatch")
 	}
 	if len(bootstrap) == 0 || len(bootstrap) > MaxBootstrapBytes {
 		return result, failure("bootstrap-size")
+	}
+	// Snapshot caller-owned bytes before verification and keep exactly that image
+	// through create/readback. No hash-to-write alias remains with the caller.
+	payload = append([]byte(nil), payload...)
+	if err = manifest.Validate(payload); err != nil {
+		return result, err
 	}
 	// Retain an immutable in-memory snapshot. The package owns no invitation/key.
 	bootstrap = append([]byte(nil), bootstrap...)
@@ -161,6 +198,9 @@ func provisionWith(ctx context.Context, payload []byte, manifest Manifest, boots
 		}
 	}()
 	// No writes precede this all-roots/SCM check, performed through pinned parents.
+	if cancelled(ctx) {
+		return result, failure("cancelled")
+	}
 	if err = s.CheckFresh(ctx); err != nil {
 		return result, err
 	}

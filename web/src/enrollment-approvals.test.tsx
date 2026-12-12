@@ -105,7 +105,7 @@ describe('Windows device approvals',()=>{
   expect(within(region).getByText('Checking approvals…')).toBeVisible();
   expect(within(region).queryByRole('button', { name:`Review device approval ${invitation}` })).not.toBeInTheDocument();
   await act(async()=>fail(new Error('offline')));
-  expect(await within(region).findByText('Device approvals cannot be confirmed right now. Refresh status.')).toBeVisible();
+  expect(await within(region).findByRole('alert')).toHaveTextContent('Device approvals unavailable.');
   expect(within(region).queryByRole('button', { name:`Review device approval ${invitation}` })).not.toBeInTheDocument();
  });
  it('shows the empty state in German and does not fetch other platforms',async()=>{

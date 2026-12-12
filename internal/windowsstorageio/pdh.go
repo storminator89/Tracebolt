@@ -81,7 +81,7 @@ func pdhError(status uint32) error {
 	switch status {
 	case 0:
 		return nil
-	case 5, pdhAccessDenied:
+	case 5, 740, 1314, pdhAccessDenied: // Access denied, elevation required, privilege not held.
 		return ErrDenied
 	case pdhNoInstance, pdhNoObject, pdhNoCounter, pdhNoData:
 		return ErrMissing

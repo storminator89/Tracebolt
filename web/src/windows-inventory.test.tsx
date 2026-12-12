@@ -31,13 +31,13 @@ describe('Windows inventory within the shared device UI', () => {
     it('shows truncated exact and lower-bound counts, and keeps denied separate from healthy empty', async () => {
         const v = windowsView(); v.snapshot!.processes = { ...v.snapshot!.processes, quality: 'partial', observedCount: 180, truncated: true, complete: false }; v.snapshot!.services = { ...windowsSection([]), quality: 'denied', complete: false, countExact: false }; v.snapshot!.software = windowsSection([]); vi.mocked(request).mockResolvedValue(v);
         render(<Harness/>); await screen.findByText('fixture.exe'); expect(screen.getByText('1 captured · 180 observed')).toBeVisible(); expect(screen.getByText('Partial observation')).toBeVisible(); expect(screen.getByText(/Rows omitted by/)).toBeVisible();
-        fireEvent.click(screen.getByRole('tab', { name: 'Services' })); expect(screen.getByText('Permission denied')).toBeVisible(); expect(screen.getByText('No rows available. This does not establish an empty inventory.')).toBeVisible(); expect(screen.queryByText('0 shown · 0 observed')).toBeNull();
-        fireEvent.click(screen.getByRole('tab', { name: 'Software' })); expect(screen.getByText('No rows observed within this collection scope.')).toBeVisible();
-        v.snapshot!.processes.countExact = false; vi.mocked(request).mockResolvedValue(v); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' })); await screen.findByText('No rows observed within this collection scope.'); fireEvent.click(screen.getByRole('tab', { name: 'Processes' })); expect(screen.getByText('1 captured · at least 180 observed')).toBeVisible();
+        fireEvent.click(screen.getByRole('tab', { name: 'Services' })); expect(screen.getByText('Permission denied')).toBeVisible(); expect(screen.getByText('Count unknown.')).toBeVisible(); expect(screen.queryByText('0 shown · 0 observed')).toBeNull();
+        fireEvent.click(screen.getByRole('tab', { name: 'Software' })); expect(screen.getByText('No entries in scope.')).toBeVisible();
+        v.snapshot!.processes.countExact = false; vi.mocked(request).mockResolvedValue(v); fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' })); await screen.findByText('No entries in scope.'); fireEvent.click(screen.getByRole('tab', { name: 'Processes' })); expect(screen.getByText('1 captured · at least 180 observed')).toBeVisible();
     });
     it('filters only visible rows and supports keyboard tabs without interpreting labels as markup', async () => {
         const v = windowsView(); v.snapshot!.processes.rows[0].name = '<img src=x onerror=alert(1)>'; vi.mocked(request).mockResolvedValue(v); render(<Harness/>); await screen.findByText('<img src=x onerror=alert(1)>'); expect(document.querySelector('img')).toBeNull();
-        fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'unmatched' } }); expect(screen.getByText('No captured processes match this filter.')).toBeVisible(); expect(screen.getByText('1 captured · 1 observed')).toBeVisible();
+        fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'unmatched' } }); expect(screen.getByText('No captured processes match this filter.')).toBeVisible(); expect(screen.getByText('1 captured')).toBeVisible();
         fireEvent.keyDown(screen.getByRole('tab', { name: 'Processes' }), { key: 'ArrowRight' }); expect(screen.getByRole('tab', { name: 'Services' })).toHaveFocus(); expect(screen.getByText('FixtureService')).toBeVisible(); expect(screen.getByRole('searchbox')).toHaveValue('');
     });
     it('browses an overflowing tab strip without switching panels or scrolling the page', async () => {
@@ -124,6 +124,24 @@ describe('Windows inventory within the shared device UI', () => {
 });
 
 describe('Windows inventory request boundaries', () => {
+    it('clears private rows on 403 and pauses background reads until explicit refresh', async () => {
+        vi.useFakeTimers();
+        render(<Harness/>); await flush();
+        expect(screen.getByText('fixture.exe')).toBeVisible();
+        vi.mocked(request).mockRejectedValueOnce(new APIError('private cause', 403));
+        const retry = () => fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' }));
+        retry(); await flush();
+        expect(screen.getByRole('alert')).toHaveTextContent('Manager denied inventory access.');
+        expect(screen.queryByText('fixture.exe')).toBeNull();
+        expect(document.body.textContent).not.toContain('private cause');
+        fireEvent.blur(window); fireEvent.focus(window);
+        await act(async () => vi.advanceTimersByTimeAsync(45000));
+        expect(request).toHaveBeenCalledTimes(2);
+        vi.mocked(request).mockResolvedValue({ ...windowsView(), serverNow: new Date(Date.parse(windowsNow) + 45000).toISOString() });
+        retry(); await flush();
+        expect(screen.getByText('fixture.exe')).toBeVisible();
+        expect(request).toHaveBeenCalledTimes(3);
+    });
     it('makes no protected request when disabled or initially hidden', async () => {
         const view = render(<Harness enabled={false}/>); await flush(); expect(request).not.toHaveBeenCalled(); view.unmount(); vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'); render(<Harness/>); await flush(); expect(request).not.toHaveBeenCalled();
     });

@@ -154,15 +154,15 @@ describe('captured process controls', () => {
     it('localizes all controls and count explanations in German', () => {
         setLocale('de', false); render(<WindowsInventoryWorkspace resource={resource()}/>);
         expect(screen.getByRole('searchbox', { name: 'Erfasste Prozesse nach Name oder PID filtern' })).toBeVisible(); expect(screen.getByRole('combobox', { name: 'Erfasste Prozesse sortieren' })).toBeVisible();
-        expect(screen.getByText('61 erfasst · 61 beobachtet')).toBeVisible(); expect(screen.getByText('Zeilen 1–25 von 61 Treffern · 61 erfasst')).toBeVisible();
+        expect(screen.getByText('61 erfasst')).toBeVisible(); expect(screen.getByText('Zeilen 1–25 von 61 Treffern · 61 erfasst')).toBeVisible();
         fireEvent.click(screen.getByRole('button', { name: 'Nächste Seite' })); expect(screen.getByText('Seite 2 von 3')).toBeVisible(); expect(screen.getByRole('navigation', { name: 'Seiten der erfassten Prozesse' })).toBeVisible();
     });
     it('keeps healthy empty, denied and unavailable inventories distinct and does not add controls', () => {
         const view = processView(0), ui = render(<WindowsInventoryWorkspace resource={resource(view)}/>);
-        expect(screen.getByText('No rows observed within this collection scope.')).toBeVisible(); expect(screen.queryByRole('searchbox')).toBeNull();
+        expect(screen.getByText('No entries in scope.')).toBeVisible(); expect(screen.queryByRole('searchbox')).toBeNull();
         for (const quality of ['denied', 'unavailable'] as const) {
             Object.assign(view.snapshot!.processes, { quality, complete: false, countExact: false }); ui.rerender(<WindowsInventoryWorkspace resource={resource(view)}/>);
-            expect(screen.getByText('No rows available. This does not establish an empty inventory.')).toBeVisible(); expect(screen.queryByRole('searchbox')).toBeNull();
+            expect(screen.getByText('Count unknown.')).toBeVisible(); expect(screen.queryByRole('searchbox')).toBeNull();
         }
     });
     it('expires metric values while sorted and paged without hiding younger process rows', async () => {

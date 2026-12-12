@@ -255,7 +255,7 @@ describe.each(kinds)('%s first-page inventory live refresh', kind => {
     it.each([401, 403, 404, 409, 410])('fails closed rather than retaining rows after HTTP %s', async status => {
         const { result } = await start(kind); vi.mocked(request).mockRejectedValue(new APIError('Synthetic denial', status));
         await advance(15000); expect(result.current.page).toBeNull(); expect(result.current.view).toBeNull();
-        expect(result.current.error).toBe(status === 401 ? 'session' : status === 409 ? 'restart' : 'loadError');
+        expect(result.current.error).toBe(status === 401 ? 'session' : status === 403 ? 'forbidden' : status === 409 ? 'restart' : 'loadError');
         await advance(120000); expect(request).toHaveBeenCalledTimes(2);
     });
 

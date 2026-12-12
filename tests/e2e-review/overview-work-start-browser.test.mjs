@@ -18,7 +18,7 @@ test('public capture refuses empty, private or incorrectly identified rows', () 
 test('capture matrix names CSS viewport reflow without mislabelling zoom', () => {
  assert.deepEqual(overviewWorkStartWidths, [320, 375, 414, 720, 768]);
  assert.deepEqual(overviewWorkStartOrder, ['.overview-context', '.attention-panel', '.summary-strip', '.fleet-panel .device-table', '.activity-panel']);
- assert.deepEqual(overviewMobileWorkStartOrder, ['.overview-context', '.summary-strip', '.fleet-panel .device-table', '.attention-panel', '.activity-panel']);
+ assert.deepEqual(overviewMobileWorkStartOrder, ['.overview-context', '.summary-strip', '.attention-panel', '.fleet-panel .device-table', '.activity-panel']);
  const source = readFileSync(new URL('./overview-work-start-browser.mjs', import.meta.url), 'utf8');
  assert.doesNotMatch(source, /deviceScaleFactor|pageScaleFactor|Emulation\.set|\.launch\(/);
  assert.match(source, /page\.setViewportSize/); assert.match(source, /overview-initial-loading/); assert.match(source, /overview-initial-fetch-error/); assert.match(source, /overview-retained-fetch-error/);

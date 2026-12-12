@@ -162,6 +162,29 @@ fn valid_invitation_offline_preflight_is_repeatable_and_never_adopts_trust_or_st
 }
 
 #[test]
+fn fresh_enrollment_rejects_a_preassigned_id_before_contacting_the_manager() {
+    let manager = Manager::compatible();
+    for mode in [EnrollmentMode::Auto, EnrollmentMode::Invitation] {
+        let directory = tempfile::tempdir().unwrap();
+        let mut config = config(&manager.origin, mode);
+        config.agent_id = "preassigned".into();
+        fs::create_dir(directory.path().join("state")).unwrap();
+        fs::write(
+            directory.path().join("config.json"),
+            serde_json::to_vec(&config).unwrap(),
+        )
+        .unwrap();
+        fs::write(directory.path().join("server-ca.pem"), &manager.ca).unwrap();
+        let input = (mode == EnrollmentMode::Invitation).then(|| bootstrap(&manager.origin));
+        let before = snapshot(directory.path());
+        assert!(validate_initial_bootstrap(&config, input.as_ref()).is_err());
+        assert!(Enrollment::open(directory.path(), true, input).is_err());
+        assert_eq!(before, snapshot(directory.path()));
+    }
+    assert!(manager.requests().is_empty());
+}
+
+#[test]
 fn invalid_invitation_semantics_fail_before_network_state_or_key_creation() {
     let manager = Manager::compatible();
     let valid = bootstrap(&manager.origin);

@@ -64,8 +64,8 @@ func (w *wizard) command(id int) {
 		if w.flow.busy || w.flow.attempted || w.flow.page != pageInput {
 			return
 		}
-		body := "Remove the owned Tracebolt Windows service?\r\n\r\nThis may stop the service and removes its service registration. Installed files, persistent device identity, grants and setup state are retained. It does not revoke the identity in the manager.\r\n\r\nNo files or identity are deleted. A later fresh installation may still be blocked by the retained state. This action is separate from installation consent."
-		answer := w.dialog("Confirm service-only uninstall", body, 0x00000004|0x00000030|0x00000100) // YESNO, warning, default No
+		body := "Stop and remove the Tracebolt service?\r\n\r\nFiles, identity, grants and setup state stay on this PC and may block reinstallation. The manager identity remains registered."
+		answer := w.dialog("Remove service", body, 0x00000004|0x00000030|0x00000100) // YESNO, warning, default No
 		if answer == 6 {
 			w.start(opUninstall, true)
 		}
@@ -82,7 +82,7 @@ func (w *wizard) start(kind operation, confirmed bool) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancel, w.done = cancel, make(chan error, 1)
-	w.progress = "Starting the confirmed operation..."
+	w.progress = "Starting…"
 	// Render before starting a privileged operation. UI creation failure is
 	// inert, with no hook invocation and no claim that setup was attempted.
 	if !w.render() {
@@ -162,7 +162,7 @@ func (w *wizard) receiveUpdates() {
 	}
 	// Leave the current selection and scroll position intact during approval.
 	if previous != w.progress {
-		if w.flow.busy && w.flow.trust.AutomaticPairing {
+		if w.flow.busy && w.flow.operation == opInstall && w.flow.trust.AutomaticPairing {
 			if strings.HasPrefix(latest, pairingInstruction) {
 				setText(w.heading, "Confirm this PC in Tracebolt")
 			} else {

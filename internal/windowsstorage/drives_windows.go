@@ -5,6 +5,7 @@ package windowsstorage
 import (
 	"context"
 	"golang.org/x/sys/windows"
+	"localrmm/internal/windowsaccess"
 	"runtime"
 	"unsafe"
 )
@@ -17,7 +18,7 @@ var volumeName = volumeDLL.NewProc("GetVolumeNameForVolumeMountPointW")
 type nativeDriveAPI struct{}
 
 func driveError(e error) error {
-	if e == windows.ERROR_ACCESS_DENIED {
+	if windowsaccess.Denied(e) {
 		return ErrDenied
 	}
 	return ErrUnavailable

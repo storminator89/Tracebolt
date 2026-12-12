@@ -11,6 +11,10 @@ func PreflightAdvice(code string) string {
 		return "Ask an administrator to check this process's elevation."
 	case "existing-resource", "existing-service":
 		return "Existing Tracebolt state detected. This Setup is for fresh hosts only. Leave existing files and services in place for review."
+	case "service-access-denied":
+		return "Windows denied service access. Ask an administrator to check service query and creation rights."
+	case "folder-access-denied":
+		return "Windows denied file access. Ask an administrator to check Program Files and ProgramData. Do not weaken permissions."
 	case "service-inspection":
 		return "Setup could not verify service status. Ask an administrator to inspect it with sc.exe query TraceboltWindowsAgent. Do not remove the service."
 	case "absence-unverified":

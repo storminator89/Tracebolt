@@ -36,7 +36,7 @@ export function DeviceDetailsRecord({ device, endpoint, reportsAvailable, showCe
         {endpoint && <EndpointIdentityPanel resource={endpoint}/>}
         {endpoint && <SoftwareOverview deviceId={device.id} onOpenPackages={onOpenPackages}/>}
         <details className="device-technical device-record-disclosure">
-            <summary>{de ? 'Geräteprofil & technische Details' : 'Device profile & technical details'}<ChevronRight size={15} aria-hidden="true"/></summary>
+            <summary>{de ? 'Technische Details' : 'Technical details'}<ChevronRight size={15} aria-hidden="true"/></summary>
             <dl className="device-record-grid">
                 <div><dt>{t('Gerätename')}</dt><dd>{device.name}</dd></div>
                 <div><dt>{t('Standort')}</dt><dd>{device.site}</dd></div>

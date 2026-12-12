@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"localrmm/internal/windowsaccess"
 	"math"
 	"net/netip"
 	"os"
@@ -107,9 +108,33 @@ type provider interface {
 	network(context.Context) result[InterfaceAddress]
 }
 
-func textOK(s string, required bool) bool {
-	return (!required || strings.TrimSpace(s) != "") && len(s) <= 256 && utf8.ValidString(s) && strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) < 0
+// ValidText applies the same checks to raw provider fields and managed
+// inventory. In particular, a malformed UTF-16 value decoded as U+FFFD
+// should limit only its source instead of invalidating the entire frame.
+func ValidText(s string, required bool, max int) bool {
+	return (!required || strings.TrimSpace(s) != "") && len(s) <= max && utf8.ValidString(s) && strings.IndexFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == utf8.RuneError || r == '\u2028' || r == '\u2029'
+	}) < 0
 }
+
+func textOK(s string, required bool) bool {
+	return ValidText(s, required, 256)
+}
+
+// Multiple registry views may fail independently. Preserve a denial across
+// later malformed keys without retaining a chain of native errors or paths.
+func (r *result[T]) recordFailure(err error) {
+	if err == nil {
+		return
+	}
+	r.complete = false
+	if windowsaccess.Denied(err) {
+		r.err = os.ErrPermission
+	} else if r.err == nil {
+		r.err = err
+	}
+}
+
 func section[T any](source, scope string, r result[T], limit int, valid func(T) bool) Section[T] {
 	s := Section[T]{Source: source, Scope: scope, Quality: "healthy", Complete: r.complete, Truncated: r.truncated, Rows: []T{}}
 	for i, row := range r.rows {
@@ -130,7 +155,7 @@ func section[T any](source, scope string, r result[T], limit int, valid func(T) 
 	}
 	if r.err != nil && len(s.Rows) == 0 {
 		s.Quality = "unknown"
-		if errors.Is(r.err, os.ErrPermission) {
+		if windowsaccess.Denied(r.err) {
 			s.Quality = "denied"
 		}
 	}
@@ -161,6 +186,9 @@ func collect(ctx context.Context, p provider, wait func(context.Context) error) 
 		return Report{}, err
 	}
 	d := p.system()
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
 	r := Report{Schema: Schema, Platform: "windows", CollectedAt: d.LastSeen, NativeVerification: "installed-service-and-enrollment-unverified", OS: d.OS, Uptime: d.Uptime, Memory: d.Memory, Disk: d.Disk}
 	for _, evidence := range d.Evidence {
 		if evidence.ID != "local-windows-os" {
@@ -172,9 +200,15 @@ func collect(ctx context.Context, p provider, wait func(context.Context) error) 
 		copy := evidence
 		r.OSEvidence = &copy
 	}
-	r.CPU = model.Metric{Unit: "%", Quality: "unknown", Source: cpuSource, CollectedAt: time.Now().UTC()}
+	r.CPU = model.Metric{Unit: "%", Quality: "unknown", Source: cpuSource}
 	before, beforeErr := p.cpu()
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
 	if err := wait(ctx); err != nil {
+		return Report{}, err
+	}
+	if err := ctx.Err(); err != nil {
 		return Report{}, err
 	}
 	after, afterErr := p.cpu()
@@ -184,11 +218,20 @@ func collect(ctx context.Context, p provider, wait func(context.Context) error) 
 			r.CPU.Value = &percent
 			r.CPU.Quality = "healthy"
 		}
-	} else if errors.Is(beforeErr, os.ErrPermission) || errors.Is(afterErr, os.ErrPermission) {
+	} else if windowsaccess.Denied(beforeErr) || windowsaccess.Denied(afterErr) {
 		r.CPU.Quality = "denied"
 	}
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
 	r.Hostname = section("kernel32.GetComputerNameExW (via os.Hostname)", "Local hostname; no serial, domain membership or user identity", p.hostname(), 1, func(v Hostname) bool { return textOK(v.Value, true) })
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
 	r.Processes = section("kernel32.CreateToolhelp32Snapshot/Process32FirstW/Process32NextW", "Caller-visible process snapshot; PID, parent PID, basename and thread count only; no command lines, paths, owners or process memory", p.processes(ctx), MaxProcesses, func(v Process) bool { return textOK(v.Name, true) && !strings.ContainsAny(v.Name, `\/`) })
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
 	r.Services = section("advapi32.OpenSCManagerW/EnumServicesStatusExW; SC_MANAGER_ENUMERATE_SERVICE", "Caller-visible Win32 service names/status/PID only; services without QUERY_STATUS rights may be silently omitted; no drivers or service control", p.services(ctx), MaxServices, func(v Service) bool {
 		return textOK(v.Name, true) && textOK(v.DisplayName, false) && validServiceState(v.State)
 	})
@@ -202,10 +245,19 @@ func collect(ctx context.Context, p provider, wait func(context.Context) error) 
 			r.Services.Rows[i].PID = 0
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
 	r.Software = section("advapi32 registry read; HKLM uninstall keys in 64-bit and 32-bit views", "Bounded machine uninstall registrations; excludes per-user, Store, portable and unregistered software; not a complete installed-software or update catalog", p.software(ctx), MaxSoftware, func(v Software) bool {
 		return textOK(v.Name, true) && textOK(v.Version, false) && textOK(v.Publisher, false) && (v.RegistryView == "64" || v.RegistryView == "32")
 	})
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
 	r.Network = section("iphlpapi.GetAdaptersAddresses; fixed bounded local unicast query", "Local up non-loopback interface addresses; does not emit MAC addresses, DNS or routes; no socket enumeration or remote probes", p.network(ctx), MaxAddresses, validAddress)
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
 	sort.Slice(r.Processes.Rows, func(i, j int) bool { return r.Processes.Rows[i].PID < r.Processes.Rows[j].PID })
 	sort.Slice(r.Services.Rows, func(i, j int) bool { return r.Services.Rows[i].Name < r.Services.Rows[j].Name })
 	sort.Slice(r.Software.Rows, func(i, j int) bool {
@@ -216,14 +268,23 @@ func collect(ctx context.Context, p provider, wait func(context.Context) error) 
 		if a.RegistryView != b.RegistryView {
 			return a.RegistryView < b.RegistryView
 		}
-		return a.Version < b.Version
+		if a.Version != b.Version {
+			return a.Version < b.Version
+		}
+		return a.Publisher < b.Publisher
 	})
 	sort.Slice(r.Network.Rows, func(i, j int) bool {
 		a, b := r.Network.Rows[i], r.Network.Rows[j]
 		if a.Index != b.Index {
 			return a.Index < b.Index
 		}
-		return a.Address < b.Address
+		if a.Address != b.Address {
+			return a.Address < b.Address
+		}
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		return a.PrefixLength < b.PrefixLength
 	})
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
@@ -239,7 +300,7 @@ func validServiceState(s string) bool {
 }
 func validAddress(v InterfaceAddress) bool {
 	a, err := netip.ParseAddr(v.Address)
-	return err == nil && !a.IsUnspecified() && !a.IsLoopback() && !a.IsMulticast() && a.Zone() == "" && v.Index > 0 && textOK(v.Name, true) && v.PrefixLength >= 0 && v.PrefixLength <= a.BitLen()
+	return err == nil && a.String() == v.Address && uint64(v.Index) <= math.MaxUint32 && !a.IsUnspecified() && !a.IsLoopback() && !a.IsMulticast() && a.Zone() == "" && v.Index > 0 && textOK(v.Name, true) && v.PrefixLength >= 0 && v.PrefixLength <= a.BitLen()
 }
 
 // Encode bounds the entire document before the first byte is written. Raw native

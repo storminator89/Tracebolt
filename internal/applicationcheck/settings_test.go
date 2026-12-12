@@ -502,7 +502,13 @@ func TestApplicationSettingsRejectUnsafeFilesAndParents(t *testing.T) {
 			case "parent":
 				_ = os.Chmod(dir, 0755)
 			case "sidecar":
-				_ = os.WriteFile(path+"-wal", []byte("not private"), 0644)
+				// Set the deliberately unsafe mode explicitly even under umask 077.
+				if err := os.WriteFile(path+"-wal", []byte("not private"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(path+"-wal", 0644); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if _, err := NewSettings(dir, "", settingsOrigin, "tls", Config{}); err != ErrConfiguration {
 				t.Fatal("unsafe state accepted")

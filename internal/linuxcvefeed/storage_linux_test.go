@@ -345,7 +345,10 @@ func TestRejectSymlinkHardlinkPermissiveAndSpecialCacheFiles(t *testing.T) {
 			case "hardlink":
 				err = os.Link(outside, path)
 			case "mode":
-				err = os.WriteFile(path, []byte("invalid"), 0644)
+				err = os.WriteFile(path, []byte("invalid"), 0600)
+				if err == nil {
+					err = os.Chmod(path, 0644)
+				}
 			case "fifo":
 				err = unix.Mkfifo(path, 0600)
 			}

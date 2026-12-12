@@ -37,6 +37,12 @@ turns off TLS verification or imports trust into Windows. `-AgentOrigin` can
 optionally pin the expected telemetry origin; otherwise it comes from the
 TLS-authenticated manager bootstrap.
 
+Omit unused options. Explicitly empty paths, IDs and destination pins fail
+preflight. Relative input paths resolve from the current PowerShell filesystem
+location. Only preprovided mode accepts a caller-selected agent ID or
+`-FreshApprovedIdentity`. An existing service, an inconclusive service query
+or a five-second query timeout stops installation before staging.
+
 For automatic/invitation enrollment the installer validates public
 configuration/origins and the CA with the actual Rust parser, then makes one
 bounded, credential-free HTTPS capability read before
@@ -110,7 +116,9 @@ offline installation mode. See [preflight limits and gates](../../docs/rust-inst
 
 CPU uses two GetSystemTimes samples (observed processor group), RAM uses physical
 memory, and disk usage uses caller-quota capacity on the fixed system drive.
-Unavailable measurements stay unknown. No hostname/IP, processes, services,
+Counter resets, inconsistent idle time and unavailable measurements stay unknown.
+If the initial CPU sample fails, RAM, disk and uptime collection proceeds
+immediately. No hostname/IP, processes, services,
 software, serials, sessions, logs, updates or remote actions are collected.
 Device health stays unknown.
 

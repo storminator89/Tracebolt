@@ -80,7 +80,7 @@ func queryNativeUsing(spec tableSpec, buf []byte, api nativeAPI) (uint32, error)
 		return size, nil
 	case uint32(windows.ERROR_INSUFFICIENT_BUFFER):
 		return size, errBuffer
-	case uint32(windows.ERROR_ACCESS_DENIED):
+	case uint32(windows.ERROR_ACCESS_DENIED), uint32(windows.ERROR_PRIVILEGE_NOT_HELD), uint32(windows.ERROR_ELEVATION_REQUIRED):
 		return 0, ErrDenied
 	case uint32(windows.ERROR_NOT_SUPPORTED):
 		return 0, ErrUnsupported

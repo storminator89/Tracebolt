@@ -7,6 +7,7 @@ import (
 	"errors"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+	"localrmm/internal/windowsaccess"
 	"localrmm/internal/windowsusersoftware"
 	"strings"
 )
@@ -18,7 +19,7 @@ const valueBytes = (windowsusersoftware.MaxFieldUTF16 + 1) * 2
 
 func nativeError(e error) error {
 	switch {
-	case errors.Is(e, windows.ERROR_ACCESS_DENIED):
+	case windowsaccess.Denied(e):
 		return windowsusersoftware.ErrDenied
 	case errors.Is(e, windows.ERROR_KEY_DELETED):
 		return errChanged
@@ -153,7 +154,7 @@ func readHKCU(ctx context.Context) ([]windowsusersoftware.Row, error) {
 func readRegistration(ctx context.Context, parent registry.Key, name, id string) (windowsusersoftware.Row, error) {
 	row := emptyRow("hkcu", id)
 	sub, e := openNoFollow(parent, name, registry.QUERY_VALUE)
-	if errors.Is(e, windows.ERROR_ACCESS_DENIED) {
+	if windowsaccess.Denied(e) {
 		return row, nil
 	}
 	if errors.Is(e, windows.ERROR_FILE_NOT_FOUND) {

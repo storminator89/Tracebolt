@@ -19,6 +19,8 @@ import (
 func TestNativePublicBootstrapFileErrorClassification(t *testing.T) {
 	for _, tc := range []struct{ cause, want error }{
 		{windows.ERROR_ACCESS_DENIED, fs.ErrPermission},
+		{windows.ERROR_ELEVATION_REQUIRED, fs.ErrPermission},
+		{windows.ERROR_PRIVILEGE_NOT_HELD, fs.ErrPermission},
 		{windows.ERROR_FILE_NOT_FOUND, fs.ErrNotExist},
 		{windows.ERROR_PATH_NOT_FOUND, fs.ErrNotExist},
 		{windows.ERROR_SHARING_VIOLATION, ErrPublicFileBusy},
@@ -211,7 +213,7 @@ func TestFileRowDistinguishesEmptyAndValidSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.fileName = "Lab & QA.json"
-	if got := w.selectedFileText(); got != "Ready: Lab & QA.json" || w.chooseLabel() != "Change &file…" {
+	if got := w.selectedFileText(); got != "Lab & QA.json" || w.chooseLabel() != "Change &file…" {
 		t.Fatalf("selected file row: %q / %q", got, w.chooseLabel())
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/binary"
 	"golang.org/x/sys/windows"
+	"localrmm/internal/windowsaccess"
 	"strconv"
 	"unicode/utf16"
 )
@@ -63,7 +64,7 @@ func NativeMachine(ctx context.Context) (OS, Reboot) {
 	}
 	key, e = openMachineKey(sessionKey)
 	if e != nil {
-		if e == windows.ERROR_ACCESS_DENIED {
+		if windowsaccess.Denied(e) {
 			r.FileOperations = "denied"
 		}
 		return os, r
@@ -72,7 +73,7 @@ func NativeMachine(ctx context.Context) (OS, Reboot) {
 	// REG_MULTI_SZ payload. Presence/size is an indicator, not urgency or validity.
 	var typ, size uint32
 	e = windows.RegQueryValueEx(key, windows.StringToUTF16Ptr("PendingFileRenameOperations"), nil, &typ, nil, &size)
-	r.FileOperations = fileOperationsState(typ, size, e == nil, e == windows.ERROR_FILE_NOT_FOUND, e == windows.ERROR_ACCESS_DENIED)
+	r.FileOperations = fileOperationsState(typ, size, e == nil, e == windows.ERROR_FILE_NOT_FOUND, windowsaccess.Denied(e))
 	if windows.RegCloseKey(key) != nil {
 		r.FileOperations = "unavailable"
 	}
@@ -84,9 +85,10 @@ func openMachineKey(path string) (windows.Handle, error) {
 	return key, e
 }
 func registryQuality(e error) string {
-	switch e {
-	case windows.ERROR_ACCESS_DENIED:
+	if windowsaccess.Denied(e) {
 		return "denied"
+	}
+	switch e {
 	case windows.ERROR_FILE_NOT_FOUND, windows.ERROR_PATH_NOT_FOUND:
 		return "absent"
 	default:

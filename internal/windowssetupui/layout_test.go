@@ -318,3 +318,39 @@ func TestAutomationControlIDsStayStable(t *testing.T) {
 		t.Fatalf("automation control IDs changed: %v", got)
 	}
 }
+
+func TestSetupDecorationTracksNativeLayout(t *testing.T) {
+	for _, dpi := range []int{96, 106, 120, 137, 144, 168, 192, 216, 240, 288, 384, 768} {
+		for _, size := range [][2]int{{600, 440}, {601, 441}, {720, 464}, {840, 680}, {1600, 900}} {
+			width, height := scaleUp(size[0], dpi), scaleUp(size[1], dpi)
+			for _, current := range []page{pageInput, pageReview, pageOperation} {
+				l, ok := layoutForClient(width, height, dpi, current, false)
+				if !ok {
+					t.Fatal("valid layout rejected")
+				}
+				d := decoration(l, width, dpi, current, false)
+				if d.logo.X+d.logo.Width >= l[idStep].X || d.logo.Y+d.logo.Height > d.header.Height ||
+					d.header.Height >= l[idHeading].Y || d.active != int(current) {
+					t.Fatalf("masthead collisions at %d dpi: %+v", dpi, d)
+				}
+				for i, stage := range d.steps {
+					if stage.Y != d.header.Height || stage.Y+stage.Height >= l[idHeading].Y ||
+						stage.X+stage.Width > width || stage.Width < 1 || i > 0 && d.steps[i-1].X+d.steps[i-1].Width >= stage.X {
+						t.Fatalf("invalid stage marker: %+v", d)
+					}
+				}
+				if current == pageInput && (d.file.X < 0 || d.file.X+d.file.Width > width ||
+					d.file.Y <= l[idInputText].Y+l[idInputText].Height || d.file.Y+d.file.Height >= d.profile.Y ||
+					d.profile.Y+d.profile.Height >= l[idDivider].Y || d.profile.X != d.file.X || d.profile.Width != d.file.Width) {
+					t.Fatalf("input cards overlap at %d dpi: %+v", dpi, d)
+				}
+				if current == pageOperation {
+					removal := decoration(l, width, dpi, current, true)
+					if removal.active != -1 || removal.steps != [3]box{} {
+						t.Fatal("removal must not display installation progress")
+					}
+				}
+			}
+		}
+	}
+}

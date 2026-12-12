@@ -6,32 +6,56 @@
     <Window.SystemBackdrop>
         <MicaBackdrop/>
     </Window.SystemBackdrop>
-    <Grid x:Name="RootLayout" Background="{ThemeResource LayerFillColorDefaultBrush}">
+    <Grid x:Name="RootLayout">
         <Grid.Resources>
             <ResourceDictionary>
                 <ResourceDictionary.ThemeDictionaries>
                     <ResourceDictionary x:Key="Light">
-                        <SolidColorBrush x:Key="BrandInk" Color="#006654"/>
-                        <SolidColorBrush x:Key="BrandWash" Color="#E0F3EC"/>
-                        <SolidColorBrush x:Key="BrandLine" Color="#AED8C9"/>
+                        <SolidColorBrush x:Key="BrandInk" Color="#2658DB"/>
+                        <SolidColorBrush x:Key="BrandWash" Color="#ECF2FF"/>
+                        <SolidColorBrush x:Key="BrandLine" Color="#CDDDFE"/>
+                        <SolidColorBrush x:Key="RailFill" Color="#101B34"/>
+                        <SolidColorBrush x:Key="RailTitle" Color="#FFFFFF"/>
+                        <SolidColorBrush x:Key="RailCopy" Color="#C3D0EC"/>
+                        <SolidColorBrush x:Key="BoltFill" Color="#3267FF"/>
+                        <SolidColorBrush x:Key="BoltTip" Color="#84F3FF"/>
+                        <SolidColorBrush x:Key="PageFill" Color="#F5F7FB"/>
+                        <SolidColorBrush x:Key="CardFill" Color="#FFFFFF"/>
+                        <SolidColorBrush x:Key="CardLine" Color="#DDE5F0"/>
                     </ResourceDictionary>
                     <ResourceDictionary x:Key="Default">
-                        <SolidColorBrush x:Key="BrandInk" Color="#83E1C8"/>
-                        <SolidColorBrush x:Key="BrandWash" Color="#203B36"/>
-                        <SolidColorBrush x:Key="BrandLine" Color="#44675C"/>
+                        <SolidColorBrush x:Key="BrandInk" Color="#94B5FF"/>
+                        <SolidColorBrush x:Key="BrandWash" Color="#23375C"/>
+                        <SolidColorBrush x:Key="BrandLine" Color="#40506A"/>
+                        <SolidColorBrush x:Key="RailFill" Color="#0C1428"/>
+                        <SolidColorBrush x:Key="RailTitle" Color="#FFFFFF"/>
+                        <SolidColorBrush x:Key="RailCopy" Color="#C3D0EC"/>
+                        <SolidColorBrush x:Key="BoltFill" Color="#3267FF"/>
+                        <SolidColorBrush x:Key="BoltTip" Color="#84F3FF"/>
+                        <SolidColorBrush x:Key="PageFill" Color="#0C1323"/>
+                        <SolidColorBrush x:Key="CardFill" Color="#151F34"/>
+                        <SolidColorBrush x:Key="CardLine" Color="#283650"/>
                     </ResourceDictionary>
                     <ResourceDictionary x:Key="HighContrast">
                         <SolidColorBrush x:Key="BrandInk" Color="{ThemeResource SystemColorWindowTextColor}"/>
                         <SolidColorBrush x:Key="BrandWash" Color="{ThemeResource SystemColorWindowColor}"/>
                         <SolidColorBrush x:Key="BrandLine" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                        <SolidColorBrush x:Key="RailFill" Color="{ThemeResource SystemColorWindowColor}"/>
+                        <SolidColorBrush x:Key="RailTitle" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                        <SolidColorBrush x:Key="RailCopy" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                        <SolidColorBrush x:Key="BoltFill" Color="{ThemeResource SystemColorHighlightColor}"/>
+                        <SolidColorBrush x:Key="BoltTip" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+                        <SolidColorBrush x:Key="PageFill" Color="{ThemeResource SystemColorWindowColor}"/>
+                        <SolidColorBrush x:Key="CardFill" Color="{ThemeResource SystemColorWindowColor}"/>
+                        <SolidColorBrush x:Key="CardLine" Color="{ThemeResource SystemColorWindowTextColor}"/>
                     </ResourceDictionary>
                 </ResourceDictionary.ThemeDictionaries>
                 <Style x:Key="SetupCard" TargetType="Border">
-                    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-                    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+                    <Setter Property="Background" Value="{ThemeResource CardFill}"/>
+                    <Setter Property="BorderBrush" Value="{ThemeResource CardLine}"/>
                     <Setter Property="BorderThickness" Value="1"/>
-                    <Setter Property="CornerRadius" Value="12"/>
-                    <Setter Property="Padding" Value="16"/>
+                    <Setter Property="CornerRadius" Value="16"/>
+                    <Setter Property="Padding" Value="20"/>
                 </Style>
                 <Style x:Key="SecondaryCopy" TargetType="TextBlock">
                     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -42,124 +66,128 @@
                 </Style>
             </ResourceDictionary>
         </Grid.Resources>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="WindowWidthStates">
                 <VisualState x:Name="Compact"/>
                 <VisualState x:Name="Wide">
                     <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="640"/>
+                        <AdaptiveTrigger MinWindowWidth="744" MinWindowHeight="420"/>
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
-                        <Setter Target="PageFrame.Padding" Value="36,20,36,24"/>
+                        <Setter Target="Rail.(Grid.Column)" Value="0"/>
+                        <Setter Target="Rail.(Grid.Row)" Value="1"/>
+                        <Setter Target="Rail.Width" Value="218"/>
                         <Setter Target="ConnectionArt.Visibility" Value="Visible"/>
-                        <Setter Target="TopLine.Padding" Value="32,18"/>
-                        <Setter Target="BottomLine.Padding" Value="32,14"/>
+                        <Setter Target="PageFrame.Padding" Value="32,28"/>
+                        <Setter Target="TopLine.Padding" Value="22,28"/>
+                        <Setter Target="BottomLine.Padding" Value="22,26"/>
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
-        <!-- The four tiles are the same mark used in the Tracebolt dashboard. -->
-        <Border x:Name="TopLine" Padding="16,14" BorderThickness="0,0,0,1"
-                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <Grid Width="25" Height="25" RowSpacing="3" ColumnSpacing="3"
-                      VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
-                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                    <Border Background="{ThemeResource BrandInk}" CornerRadius="2"/>
-                    <Border Grid.Column="1" Background="{ThemeResource BrandInk}" CornerRadius="2"/>
-                    <Border Grid.Row="1" Background="{ThemeResource BrandInk}" CornerRadius="2"/>
-                    <Border Grid.Row="1" Grid.Column="1" Background="{ThemeResource BrandLine}" CornerRadius="2"/>
+        <!-- A single accessible stage indicator moves with the masthead.
+             Compact windows keep the actions and disclosures in a scroll view. -->
+        <Grid x:Name="Rail" Grid.Column="1" Background="{ThemeResource RailFill}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Border x:Name="TopLine" Padding="18,12,18,4">
+                <Grid ColumnSpacing="11">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Canvas Width="40" Height="40" VerticalAlignment="Center" IsHitTestVisible="False"
+                            AutomationProperties.AccessibilityView="Raw">
+                        <Rectangle Width="40" Height="40" RadiusX="12" RadiusY="12" Fill="{ThemeResource BoltFill}"/>
+                        <Path Fill="{ThemeResource RailTitle}" Data="M7 11 33 6 20 21H8l9-7z"/>
+                        <Path Fill="{ThemeResource BoltTip}" Data="M20 18h12L11 35l7-12H8z"/>
+                    </Canvas>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Tracebolt" FontWeight="SemiBold" FontSize="21" Foreground="{ThemeResource RailTitle}"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="ModeLabel" FontSize="12" Text="Local review" Foreground="{ThemeResource RailCopy}" TextWrapping="Wrap"/>
+                    </StackPanel>
                 </Grid>
-                <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="18" FontWeight="SemiBold"
-                           Text="Tracebolt" TextTrimming="CharacterEllipsis"/>
-                <Border Grid.Column="2" Padding="10,4" CornerRadius="14"
-                        Background="{ThemeResource BrandWash}" BorderBrush="{ThemeResource BrandLine}" BorderThickness="1">
-                    <TextBlock FontSize="12" Foreground="{ThemeResource BrandInk}" Text="Windows Setup"/>
-                </Border>
-            </Grid>
-        </Border>
+            </Border>
+            <Viewbox x:Name="ConnectionArt" Grid.Row="1" Visibility="Collapsed" Stretch="Uniform"
+                     IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+                <Canvas Width="218" Height="256">
+                    <Path Stroke="{ThemeResource BoltFill}" StrokeThickness="1" Opacity=".65"
+                          Data="M0 68 C70 68 45 235 135 166 S166 49 218 49
+                                M0 75 C70 75 45 242 135 173 S166 56 218 56
+                                M0 82 C70 82 45 249 135 180 S166 63 218 63
+                                M0 89 C70 89 45 256 135 187 S166 70 218 70
+                                M0 96 C70 96 45 263 135 194 S166 77 218 77
+                                M0 103 C70 103 45 270 135 201 S166 84 218 84"/>
+                    <Path Stroke="{ThemeResource BoltTip}" StrokeThickness="1.5" StrokeDashArray="2,3"
+                          Data="M30 80V136Q30 146 40 146H78 M188 124V71Q188 61 178 61H144"/>
+                    <Rectangle Canvas.Left="48" Canvas.Top="66" Width="122" Height="77" RadiusX="8" RadiusY="8"
+                               Fill="{ThemeResource BoltFill}" Stroke="{ThemeResource BoltTip}" StrokeThickness="1"/>
+                    <Path Fill="{ThemeResource RailTitle}" Data="M84 94L132 85L108 112H86L102 99Z"/>
+                    <Path Fill="{ThemeResource BoltTip}" Data="M108 107H130L92 138L105 116H86Z M94 144H124L129 156H89Z"/>
+                    <Path Stroke="{ThemeResource BoltTip}" StrokeThickness="3" Data="M77 157H141"/>
+                    <Ellipse Canvas.Left="23" Canvas.Top="68" Width="14" Height="14" Fill="{ThemeResource BoltTip}"/>
+                    <Ellipse Canvas.Left="181" Canvas.Top="120" Width="14" Height="14" Fill="{ThemeResource BoltTip}"/>
+                </Canvas>
+            </Viewbox>
+            <Border x:Name="BottomLine" Grid.Row="2" Padding="18,6,18,12">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Name="StepText" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource RailTitle}"
+                               TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <ProgressBar x:Name="StageProgress" Minimum="0" Maximum="2" Value="1"
+                                 Foreground="{ThemeResource BoltTip}" Background="{ThemeResource BoltFill}"
+                                 AutomationProperties.Name="Tracebolt setup steps"/>
+                </StackPanel>
+            </Border>
+        </Grid>
 
-        <ScrollViewer x:Name="StepScroll" Grid.Row="1" HorizontalScrollMode="Disabled"
+        <ScrollViewer x:Name="StepScroll" Background="{ThemeResource PageFill}" Grid.Row="1" Grid.Column="1" HorizontalScrollMode="Disabled"
                       HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
                       HorizontalContentAlignment="Stretch">
-            <Grid x:Name="PageFrame" MaxWidth="820" Padding="20,24,20,24" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+            <Grid x:Name="PageFrame" MaxWidth="760" Padding="18,20" HorizontalAlignment="Stretch">
                 <StackPanel Spacing="16" VerticalAlignment="Center">
-                    <StackPanel Spacing="5">
-                        <TextBlock Text="WINDOWS AGENT" Foreground="{ThemeResource BrandInk}"
-                                   FontSize="11" FontWeight="SemiBold" CharacterSpacing="90"/>
-                        <TextBlock x:Name="HeaderText" FontSize="32" FontWeight="SemiBold" TextWrapping="Wrap"
-                                   AutomationProperties.HeadingLevel="Level1" Text="Connect this PC"/>
-                    </StackPanel>
+                    <TextBlock x:Name="HeaderText" FontSize="30" FontWeight="SemiBold" TextWrapping="Wrap"
+                                   AutomationProperties.HeadingLevel="Level1" Text="Choose a configuration"/>
 
                     <StackPanel x:Name="ChooseStep" Spacing="16">
                         <InfoBar x:Name="StartupStatus" IsOpen="False" IsClosable="False"/>
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Style="{StaticResource SetupCard}">
-                                <StackPanel Spacing="14">
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Border Width="44" Height="44" CornerRadius="10"
-                                                Background="{ThemeResource BrandWash}" BorderBrush="{ThemeResource BrandLine}"
-                                                BorderThickness="1" AutomationProperties.AccessibilityView="Raw">
-                                            <FontIcon FontSize="22" Glyph="&#xE8A5;" Foreground="{ThemeResource BrandInk}"/>
-                                        </Border>
-                                        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                            <TextBlock FontWeight="SemiBold" Text="Configuration file" TextWrapping="Wrap"/>
-                                            <TextBlock x:Name="SelectionText" Style="{StaticResource SecondaryCopy}"
-                                                       AutomationProperties.LiveSetting="Polite"
-                                                       Text="Choose the file you downloaded from Devices in Tracebolt."/>
-                                        </StackPanel>
-                                    </Grid>
-                                    <Button x:Name="BrowseButton" HorizontalAlignment="Left" Click="Browse_Click">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <FontIcon FontSize="16" Glyph="&#xE8E5;" AutomationProperties.AccessibilityView="Raw"/>
-                                            <TextBlock Text="Choose file"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                    <TextBlock x:Name="ReadAdminText" Style="{StaticResource StepLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border x:Name="ConnectionArt" Grid.Column="1" Width="158" Padding="10" CornerRadius="12"
-                                    Background="{ThemeResource BrandWash}" BorderBrush="{ThemeResource BrandLine}"
-                                    BorderThickness="1" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw">
-                                <Viewbox Width="112" Stretch="Uniform" IsHitTestVisible="False" HorizontalAlignment="Center">
-                                    <Canvas Width="136" Height="118" AutomationProperties.AccessibilityView="Raw">
-                                        <Path Stroke="{ThemeResource BrandLine}" StrokeThickness="1"
-                                              Data="M 7,21 L 129,21 M 7,59 L 129,59 M 7,97 L 129,97 M 25,8 L 25,110 M 68,8 L 68,110 M 111,8 L 111,110"/>
-                                        <Path Stroke="{ThemeResource BrandInk}" StrokeThickness="2" StrokeDashArray="2,3"
-                                              Data="M 43,68 L 43,90 Q 43,97 50,97 L 94,97 Q 101,97 101,90 L 101,80"/>
-                                        <Rectangle Canvas.Left="14" Canvas.Top="25" Width="60" Height="43" RadiusX="5" RadiusY="5"
-                                                   Fill="{ThemeResource BrandWash}" Stroke="{ThemeResource BrandInk}" StrokeThickness="2"/>
-                                        <Path Stroke="{ThemeResource BrandInk}" StrokeThickness="2"
-                                              Data="M 14,59 L 74,59 M 39,68 L 39,75 M 48,68 L 48,75 M 32,76 L 55,76"/>
-                                        <Rectangle Canvas.Left="81" Canvas.Top="43" Width="40" Height="39" RadiusX="7" RadiusY="7"
-                                                   Fill="{ThemeResource BrandInk}"/>
-                                        <Path Fill="{ThemeResource BrandWash}"
-                                              Data="M 91,52 h 8 v 8 h -8 z M 103,52 h 8 v 8 h -8 z M 91,64 h 8 v 8 h -8 z M 103,64 h 8 v 8 h -8 z"/>
-                                    </Canvas>
-                                </Viewbox>
-                            </Border>
-                        </Grid>
+                        <Border Style="{StaticResource SetupCard}">
+                            <StackPanel Spacing="14">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="44" Height="44" CornerRadius="10"
+                                            Background="{ThemeResource BrandWash}" BorderBrush="{ThemeResource BrandLine}"
+                                            BorderThickness="1" AutomationProperties.AccessibilityView="Raw">
+                                        <FontIcon FontSize="22" Glyph="&#xE8A5;" Foreground="{ThemeResource BrandInk}"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock x:Name="SelectionText" Style="{StaticResource SecondaryCopy}"
+                                                   AutomationProperties.LiveSetting="Polite"
+                                                   Text="Tracebolt → Devices → Windows"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Button x:Name="BrowseButton" HorizontalAlignment="Stretch" MinHeight="44" Style="{StaticResource AccentButtonStyle}" Click="Browse_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon FontSize="16" Glyph="&#xE8E5;" AutomationProperties.AccessibilityView="Raw"/>
+                                        <TextBlock Text="Choose file"/>
+                                    </StackPanel>
+                                </Button>
+                                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                                <TextBlock x:Name="ReadAdminText" TextWrapping="Wrap" Foreground="{ThemeResource BrandInk}" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Border>
                         <InfoBar x:Name="SelectionStatus" IsOpen="False" IsClosable="False"/>
                         <Expander Header="Enter the file path instead" HorizontalAlignment="Stretch"
                                   HorizontalContentAlignment="Stretch">
@@ -172,7 +200,7 @@
                         </Expander>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button x:Name="CloseButton" Content="Close" Click="Close_Click"/>
-                            <Button x:Name="ReviewButton" Content="Review" Click="Review_Click" IsEnabled="False"
+                            <Button x:Name="ReviewButton" MinWidth="110" Content="Review" Click="Review_Click" IsEnabled="False"
                                     Style="{StaticResource AccentButtonStyle}"/>
                         </StackPanel>
                         <HyperlinkButton x:Name="RemoveButton" Padding="0,8" Content="Remove the existing service"
@@ -211,7 +239,7 @@
                                 </StackPanel>
                                 <StackPanel Spacing="2">
                                     <TextBlock Style="{StaticResource StepLabel}" Text="Trust fingerprints (SHA-256)"/>
-                                    <TextBlock x:Name="FingerprintsText" FontFamily="Consolas" FontSize="12"
+                                    <TextBlock x:Name="FingerprintsText" FontFamily="Consolas" FontSize="14"
                                                IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </StackPanel>
@@ -228,7 +256,6 @@
                         </Expander>
                         <Border x:Name="InstallConsents" Style="{StaticResource SetupCard}">
                             <StackPanel Spacing="4">
-                                <TextBlock FontWeight="SemiBold" Text="Before you install" Margin="0,0,0,5"/>
                                 <CheckBox x:Name="ScopeConsent" Checked="ConsentChanged" Unchecked="ConsentChanged"
                                           HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                     <TextBlock Text="I approve the listed read-only scopes." TextWrapping="Wrap"/>
@@ -321,7 +348,7 @@
                                    AutomationProperties.LiveSetting="Polite"/>
                         <Expander x:Name="ResultDetailsSection" Visibility="Collapsed" Header="Technical details" HorizontalAlignment="Stretch"
                                   HorizontalContentAlignment="Stretch">
-                            <TextBlock x:Name="ResultDetails" FontFamily="Consolas" FontSize="12"
+                            <TextBlock x:Name="ResultDetails" FontFamily="Consolas" FontSize="14"
                                        IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
                         </Expander>
                         <Button x:Name="FinishButton" Content="Close setup" Click="Close_Click"
@@ -331,15 +358,5 @@
             </Grid>
         </ScrollViewer>
 
-        <Border x:Name="BottomLine" Grid.Row="2" Padding="16,12" BorderThickness="0,1,0,0"
-                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="StepText" Style="{StaticResource StepLabel}" Text="1 of 4 · Profile"
-                           VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-                <ProgressBar x:Name="StageProgress" Grid.Column="1" Width="84" Minimum="0" Maximum="4" Value="1"
-                             VerticalAlignment="Center" AutomationProperties.Name="Tracebolt setup steps"/>
-            </Grid>
-        </Border>
     </Grid>
 </Window>

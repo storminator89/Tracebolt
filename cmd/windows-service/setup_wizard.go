@@ -140,6 +140,16 @@ type setupWizardInstallSteps struct {
 	install       func(context.Context, string) error
 }
 
+// A progress callback may overlap a Cancel or run past the operation deadline.
+// Check both sides before starting the advertised step.
+func beginSetupStep(ctx context.Context, progress func(string), message string) error {
+	if err := lifecycleContextError(ctx); err != nil {
+		return err
+	}
+	progress(message)
+	return lifecycleContextError(ctx)
+}
+
 // All untrusted public input and manager compatibility are checked before
 // console allocation or the first disk/service/key/grant write. There is no
 // automatic rollback, mutation retry or post-failure re-enrollment.
@@ -153,34 +163,25 @@ func setupWizardInstall(ctx context.Context, raw []byte, s setupWizardInstallSte
 	if ctx == nil || s.validate == nil || s.compatibility == nil || s.preflight == nil || s.console == nil || s.provision == nil || s.install == nil || progress == nil {
 		return errLifecycle
 	}
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if err = lifecycleContextError(ctx); err != nil {
+		return err
 	}
 	if err = s.validate(raw); err != nil {
 		return err
 	}
-	// Progress delivery can overlap a Cancel from the UI. Do not start the
-	// advertised step if cancellation was already observed on either side.
-	begin := func(message string) error {
-		if e := ctx.Err(); e != nil {
-			return e
-		}
-		progress(message)
-		return ctx.Err()
-	}
-	if err = begin("Checking Setup and looking for an existing installation."); err != nil {
+	if err = beginSetupStep(ctx, progress, "Checking Setup and looking for an existing installation."); err != nil {
 		return err
 	}
 	if err = s.preflight(ctx); err != nil {
 		return err
 	}
-	if err = begin("Checking that your manager supports this version of Setup."); err != nil {
+	if err = beginSetupStep(ctx, progress, "Checking that your manager supports this version of Setup."); err != nil {
 		return err
 	}
 	err = s.compatibility(ctx, raw)
 	// The transport intentionally maps request failures to a public sentinel;
 	// a locally canceled request is not evidence of manager incompatibility.
-	if e := ctx.Err(); e != nil {
+	if e := lifecycleContextError(ctx); e != nil {
 		return e
 	}
 	if err != nil {
@@ -195,7 +196,7 @@ func setupWizardInstall(ctx context.Context, raw []byte, s setupWizardInstallSte
 			err = e
 		}
 	}()
-	if err = begin("Creating fresh protected application files. Cancellation after this point retains partial state and cannot be retried automatically."); err != nil {
+	if err = beginSetupStep(ctx, progress, "Creating fresh protected application files. Cancellation after this point retains partial state and cannot be retried automatically."); err != nil {
 		return err
 	}
 	mutationAttempted = true
@@ -213,8 +214,8 @@ func setupWizardInstall(ctx context.Context, raw []byte, s setupWizardInstallSte
 	if path == "" || closePackage == nil {
 		return errLifecycle
 	}
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if err = lifecycleContextError(ctx); err != nil {
+		return err
 	}
 	if err = s.install(ctx, path); err != nil {
 		return err
@@ -293,8 +294,8 @@ func setupWizardUninstall(ctx context.Context, s setupWizardRemovalSteps, progre
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	step = "context"
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if err = lifecycleContextError(ctx); err != nil {
+		return err
 	}
 	step = "receipt"
 	r, err := s.receipt()
@@ -302,6 +303,9 @@ func setupWizardUninstall(ctx context.Context, s setupWizardRemovalSteps, progre
 		return err
 	}
 	step = "owned"
+	if err = lifecycleContextError(ctx); err != nil {
+		return err
+	}
 	snap, err := s.inspectOwned(ctx, r)
 	if err != nil {
 		return err
@@ -312,17 +316,24 @@ func setupWizardUninstall(ctx context.Context, s setupWizardRemovalSteps, progre
 		return errSetupRemovalPending
 	}
 	if snap.State == windowsservice.Running {
-		progress("Stopping the exact receipt-owned service once. Files, identity and grants will remain.")
 		step = "stop"
+		if err = beginSetupStep(ctx, progress, "Stopping the exact receipt-owned service once. Files, identity and grants will remain."); err != nil {
+			return err
+		}
 		if _, err = s.stop(ctx, r); err != nil {
 			return err
 		}
 	} else if sawStopPending {
-		progress("Waiting for the service to finish stopping.")
+		if err = beginSetupStep(ctx, progress, "Waiting for the service to finish stopping."); err != nil {
+			return err
+		}
 	}
 	if snap.State != windowsservice.Stopped {
 		for {
 			step = "stop-observe"
+			if err = lifecycleContextError(ctx); err != nil {
+				return err
+			}
 			snap, err = s.inspectOwned(ctx, r)
 			if err != nil {
 				return err
@@ -345,10 +356,9 @@ func setupWizardUninstall(ctx context.Context, s setupWizardRemovalSteps, progre
 		}
 	}
 	step = "pre-delete"
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if err = beginSetupStep(ctx, progress, "Requesting removal of the owned, stopped service. Waiting for SCM to confirm absence."); err != nil {
+		return err
 	}
-	progress("Requesting removal of the owned, stopped service. Waiting for SCM to confirm absence.")
 	step = "delete"
 	result, err := s.remove(ctx, r)
 	if err != nil {
@@ -358,9 +368,17 @@ func setupWizardUninstall(ctx context.Context, s setupWizardRemovalSteps, progre
 	if !result.Requested || !result.DeletePending || !result.StateRetained {
 		return errSetupRemovalPending
 	}
-	progress("Service deletion is pending. Waiting for SCM to confirm absence.")
+	// Cancellation cannot recall a deletion request. Keep the pending result
+	// until an uninterrupted observation confirms absence.
+	step = "absence-inspect"
+	if detail = beginSetupStep(ctx, progress, "Service deletion is pending. Waiting for SCM to confirm absence."); detail != nil {
+		return errSetupRemovalPending
+	}
 	for {
 		step = "absence-inspect"
+		if detail = lifecycleContextError(ctx); detail != nil {
+			return errSetupRemovalPending
+		}
 		snap, err = s.inspectRemoval(ctx, r)
 		if err != nil {
 			detail = err
@@ -371,6 +389,9 @@ func setupWizardUninstall(ctx context.Context, s setupWizardRemovalSteps, progre
 					continue
 				}
 			}
+			return errSetupRemovalPending
+		}
+		if detail = lifecycleContextError(ctx); detail != nil {
 			return errSetupRemovalPending
 		}
 		if !snap.Exists {

@@ -6,7 +6,7 @@ import { WindowsHealthWorkspace } from './windows-health-workspace';
 import { WindowsLogsPanel } from './windows-logs';
 import { t, ui, useLocale } from './i18n';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronRight, Clock3, Database, FileText, Info, LoaderCircle, Monitor, Play, RefreshCw, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react';
+import { Sparkles, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronRight, Clock3, Database, FileText, Info, LoaderCircle, Monitor, Play, RefreshCw, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react';
 import { mutate, request } from './api';
 import { useDeviceMetadata } from './device-metadata-resource';
 import { AIAnalysisPanel } from './ai';
@@ -14,7 +14,7 @@ import { DeviceEssentials } from './device-essentials';
 import { WindowsDeviceOverview } from './windows-device-overview';
 import { useWindowsInventory } from './windows-inventory-resource';
 import { DeviceCapabilities } from './device-capabilities';
-import { DeviceTabs } from './device-tabs';
+import { DeviceExplorer } from './device-explorer';
 import { isDeviceRouteTab, isLinuxInventorySection, isMacInventorySection, isWindowsInventorySection } from './device-route';
 import type { DeviceInventorySection, DeviceRouteTab, DeviceSelection } from './device-route';
 import { DeviceDetailsRecord, DeviceEvidenceRecord } from './device-records';
@@ -134,9 +134,10 @@ export function DeviceDetail({ id, onClose, onCase, initialTab, initialInventory
             </div>
           </div>
           <div className="device-metadata-refresh">
+            {!accessEnded && <a className="button small" href={`#/ai/${encodeURIComponent(device.id)}`} aria-label={t('KI-Assistent')} title={t('KI-Assistent')}><Sparkles size={16}/></a>}
             <button type="button" className="button small" disabled={refreshing || accessEnded} onClick={refresh}
               aria-label={locale === 'de' ? 'Gerätedaten aktualisieren' : 'Refresh device metadata'} aria-describedby="device-metadata-status" title={locale === 'de' ? 'Gerätedaten prüfen' : 'Check device metadata'}>
-              <RefreshCw size={14} className={refreshing ? 'spin' : undefined} aria-hidden="true"/><span className="device-refresh-label">{locale === 'de' ? 'Gerätedaten prüfen' : 'Check device metadata'}</span>
+              <RefreshCw size={14} className={refreshing ? 'spin' : undefined} aria-hidden="true"/>
             </button>
             <span className={`device-auto-refresh${automaticState === 'active' ? ' sr-only' : ''}`} aria-label={automaticState === 'off' ? undefined : locale === 'de' ? 'Automatische Geräteprüfung' : 'Automatic device checks'}
               title={automaticState === 'backoff' ? (locale === 'de' ? 'Erneuter Versuch mit bis zu zwei Minuten Abstand.' : 'Retrying with up to two minutes between checks.') : (locale === 'de' ? 'Gerätestatus alle 15 Sekunden prüfen, solange diese Seite sichtbar ist. Inventaransichten zeigen ihre eigenen Erfassungszeiten.' : 'Check device status every 15 seconds while this page is visible. Inventory views show their own collection times.')}>
@@ -149,7 +150,9 @@ export function DeviceDetail({ id, onClose, onCase, initialTab, initialInventory
           </div>
         </header>
         {error && <div className="error-banner" role="alert"><TriangleAlert size={17} aria-hidden="true"/><p>{locale === 'de' ? 'Letzter bestätigter Stand. ' : 'Last confirmed data. '}{ui(error)}</p></div>}
-        <DeviceTabs tabs={tabs} selected={tab} onSelect={selectTab}/>
+        <DeviceExplorer tabs={tabs} selected={tab} onSelect={selectTab}
+          platform={windowsAvailable ? 'windows' : securityAvailable ? 'linux' : macOSAvailable && reportsAvailable && operator?.authenticated && operator.mode === 'lan' && device.capabilities.some(item => item.id === 'macos_inventory') ? 'macos' : undefined}
+          onOpen={section => { cveUpdateReview.clear(); setJournalUnit(''); openInventory(section); }}>
         <div className="drawer-content" role="tabpanel" id={`device-${tab}`} aria-labelledby={`tab-${tab}`}>
     {tab === 'overview' && <>
       {device.platform === 'windows'
@@ -192,6 +195,7 @@ export function DeviceDetail({ id, onClose, onCase, initialTab, initialInventory
     {tab === 'logs' && securityAvailable && <JournalPanel key={device.id} deviceId={device.id} insecureTestMode={operator.insecureTestMode} sessionKey={operator.expiresAt} initialUnit={journalUnit}/> }
     {tab === 'security' && securityAvailable && <DeviceSecurityWorkspace deviceId={device.id} sessionKey={operator.expiresAt ?? undefined} onOpenPackages={openPackages} onOpenUpdates={openUpdates} onReviewUpdates={reviewUpdates}/>}
         </div>
+        </DeviceExplorer>
       </>}
     </section>;
 }
@@ -281,6 +285,7 @@ export function CaseDetail({ id, onBack, onDevice, onChanged, onSettings = () =>
                     </div>
                 </div>
                 <div className="case-status-actions">
+                    <a className="button" href={`#/ai/${encodeURIComponent(item.deviceId)}/${encodeURIComponent(item.id)}`}><Sparkles size={15}/>{t('KI-Assistent')}</a>
                     {item.status === 'open' && <button className="button primary" disabled={saving} onClick={() => void changeStatus('investigating')}><Play size={14}/>{t('Untersuchung beginnen')}</button>}
                     {item.status === 'investigating' && <button className="button" disabled={saving} onClick={() => void changeStatus('resolved')}><CheckCircle2 size={16}/>{t('Fall abschließen')}</button>}
                     {item.status === 'resolved' && <button className="button" disabled={saving} onClick={() => void changeStatus('open')}>{t('Wieder öffnen')}</button>}

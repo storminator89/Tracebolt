@@ -238,8 +238,14 @@ func openPublicPath(path string, directory bool) (*os.File, error) {
 		share := uint32(windows.FILE_SHARE_READ)
 		flags := uint32(windows.FILE_FLAG_OPEN_REPARSE_POINT | windows.FILE_FLAG_BACKUP_SEMANTICS)
 		if i == len(parts)-1 {
-			access = windows.GENERIC_READ
-			share = windows.FILE_SHARE_READ
+			// Both file data and directory listing use bit 1. GENERIC_READ also
+			// requires unrelated rights such as READ_CONTROL and FILE_READ_EA.
+			access |= windows.SYNCHRONIZE
+			if directory {
+				access |= windows.FILE_LIST_DIRECTORY
+			} else {
+				access |= windows.FILE_READ_DATA
+			}
 		}
 		h, e := windows.CreateFile(utf16(current), access, share, nil, windows.OPEN_EXISTING, flags, 0)
 		if e != nil {

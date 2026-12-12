@@ -3,7 +3,7 @@ import { inventoryAge } from './complete-packages-types';
 import { APIError, AUTH_REQUIRED_EVENT, getProtectedRequestEpoch, request } from './api';
 import { validWindowsDeviceId, validWindowsInventoryView, WINDOWS_INVENTORY_VIEW_BYTES, windowsInventoryStatus } from './windows-inventory-types';
 import type { WindowsInventoryView } from './windows-inventory-types';
-export type WindowsInventoryFailure = 'invalid' | 'unavailable' | 'timeout' | 'session' | 'clock';
+export type WindowsInventoryFailure = 'invalid' | 'unavailable' | 'timeout' | 'session' | 'forbidden' | 'clock';
 type Anchor = { mono: number; wall: number };
 const capture = (): Anchor => ({ mono: performance.now(), wall: Date.now() });
 function elapsed(anchor: Anchor): number {
@@ -16,11 +16,15 @@ export function useWindowsInventory(deviceId: string, enabled: boolean, sessionK
     const key = `${deviceId}:${sessionKey ?? ''}:${enabled}`;
     const [data, setData] = useState<{ key: string; view: WindowsInventoryView; accepted: Anchor } | null>(null), [loading, setLoading] = useState(false), [error, setError] = useState<WindowsInventoryFailure | null>(null), [, tick] = useState(0);
     const alive = useRef(false), locked = useRef(false), suspended = useRef(false), epoch = useRef(0), anchor = useRef<Anchor | null>(null), latestServer = useRef<{ value: string; floor: string; accepted: Anchor } | null>(null);
+    // A forbidden read can be retried explicitly after the manager grant changes.
+    // Focus and timer events must not keep reissuing a refused private request.
+    const forbidden = useRef(false);
     const pending = useRef<{ controller: AbortController; timeout: number; started: Anchor } | null>(null);
     const cancel = useCallback(() => { epoch.current++; pending.current?.controller.abort(); window.clearTimeout(pending.current?.timeout); pending.current = null; if (alive.current) setLoading(false); }, []);
     const clear = useCallback((failure: WindowsInventoryFailure | null = null) => { cancel(); anchor.current = null; if (alive.current) { setData(null); setError(failure); } }, [cancel]);
     const read = useCallback(async () => {
         if (!enabled || !alive.current || locked.current || suspended.current || document.visibilityState === 'hidden') return;
+        forbidden.current = false;
         clear(); if (!validWindowsDeviceId(deviceId)) { setError('invalid'); return; }
         const revision = epoch.current, controller = new AbortController(), started = capture(), protectedEpoch = getProtectedRequestEpoch();
         setLoading(true); pending.current = { controller, started, timeout: window.setTimeout(() => { if (revision === epoch.current) clear('timeout'); }, 10000) };
@@ -44,24 +48,25 @@ export function useWindowsInventory(deviceId: string, enabled: boolean, sessionK
         } catch (caught) {
             if (!active()) return;
             if (caught instanceof APIError && caught.status === 401) { locked.current = true; clear('session'); }
+            else if (caught instanceof APIError && caught.status === 403) { forbidden.current = true; clear('forbidden'); }
             else clear('unavailable');
         } finally {
             if (revision === epoch.current) { window.clearTimeout(pending.current?.timeout); pending.current = null; if (alive.current) setLoading(false); }
         }
     }, [clear, deviceId, enabled, key]);
     useEffect(() => {
-        alive.current = true; locked.current = false; suspended.current = document.visibilityState === 'hidden'; latestServer.current = null; clear();
+        alive.current = true; locked.current = false; forbidden.current = false; suspended.current = document.visibilityState === 'hidden'; latestServer.current = null; clear();
         if (!enabled) return () => { alive.current = false; clear(); };
         const lock = () => { locked.current = true; clear('session'); };
-        const suspend = () => { suspended.current = true; clear(); };
+        const suspend = () => { suspended.current = true; clear(locked.current ? 'session' : forbidden.current ? 'forbidden' : null); };
         // A browser return can emit visibility, focus and pageshow together.
         // Resume once so later notifications cannot abort/restart the fresh read.
-        const restore = () => { if (locked.current || !suspended.current || document.visibilityState === 'hidden') return; suspended.current = false; void read(); };
+        const restore = () => { if (locked.current || !suspended.current || document.visibilityState === 'hidden') return; suspended.current = false; if (!forbidden.current) void read(); };
         const visibility = () => document.visibilityState === 'hidden' ? suspend() : restore();
         const show = (event: PageTransitionEvent) => { if (event.persisted || suspended.current) restore(); };
         window.addEventListener(AUTH_REQUIRED_EVENT, lock); window.addEventListener('pagehide', suspend); window.addEventListener('pageshow', show); window.addEventListener('blur', suspend); window.addEventListener('focus', restore); window.addEventListener('hashchange', suspend); document.addEventListener('visibilitychange', visibility);
         const clockTimer = window.setInterval(() => { const base = anchor.current ?? pending.current?.started; if (base && !Number.isFinite(elapsed(base))) { clear('clock'); return; } if (base) tick(n => n + 1); }, 1000);
-        const refreshTimer = window.setInterval(() => { if (!pending.current) void read(); }, 15000);
+        const refreshTimer = window.setInterval(() => { if (!pending.current && !forbidden.current) void read(); }, 15000);
         void read();
         return () => { alive.current = false; clear(); window.clearInterval(clockTimer); window.clearInterval(refreshTimer); window.removeEventListener(AUTH_REQUIRED_EVENT, lock); window.removeEventListener('pagehide', suspend); window.removeEventListener('pageshow', show); window.removeEventListener('blur', suspend); window.removeEventListener('focus', restore); window.removeEventListener('hashchange', suspend); document.removeEventListener('visibilitychange', visibility); };
     }, [clear, enabled, key, read]);

@@ -5,7 +5,7 @@ import { SYSTEM_PAGE_BYTES, SYSTEM_STATUS_BYTES, systemPageSize, systemSectionVi
 import type { SystemPage, SystemView, SystemSection, SystemFilter } from './system-inventory-types';
 import { inventoryAge } from './complete-packages-types';
 
-export type SystemFailure = 'loadError' | 'invalid' | 'timeout' | 'session' | 'clock' | 'busy' | 'restart' | 'searchInvalid';
+export type SystemFailure = 'forbidden' | 'loadError' | 'invalid' | 'timeout' | 'session' | 'clock' | 'busy' | 'restart' | 'searchInvalid';
 type Anchor = { mono: number; wall: number };
 const capture = (): Anchor => ({ mono: performance.now(), wall: Date.now() });
 function elapsed(anchor: Anchor): number {
@@ -95,7 +95,8 @@ export function useSystemInventory(deviceId: string, section: SystemSection, aut
             if (!active()) return;
             failed = true;
             if (caught instanceof APIError && caught.status === 401) { locked.current = true; clear('session'); }
-            else if (caught instanceof APIError && [403, 404, 410].includes(caught.status ?? 0)) clear('loadError');
+            else if (caught instanceof APIError && caught.status === 403) clear('forbidden');
+            else if (caught instanceof APIError && [404, 410].includes(caught.status ?? 0)) clear('loadError');
             else if (caught instanceof APIError && caught.status === 409) clear('restart');
             else { if (!background) install({ ...state.current, page: null }); setError(caught instanceof APIError && caught.status === 429 ? 'busy' : 'loadError'); }
         } finally {

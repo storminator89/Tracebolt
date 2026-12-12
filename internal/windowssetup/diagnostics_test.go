@@ -12,6 +12,8 @@ func TestPreflightAdviceMatchesKnownCauseWithoutEcho(t *testing.T) {
 		{"existing-service", "Leave existing files and services in place"},
 		{"existing-resource", "Leave existing files and services in place"},
 		{"absence-unverified", "could not verify"},
+		{"service-access-denied", "service query and creation rights"},
+		{"folder-access-denied", "Do not weaken permissions"},
 		{"service-inspection", "sc.exe query TraceboltWindowsAgent"},
 		{"directory-case", "case-insensitive"},
 		{"object-reparse", "reparse point"},

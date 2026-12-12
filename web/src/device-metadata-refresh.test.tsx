@@ -69,8 +69,8 @@ describe('explicit device metadata refresh', () => {
     it('updates metrics and contact from one bounded GET without remounting Details or collapsing its disclosure', async () => {
         await start();
         fireEvent.click(screen.getByRole('tab', { name: 'Device profile' })); await flush();
-        const metrics = document.querySelector('.device-metrics')!, technical = screen.getByText('Device profile & technical details').closest('details')!;
-        fireEvent.click(within(technical).getByText('Device profile & technical details'));
+        const metrics = document.querySelector('.device-metrics')!, technical = screen.getByText('Technical details').closest('details')!;
+        fireEvent.click(within(technical).getByText('Technical details'));
         expect(technical).toHaveAttribute('open'); expect(metrics.textContent).toContain('11%');
         const lastCheck = document.querySelector('#device-metadata-status time')!.getAttribute('datetime');
         await advance(1000); const held = holdRefresh();

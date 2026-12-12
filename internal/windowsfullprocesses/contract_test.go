@@ -28,6 +28,46 @@ func testCapture(n int) Capture {
 	return Capture{StartedAt: c.ChangedAt.Add(time.Minute), FinishedAt: c.ChangedAt.Add(time.Minute + time.Second), Rows: testRows(n), Complete: true}
 }
 
+func BenchmarkBuildProcesses(b *testing.B) {
+	c := testCapture(2049)
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, e := Build(testDevice, testConsent(), 1, c); e != nil {
+			b.Fatal(e)
+		}
+	}
+}
+
+func TestProcessDigestPreservesCanonicalBytesAndUTF16Bounds(t *testing.T) {
+	name := strings.Repeat("😀", 125) + "<&>\u2028\n.exe" // 259 UTF-16 units
+	rows := []Row{
+		{PID: 0, NameQuality: "unavailable"},
+		{PID: 42, Name: &name, NameQuality: "observed", Threads: 4},
+	}
+	for i := 0; i <= len(rows); i++ {
+		raw, err := json.Marshal(rows[:i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := Hash(append([]byte("tracebolt.windows-complete-processes.rows.v1\x00"), raw...))
+		hash, size, err := RowsDigest(rows[:i])
+		if err != nil || hash != want || size != len(raw) {
+			t.Fatalf("canonical bytes changed for %d rows: %v", i, err)
+		}
+	}
+	for _, invalid := range []string{name + "x", "app\x00.exe", "app\xff.exe", `C:\app.exe`} {
+		rows[1].Name = &invalid
+		if _, _, err := RowsDigest(rows); err != ErrInvalid {
+			t.Fatalf("invalid name accepted: %v", err)
+		}
+	}
+	rows[1].Name = &name
+	rows[1].PID = rows[0].PID
+	if _, _, err := RowsDigest(rows); err != ErrInvalid {
+		t.Fatal("duplicate PID accepted")
+	}
+}
+
 const testDevice = "agent_11111111111111111111111111111111"
 
 type testStorage struct {

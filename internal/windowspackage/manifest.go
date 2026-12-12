@@ -160,10 +160,30 @@ func (m Manifest) Validate(payload []byte) error {
 	if header.Subsystem != pe.IMAGE_SUBSYSTEM_WINDOWS_CUI {
 		return failure("payload-pe")
 	}
+	// A matching digest does not guarantee a usable service image. Check
+	// both file and loaded bounds before Setup creates any persistent state.
+	entryMapped := false
 	for _, section := range image.Sections {
-		if uint64(section.Offset)+uint64(section.Size) > uint64(len(payload)) {
+		if uint64(section.Offset)+uint64(section.Size) > uint64(len(payload)) ||
+			section.Size != 0 && section.Offset < header.SizeOfHeaders ||
+			section.VirtualAddress < header.SizeOfHeaders ||
+			uint64(section.VirtualAddress)+uint64(section.VirtualSize) > uint64(header.SizeOfImage) {
 			return failure("payload-pe")
 		}
+		if header.AddressOfEntryPoint < section.VirtualAddress {
+			continue
+		}
+		offset := header.AddressOfEntryPoint - section.VirtualAddress
+		if offset < section.VirtualSize {
+			// Reject ambiguous mapping, zero-filled tails and non-code pages.
+			if entryMapped || offset >= section.Size || section.Characteristics&pe.IMAGE_SCN_MEM_EXECUTE == 0 {
+				return failure("payload-pe")
+			}
+			entryMapped = true
+		}
+	}
+	if !entryMapped {
+		return failure("payload-pe")
 	}
 	return nil
 }
@@ -200,7 +220,11 @@ func boundedPEHeaders(payload []byte) bool {
 		}
 	}
 	sectionOffset := offset + 24 + optionalSize
-	if sectionOffset+sections*40 > uint64(len(payload)) {
+	if sectionOffset > uint64(len(payload)) {
+		return false
+	}
+	headersSize := uint64(binary.LittleEndian.Uint32(payload[offset+24+60:]))
+	if sectionOffset+sections*40 > headersSize || headersSize > uint64(len(payload)) {
 		return false
 	}
 	var relocationCount uint64

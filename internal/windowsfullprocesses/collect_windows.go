@@ -5,6 +5,7 @@ package windowsfullprocesses
 import (
 	"context"
 	"errors"
+	"localrmm/internal/windowsaccess"
 	"time"
 	"unsafe"
 
@@ -35,7 +36,7 @@ func nativeError(e error) error {
 	if errors.Is(e, windows.ERROR_NOT_ENOUGH_MEMORY) || errors.Is(e, windows.ERROR_OUTOFMEMORY) {
 		return ErrBudget
 	}
-	if errors.Is(e, windows.ERROR_ACCESS_DENIED) {
+	if windowsaccess.Denied(e) {
 		return ErrDenied
 	}
 	if errors.Is(e, windows.ERROR_CALL_NOT_IMPLEMENTED) || errors.Is(e, windows.ERROR_NOT_SUPPORTED) {

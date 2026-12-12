@@ -145,3 +145,48 @@ func TestStorageNativeMaximumFitsBoundedWireWithoutChangingMeaning(t *testing.T)
 		t.Fatal("wire bound lost native truth", e)
 	}
 }
+
+type cancellingDriveAPI struct {
+	*fakeDriveAPI
+	cancel  context.CancelFunc
+	queries int
+}
+
+func (f *cancellingDriveAPI) driveType(byte) (uint32, error) {
+	f.cancel()
+	return 3, nil
+}
+
+func (f *cancellingDriveAPI) volume(letter byte) (string, error) {
+	f.queries++
+	return f.fakeDriveAPI.volume(letter)
+}
+
+func TestCancellationBetweenDriveTypeAndVolumeLookup(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f := &cancellingDriveAPI{fakeDriveAPI: &fakeDriveAPI{}, cancel: cancel}
+	if _, err := collectDrives(ctx, f); err != context.Canceled || f.queries != 0 {
+		t.Fatalf("cancelled mapping returned %v with %d GUID queries", err, f.queries)
+	}
+}
+
+func TestDiskEnumerationCapIsAlwaysALowerBound(t *testing.T) {
+	s := snapshotFixture()
+	s.Disks.ObservedCount = MaxNativeDiskRows
+	s.Disks.Complete = false
+	s.Disks.Truncated = true
+	s.Disks.Reason = ErrBounds.Error()
+	if Validate(s) == nil {
+		t.Fatal("accepted exact disk count without enumerator exhaustion")
+	}
+	s.Disks.CountExact = false
+	if err := Validate(s); err != nil {
+		t.Fatal(err)
+	}
+	s.Disks.ObservedCount--
+	s.Disks.CountExact = true
+	if err := Validate(s); err != nil {
+		t.Fatal(err)
+	}
+}

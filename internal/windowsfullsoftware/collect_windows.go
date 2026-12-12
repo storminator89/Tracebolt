@@ -7,6 +7,7 @@ import (
 	"errors"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+	"localrmm/internal/windowsaccess"
 	"runtime"
 	"strings"
 	"time"
@@ -28,7 +29,7 @@ func Collect(ctx context.Context) (Capture, error) {
 	return collectRegistry(ctx, openNativeView, func() time.Time { return time.Now().UTC() })
 }
 func nativeError(e error) error {
-	if errors.Is(e, windows.ERROR_ACCESS_DENIED) {
+	if windowsaccess.Denied(e) {
 		return ErrDenied
 	}
 	if errors.Is(e, windows.ERROR_KEY_DELETED) {
@@ -166,7 +167,7 @@ func (v *nativeView) next(ctx context.Context, index uint32) (nativeRegistration
 	if errors.Is(e, windows.ERROR_FILE_NOT_FOUND) || errors.Is(e, windows.ERROR_KEY_DELETED) {
 		return empty, false, ErrChanged
 	}
-	if errors.Is(e, windows.ERROR_ACCESS_DENIED) {
+	if windowsaccess.Denied(e) {
 		return row, false, nil
 	}
 	if e != nil {

@@ -208,3 +208,67 @@ func TestServiceInventoryUsesPIDOnlyInDocumentedStates(t *testing.T) {
 		}
 	}
 }
+
+func TestMalformedProviderStringsAffectOnlyTheirRows(t *testing.T) {
+	p := &fixture{processResult: result[Process]{complete: true, rows: []Process{
+		{PID: 1, Name: "ok.exe"}, {PID: 2, Name: "bad\ufffd.exe"}, {PID: 3, Name: "line\u2028.exe"}, {PID: 4, Name: "line\u2029.exe"},
+	}}}
+	r, err := collect(context.Background(), p, noWait)
+	if err != nil || r.Processes.Quality != "limited" || r.Processes.Complete || r.Processes.Truncated || len(r.Processes.Rows) != 1 || r.Processes.Rows[0].PID != 1 || !r.Services.Complete {
+		t.Fatal("native row incompatible with transport or unrelated section dropped", err)
+	}
+}
+
+type cancellingInventory struct {
+	fixture
+	cancel context.CancelFunc
+}
+
+func (p *cancellingInventory) processes(ctx context.Context) result[Process] {
+	p.cancel()
+	return p.fixture.processes(ctx)
+}
+
+func TestCancellationBetweenInventoryProviders(t *testing.T) {
+	for _, duringWait := range []bool{false, true} {
+		ctx, cancel := context.WithCancel(context.Background())
+		p := &cancellingInventory{cancel: cancel}
+		want := "system,cpu,cpu,hostname,processes"
+		if duringWait {
+			want = "system,cpu"
+		}
+		r, err := collect(ctx, p, func(context.Context) error {
+			if duringWait {
+				cancel()
+			}
+			return nil
+		})
+		cancel()
+		if !errors.Is(err, context.Canceled) || r.Schema != "" || strings.Join(p.calls, ",") != want {
+			t.Fatal("continued after cancellation", p.calls, err)
+		}
+	}
+}
+
+func TestSoftwareFailuresKeepDenialAndReadableRows(t *testing.T) {
+	private := &os.PathError{Op: "read", Path: "private", Err: os.ErrPermission}
+	for _, errs := range [][]error{{private, errors.New("invalid")}, {errors.New("invalid"), nil, private}} {
+		r := result[Software]{complete: true}
+		for _, e := range errs {
+			r.recordFailure(e)
+		}
+		if r.err != os.ErrPermission {
+			t.Fatal("did not preserve sanitized permission failure")
+		}
+		report := func() Section[Software] {
+			return section("registry", "machine", r, MaxSoftware, func(Software) bool { return true })
+		}
+		if s := report(); s.Complete || s.Quality != "denied" {
+			t.Fatal(s)
+		}
+		r.rows = []Software{{Name: "Readable", RegistryView: "64"}}
+		if s := report(); s.Complete || s.Quality != "limited" || len(s.Rows) != 1 {
+			t.Fatal(s)
+		}
+	}
+}

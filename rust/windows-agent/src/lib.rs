@@ -5,6 +5,8 @@ mod dns;
 pub mod enrollment;
 pub mod enrollment_wire;
 pub mod health;
+#[cfg(any(windows, test))]
+mod metrics;
 #[cfg(windows)]
 pub mod native;
 pub mod protocol;

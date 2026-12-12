@@ -50,6 +50,7 @@ it.each(['en', 'de'] as const)('identifies a pure demonstration without claiming
     await screen.findByText(locale === 'de' ? 'Nur synthetische Beispiele' : 'Synthetic examples only');
     expect(document.querySelector('.demo-banner')).toHaveTextContent(locale === 'de' ? 'Nur Beispieldaten, keine lokale Erfassung.' : 'Example data only; no local collection.');
     expect(document.querySelector('.overview-context')).not.toHaveTextContent(locale === 'de' ? 'Demo und lokale Quellen' : 'Demo and local sources');
+    expect(document.querySelector('.fleet-panel .source.demo')).toBeNull();
     expect(document.querySelectorAll('.fleet-panel tbody tr')).toHaveLength(1); readOnly(s.fetch);
 });
 
@@ -172,5 +173,101 @@ it('keeps stale and unassessed rows separate and carries their filter into inven
     expect(strip.getByRole('button', {name:/Unassessed 1/})).toBeVisible();
     fireEvent.click(strip.getByRole('button', {name:/Stale 1/}));
     expect(await screen.findByLabelText('Filter by status')).toHaveValue('stale');
+    readOnly(s.fetch);
+});
+
+it.each(['en', 'de'] as const)('opens a platform across the whole inventory and clears previous filters (%s)', async locale => {
+    setLocale(locale, false);
+    const s = server({ lan: false });
+    const row: Device = { ...device, source: 'synthetic', synthetic: true };
+    s.setOverview(async () => json(overview([row, { ...row, platform:'windows', id:'demo-win', name:'Win example' }])));
+    render(<App/>);
+    const shortcut = await screen.findByRole('button', { name: /Windows.*1/ });
+    fireEvent.click(shortcut);
+    const platform = await screen.findByLabelText(locale === 'de' ? 'Nach Betriebssystem filtern' : 'Filter by operating system');
+    expect(platform).toHaveValue('windows');
+    expect(screen.getByText('Win example')).toBeVisible();
+    expect(screen.queryByText(row.name)).toBeNull();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'absent' } });
+    fireEvent.click(screen.getByRole('button', { name: /Linux.*1/ }));
+    expect(platform).toHaveValue('linux');
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(screen.getByText(row.name)).toBeVisible();
+    readOnly(s.fetch);
+});
+
+it('ranks the whole snapshot, including measured zero but excluding stale or unavailable percentages', async () => {
+    const s = server({ lan: false });
+    const cpu = { ...metric, quality: 'healthy' as const, value: 0 };
+    const devices: Device[] = [0, 100, 99, 98, 97, 96, 95, 78].map((value, index) => ({
+        ...device, source: 'synthetic', synthetic: true, name: 'Device ' + index, id: 'demo-' + index,
+        cpu: { ...cpu, value }, memory: metric,
+    }));
+    devices[1].cpu.quality = 'stale';
+    devices[2].status = 'stale';
+    devices[3].cpu.unit = 'MB';
+    devices[4].cpu.collectedAt = 'invalid';
+    devices[5].cpu.quality = 'denied';
+    devices[6].cpu.value = null;
+    s.setOverview(async () => json(overview(devices)));
+    render(<App/>);
+    const byCpu = await screen.findByRole('button', {name:'CPU'});
+    const names = () => [...document.querySelectorAll('.overview-table .device-name-button strong')].map(el => el.textContent);
+    expect(names()).toHaveLength(6);
+    fireEvent.click(byCpu);
+    expect(names()).toEqual(['Device 7', 'Device 0']);
+    expect(byCpu).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(document.querySelectorAll('.fleet-order button')[2]);
+    expect(screen.getByText('No comparable percentage readings available.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', {name:'Status'}));
+    expect(names()).toHaveLength(6);
+    expect(s.fetch.mock.calls.filter(([url]) => url === '/api/overview')).toHaveLength(1);
+    readOnly(s.fetch);
+});
+
+it('uses the same inventory filter for ring arcs and their keyboard-accessible labels', async () => {
+    const s = server({ lan: false });
+    render(<App/>);
+    const legend = await screen.findByRole('button', {name:'Unassessed 1'});
+    expect(legend).toBeEnabled();
+    expect(document.querySelectorAll('.fleet-ring circle[class]')).toHaveLength(1);
+    fireEvent.click(document.querySelector('.fleet-ring .unknown')!);
+    expect(await screen.findByLabelText('Filter by status')).toHaveValue('unknown');
+    readOnly(s.fetch);
+});
+
+it('returns from tools to the filtered inventory without changing the route or mounting a new shell', async () => {
+    const s = server({ lan: false });
+    render(<App/>);
+    const shortcut = await screen.findByRole('button', { name: /Show Linux in inventory/ });
+    fireEvent.click(shortcut);
+    await screen.findByLabelText('Search devices');
+    const main = screen.getByRole('main');
+    main.scrollTop = 600;
+    fireEvent.click(shortcut);
+    expect(screen.getByRole('main')).toBe(main);
+    expect(main.scrollTop).toBe(0);
+    expect(window.location.hash).toBe('#/devices');
+    readOnly(s.fetch);
+});
+
+it('opens the assistant directly on a managed Windows device without reading or exporting a case', async () => {
+    const s = server();
+    const windows = { ...device, platform:'windows' as const, os:'Windows', name:'Managed device' };
+    s.setOverview(async () => json(overview([windows],[example])));
+    window.history.replaceState({}, '', '/#/ai/'+windows.id);
+    render(<App/>);
+    await screen.findByRole('heading',{name:'AI assistant',level:1});
+    expect(await screen.findByRole('link',{name:/CPU/})).toHaveAttribute('href','#/devices/'+windows.id+'/inventory/processes');
+    expect(screen.getByRole('link',{name:/Disk/})).toHaveAttribute('href','#/devices/'+windows.id+'/inventory/storage');
+    expect(screen.queryByText(example.title)).toBeNull();
+    expect(s.fetch.mock.calls.some(([path])=> /\/api\/(ai|cases|investigations|application-checks)/.test(path))).toBe(false);
+    fireEvent.click(screen.getByRole('button',{name:'Findings'}));
+    expect(await screen.findByText('No AI findings on this page.')).toBeVisible();
+    expect(s.fetch.mock.calls.some(([path])=> path.startsWith('/api/investigations?') && path.includes('scope=all'))).toBe(true);
+    fireEvent.click(screen.getByRole('button',{name:'Network'}));
+    await act(async () => {});
+    expect(s.fetch.mock.calls.some(([path])=> path === '/api/application-checks/status')).toBe(true);
+    expect(s.fetch.mock.calls.some(([path])=> /\/api\/(ai|cases)\//.test(path))).toBe(false);
     readOnly(s.fetch);
 });

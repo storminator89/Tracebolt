@@ -54,6 +54,9 @@ func collectDrives(ctx context.Context, a driveAPI) (Drives, error) {
 		if e != nil {
 			r.Reason = SafeReason(e)
 		} else if r.DriveType != "unknown" {
+			if err := ctx.Err(); err != nil {
+				return Drives{}, err
+			}
 			guid, err := a.volume(letter)
 			if err != nil {
 				r.Reason = SafeReason(err)

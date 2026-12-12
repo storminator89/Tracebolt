@@ -27,7 +27,7 @@ export async function focusContrastShellGallery({ test, pageAt, loaded, shot, ex
    // Fail only this disposable overview read, retaining the already-filtered rows.
    await page.unroute('**/api/overview');
    await page.route('**/api/overview', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'synthetic_unavailable', message: 'Synthetic review read unavailable' } }) }));
-   await page.locator('.page-footer').getByRole('button', { name: locale === 'de' ? 'Aktualisieren' : 'Refresh', exact: true }).click();
+   await page.locator('.overview-workspace').getByRole('button', { name: locale === 'de' ? 'Aktualisieren' : 'Refresh', exact: true }).click();
    await expect(page.locator('.error-banner')).toBeVisible();
    await expect(page.locator('.fleet-panel .source.real')).toHaveCount(0);
    const heading = await measureContrast(page.locator('.error-banner strong'), 'text');

@@ -31,14 +31,14 @@ function creation(complete = true): InvitationCreation {
 }
 let current: EnrollmentList;
 const clipboard = vi.fn(), onDevice = vi.fn();
-function section(windows?: { lastSeen: string; refresh: () => void }) {
+function section(windows?: { lastSeen: string; refresh: () => void; platform?: Device['platform']; available?: boolean }) {
  const metric = { value: null, unit: '%', quality: 'unknown' as const, source: 'Synthetic placeholder', collectedAt: serverNow };
  const reportDevice: Device = { id: device, name: 'Synthetic admitted device', platform: 'linux', os: 'Linux', site: '', group: '', ip: null, status: 'unknown', source: 'lan', synthetic: false, lastSeen: '0001-01-01T00:00:00Z', agentVersion: 'unknown', cpu: metric, memory: metric, disk: metric, uptime: '', tags: [], capabilities: [{ id: 'agent_identity', name: 'Enrolled agent identity', status: 'supported', detail: 'Synthetic committed activation' }], evidence: [], trend: [], caseIds: [], agentCertificate: { source: 'guided-enrollment', checkedAt: serverNow, expiresAt: new Date((seconds + 86400) * 1000).toISOString() } };
  if (windows) {
-  reportDevice.platform='windows';
+  reportDevice.platform=windows.platform??'windows';
   reportDevice.lastSeen=windows.lastSeen;
  }
- return <EnrollmentSection devices={[reportDevice]} onRefreshReports={windows?.refresh} reportsAvailable onChanged={() => {}} onDevice={onDevice} deviceIds={[device]}/>;
+ return <EnrollmentSection devices={[reportDevice]} onRefreshReports={windows?.refresh} reportsAvailable={windows?.available??true} onChanged={() => {}} onDevice={onDevice} deviceIds={[device]}/>;
 }
 async function add() {
  render(section()); await waitFor(() => expect(screen.getByRole('button', { name: 'Add device' })).toBeEnabled());
@@ -216,6 +216,15 @@ describe('install, approve and connection verification', () => {
   const tick = timers.mock.calls.find(([,ms])=>ms===4000)?.[0];
   await act(async () => { if (typeof tick === 'function') tick(); });
   expect(refresh).toHaveBeenCalledTimes(1);
+  for (const extra of [{platform:'linux' as const},{available:false}]) {
+   rendered.rerender(section({ lastSeen: serverNow, refresh, ...extra }));
+   expect(within(dialog).getByText('Report status unavailable')).toBeVisible();
+   expect(within(dialog).getByRole('button', { name: 'Open device' })).not.toHaveClass('primary');
+   const [poll, interval] = timers.mock.calls.at(-1)!;
+   expect(interval).toBe(4000);
+   await act(async () => { if (typeof poll === 'function') poll(); });
+  }
+  expect(refresh).toHaveBeenCalledTimes(3);
   rendered.rerender(section({ lastSeen: serverNow, refresh }));
   expect(within(dialog).getByText('Last report')).toBeVisible();
   expect(within(dialog).getByRole('button', { name: 'Open device' })).toHaveClass('primary');

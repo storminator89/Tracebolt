@@ -18,8 +18,8 @@ const copy = {
         servicesSearch: 'Filter captured services', softwareSearch: 'Filter captured software', servicesSort: 'Sort captured services', softwareSort: 'Sort captured software',
         'name-asc': 'Name: A to Z', 'name-desc': 'Name: Z to A', 'pid-asc': 'PID: lowest first', 'pid-desc': 'PID: highest first', 'state-asc': 'State: A to Z', 'state-desc': 'State: Z to A', 'startup-asc': 'Startup mode: A to Z', 'startup-desc': 'Startup mode: Z to A',
         'version-asc': 'Version text: A to Z', 'version-desc': 'Version text: Z to A', 'publisher-asc': 'Publisher: A to Z', 'publisher-desc': 'Publisher: Z to A',
-        servicesBounded: 'Search, sorting and pages apply only to this bounded snapshot, with at most 128 captured service rows. Other services may be omitted. Startup mode requires separate local consent and describes captured configuration.',
-        softwareBounded: 'Search, sorting and pages apply only to this bounded snapshot, with at most 128 captured machine uninstall registrations. Other software may be omitted. Versions are sorted as text, not by update order.',
+        servicesBounded: 'Snapshot of at most 128 captured services. Startup mode requires local consent.',
+        softwareBounded: 'Snapshot of at most 128 captured machine registrations. Versions sort as text.',
         noMatches: 'No captured rows match this filter.', previous: 'Previous page', next: 'Next page', servicesPages: 'Captured service pages', softwarePages: 'Captured software pages',
         count: (start: number, end: number, matches: number, captured: number) => `Rows ${start}–${end} of ${matches} matching · ${captured} captured`,
         page: (current: number, total: number) => `Page ${current} of ${total}`,
@@ -30,8 +30,8 @@ const copy = {
         servicesSearch: 'Erfasste Dienste filtern', softwareSearch: 'Erfasste Software filtern', servicesSort: 'Erfasste Dienste sortieren', softwareSort: 'Erfasste Software sortieren',
         'name-asc': 'Name: A bis Z', 'name-desc': 'Name: Z bis A', 'pid-asc': 'PID: niedrigste zuerst', 'pid-desc': 'PID: höchste zuerst', 'state-asc': 'Zustand: A bis Z', 'state-desc': 'Zustand: Z bis A', 'startup-asc': 'Starttyp: A bis Z', 'startup-desc': 'Starttyp: Z bis A',
         'version-asc': 'Versionstext: A bis Z', 'version-desc': 'Versionstext: Z bis A', 'publisher-asc': 'Herausgeber: A bis Z', 'publisher-desc': 'Herausgeber: Z bis A',
-        servicesBounded: 'Suche, Sortierung und Seiten gelten nur für diesen begrenzten Snapshot mit höchstens 128 erfassten Dienstzeilen. Weitere Dienste können fehlen. Der Starttyp benötigt eine separate lokale Zustimmung und beschreibt die erfasste Konfiguration.',
-        softwareBounded: 'Suche, Sortierung und Seiten gelten nur für diesen begrenzten Snapshot mit höchstens 128 erfassten maschinenweiten Deinstallationsregistrierungen. Weitere Software kann fehlen. Versionen werden als Text sortiert, nicht nach Updatereihenfolge.',
+        servicesBounded: 'Stichprobe mit bis zu 128 Diensten. Starttyp nur mit lokaler Freigabe.',
+        softwareBounded: 'Bis zu 128 systemweite Softwareeinträge. Versionen werden als Text sortiert.',
         noMatches: 'Keine erfassten Zeilen entsprechen diesem Filter.', previous: 'Vorherige Seite', next: 'Nächste Seite', servicesPages: 'Seiten der erfassten Dienste', softwarePages: 'Seiten der erfassten Software',
         count: (start: number, end: number, matches: number, captured: number) => `Zeilen ${start}–${end} von ${matches} Treffern · ${captured} erfasst`,
         page: (current: number, total: number) => `Seite ${current} von ${total}`,
@@ -102,8 +102,8 @@ export function WindowsInventoryTable({ snapshot, kind, locale, controls, onChan
     return <>
         <p className="windows-inventory-exclusions" id={`${id}-bounds`}>{c[`${kind}Bounded`]}</p>
         <div className="windows-inventory-table-controls">
-            <label className="windows-inventory-search" htmlFor={`${id}-search`}>{c[`${kind}Search`]}<input id={`${id}-search`} type="search" maxLength={256} value={query} aria-describedby={`${id}-bounds`} onChange={event => onChange({ ...controls, query: event.target.value, page: 0 })}/></label>
-            <div className="windows-inventory-table-sort"><label htmlFor={`${id}-sort`}>{c[`${kind}Sort`]}</label><select id={`${id}-sort`} value={sort} aria-describedby={`${id}-bounds`} onChange={event => onChange({ ...controls, sort: event.target.value as WindowsInventoryTableSort, page: 0 })}>{sorts[kind].map(value => <option key={value} value={value}>{c[value]}</option>)}</select></div>
+            <label className="windows-inventory-search" htmlFor={`${id}-search`}><span className="sr-only">{c[`${kind}Search`]}</span><input id={`${id}-search`} type="search" placeholder={c[`${kind}Search`]} maxLength={256} value={query} aria-describedby={`${id}-bounds`} onChange={event => onChange({ ...controls, query: event.target.value, page: 0 })}/></label>
+            <div className="windows-inventory-table-sort"><label className="sr-only" htmlFor={`${id}-sort`}>{c[`${kind}Sort`]}</label><select id={`${id}-sort`} value={sort} aria-describedby={`${id}-bounds`} onChange={event => onChange({ ...controls, sort: event.target.value as WindowsInventoryTableSort, page: 0 })}>{sorts[kind].map(value => <option key={value} value={value}>{c[value]}</option>)}</select></div>
         </div>
         <p className="windows-inventory-count" role="status" aria-live="polite" aria-atomic="true">{c.count(visible.length ? start + 1 : 0, start + visible.length, rows.length, snapshot[kind].rows.length)}</p>
         {visible.length ? <div className="windows-inventory-table-wrap"><table className="windows-inventory-table"><caption className="sr-only">{c[kind]}</caption><thead><tr>{headers.map((header, column) => <th key={header} scope="col" aria-sort={column === sortedColumn ? sort.endsWith('-desc') ? 'descending' : 'ascending' : undefined}>{header}</th>)}</tr></thead><tbody>{visible.map(row => <tr key={row.index}>{row.cells.map((value, column) => <td key={column} data-label={headers[column]}>{value}</td>)}</tr>)}</tbody></table></div> : <p>{c.noMatches}</p>}

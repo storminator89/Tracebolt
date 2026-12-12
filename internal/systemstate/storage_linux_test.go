@@ -90,7 +90,7 @@ func TestUnsafeDirectoriesAreRejectedWithoutRepair(t *testing.T) {
 			dir := filepath.Join(root, "sender")
 			switch kind {
 			case "direct-mode":
-				if os.Mkdir(dir, 0755) != nil {
+				if os.Mkdir(dir, 0700) != nil || os.Chmod(dir, 0755) != nil {
 					t.Fatal("fixture mkdir failed")
 				}
 			case "special-mode":
@@ -150,7 +150,8 @@ func TestInsecureStateLockAndTempAreRejected(t *testing.T) {
 				mustWrite(t, target, []byte("private-target"), 0600)
 				switch kind {
 				case "mode":
-					mustWrite(t, path, []byte("insecure"), 0644)
+					mustWrite(t, path, []byte("insecure"), 0600)
+					mustChmod(t, path, 0644)
 				case "symlink":
 					mustLink(t, target, path, true)
 				case "hardlink":

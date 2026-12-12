@@ -30,6 +30,29 @@ def manifest_bytes(value):
     return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
 
 
+class SetupProgressTests(unittest.TestCase):
+    def test_action_guidance_does_not_send_update_or_maintenance_users_to_enrollment(self):
+        for action, expected in (("install", "hidden prompt"), ("upgrade", "existing device identity"),
+                                 ("revoke-socket-owners", "Review access removal")):
+            with self.subTest(action=action), contextlib.redirect_stdout(io.StringIO()) as output:
+                b.show_verified_action(action)
+                self.assertIn("[4/4]", output.getvalue())
+                self.assertIn(expected, output.getvalue())
+                self.assertEqual("invitation" in output.getvalue(), action == "install")
+                self.assertNotIn("\x1b", output.getvalue())
+                self.assertEqual(len(output.getvalue().splitlines()), 1)
+
+    def test_progress_respects_terminal_color_settings(self):
+        for env, color in (({"TERM": "xterm"}, True), ({"TERM": "dumb"}, False),
+                           ({"TERM": "xterm", "NO_COLOR": ""}, False)):
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(io.StringIO()) as output:
+                with patch.object(output, "isatty", return_value=True):
+                    b.setup_step(2, "Verify", "Test detail")
+                self.assertIn("[2/4] Verify", output.getvalue())
+                self.assertEqual("\x1b[0m" in output.getvalue(), color)
+                self.assertTrue(output.getvalue().endswith("Test detail\n"))
+
+
 class Fixture(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="tracebolt-inert-release-test-")

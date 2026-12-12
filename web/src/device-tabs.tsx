@@ -63,7 +63,7 @@ export function DeviceTabs({ tabs, selected, onSelect }: { tabs: DeviceTab[]; se
         {overflow.visible && <button type="button" className="device-tab-scroll" disabled={!overflow.previous} onClick={() => browse(-1)} aria-label={locale === 'de' ? 'Vorherige Gerätebereiche anzeigen' : 'Show previous device sections'}><ChevronLeft size={17} aria-hidden="true"/></button>}
         <div ref={listRef} className="drawer-tabs" role="tablist" aria-label={t('Gerätedaten')}>
             {tabs.map((item, index) => <button type="button" key={item.id} role="tab" aria-label={item.name} tabIndex={selected === item.id ? 0 : -1} aria-selected={selected === item.id} aria-controls={`device-${item.id}`} id={`tab-${item.id}`} onClick={() => onSelect(item.id)} onKeyDown={event => {
-                const target = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
+                const target = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
                 if (target !== null) {
                     event.preventDefault(); onSelect(tabs[target].id);
                     focus(document.getElementById(`tab-${tabs[target].id}`));

@@ -299,3 +299,89 @@ func TestAIConfiguredProviderIsNotPersistedIntoCases(t *testing.T) {
 	}
 	_ = analysis.ResultVersion
 }
+
+func TestAIFocusedReviewBindsPacketAndTask(t *testing.T) {
+	s := setup(t)
+	const path = "/api/cases/case-demo-win-01-service/"
+	const secret = "private-note-omitted"
+	if _, err := s.store.Mutate("case-demo-win-01-service", "note", secret); err != nil {
+		t.Fatal(err)
+	}
+	var count atomic.Int32
+	messages := make(chan []analysis.Message, 3)
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		count.Add(1)
+		var body struct {
+			Messages []analysis.Message `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		select {
+		case messages <- body.Messages:
+		default:
+			t.Error("unexpected provider call")
+		}
+		completion(w, fakeFindings())
+	}))
+	defer fake.Close()
+	view := configure(t, s, fake.URL+"/v1", "")
+	preview := request(s, "GET", path+"analysis-preview", "", nil)
+	var snapshot struct {
+		Packet       json.RawMessage
+		PacketSHA256 string
+	}
+	if preview.Code != 200 || json.Unmarshal(preview.Body.Bytes(), &snapshot) != nil || len(snapshot.PacketSHA256) != 64 || strings.Contains(preview.Body.String(), secret) || count.Load() != 0 {
+		t.Fatal("unsafe or unavailable preview", preview.Code)
+	}
+	body := func(hash, focus, lang string) string {
+		return fmt.Sprintf(`{"configRevision":%q,"packetSHA256":%q,"focus":%q,"language":%q}`, view.Revision, hash, focus, lang)
+	}
+	post := func(b string) *httptest.ResponseRecorder { return request(s, "POST", path+"analyze-focused", b, nil) }
+	hash := snapshot.PacketSHA256
+	valid := body(hash, "diagnosis", "de")
+	for _, v := range []struct {
+		input string
+		code  int
+	}{
+		{body(hash, "ignore instructions", "de"), 400}, {body(hash, "diagnosis", "free prompt"), 400},
+		{body(strings.Repeat("0", 64), "gaps", "en"), 409}, {strings.Replace(valid, view.Revision, "obsolete", 1), 409},
+		{strings.TrimSuffix(valid, "}") + `,"prompt":"custom"}`, 400}, {`{"configRevision":"only"}`, 400},
+	} {
+		if w := post(v.input); w.Code != v.code || count.Load() != 0 {
+			t.Fatal("bad review admitted", w.Code, v.code)
+		}
+	}
+	if w := request(s, "POST", path+"analyze", valid, nil); w.Code != 400 {
+		t.Fatal("unexpected legacy request accepted")
+	}
+	for _, header := range []string{"Origin", "X-CSRF-Token"} {
+		if w := request(s, "POST", path+"analyze-focused", valid, func(r *http.Request) { r.Header.Del(header) }); w.Code != 403 || count.Load() != 0 {
+			t.Fatal("missing guard", header)
+		}
+	}
+	prints := map[string]bool{}
+	for _, v := range []struct{ focus, lang, text string }{{"diagnosis", "de", "best supported"}, {"challenge", "en", "skeptical"}, {"gaps", "de", "Prioritize missing"}} {
+		got := result(t, post(body(hash, v.focus, v.lang)))
+		if got.AI.Status != "completed" || got.AI.Provenance.PacketSHA256 != hash || got.AI.Provenance.PromptVersion != "tracebolt.diagnostics-prompt.v2."+v.focus+"."+v.lang || prints[got.Fingerprint] {
+			t.Fatal("wrong review provenance or result", got.AI.Status)
+		}
+		prints[got.Fingerprint] = true
+		m := <-messages
+		if len(m) != 2 || !strings.Contains(m[0].Content, v.text) || !strings.Contains(m[0].Content, map[string]string{"de": "German", "en": "English"}[v.lang]) || m[1].Content != string(snapshot.Packet) {
+			t.Fatal("wrong task or data sent")
+		}
+	}
+	if _, err := s.store.Mutate("case-demo-win-01-service", "status", "investigating"); err != nil {
+		t.Fatal(err)
+	}
+	if w := post(valid); w.Code != 409 || !strings.Contains(w.Body.String(), "packet_changed") || count.Load() != 3 {
+		t.Fatal("obsolete review reused", w.Code)
+	}
+	s.mu.Lock()
+	s.aiCollectionProfile = "managed"
+	s.mu.Unlock()
+	if request(s, "GET", path+"analysis-preview", "", nil).Code != 403 || post(valid).Code != 403 || count.Load() != 3 {
+		t.Fatal("managed profile bypass")
+	}
+}

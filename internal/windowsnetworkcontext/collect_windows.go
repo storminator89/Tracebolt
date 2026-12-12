@@ -5,6 +5,7 @@ package windowsnetworkcontext
 import (
 	"context"
 	"errors"
+	"localrmm/internal/windowsaccess"
 	"net/netip"
 	"strconv"
 	"time"
@@ -23,7 +24,7 @@ func nativeError(e error) error {
 	switch {
 	case errors.Is(e, windows.ERROR_NOT_ENOUGH_MEMORY), errors.Is(e, windows.ERROR_OUTOFMEMORY):
 		return ErrBudget
-	case errors.Is(e, windows.ERROR_ACCESS_DENIED):
+	case windowsaccess.Denied(e):
 		return ErrDenied
 	case errors.Is(e, windows.ERROR_CALL_NOT_IMPLEMENTED), errors.Is(e, windows.ERROR_NOT_SUPPORTED):
 		return ErrUnsupported
