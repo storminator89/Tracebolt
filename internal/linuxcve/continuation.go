@@ -38,6 +38,12 @@ func AssessmentID(snapshot *Snapshot, manifest fullinventory.Manifest, identity 
 		return "", ErrInvalid
 	}
 	m := snapshot.metadata
+	// Ubuntu checkpoints created with first-match semantics must not be
+	// resumed or replayed. Keep Debian bindings and the wire format stable.
+	version := EvaluatorVersion
+	if m.Provider == UbuntuProvider {
+		version += "/ubuntu-ranges.v2"
+	}
 	raw, err := json.Marshal(struct {
 		Version              string
 		Identity             AssessmentIdentity
@@ -47,7 +53,7 @@ func AssessmentID(snapshot *Snapshot, manifest fullinventory.Manifest, identity 
 		Hash                 string
 		FetchedAt, ExpiresAt time.Time
 		Trust, Coverage      string
-	}{EvaluatorVersion, identity, digest, m.Provider, m.Target, m.SHA256, m.FetchedAt, m.ExpiresAt, m.Trust, m.Coverage})
+	}{version, identity, digest, m.Provider, m.Target, m.SHA256, m.FetchedAt, m.ExpiresAt, m.Trust, m.Coverage})
 	if err != nil {
 		return "", ErrInvalid
 	}
@@ -459,7 +465,11 @@ func EvaluateStep(ctx context.Context, snapshot *Snapshot, manifest fullinventor
 				stop = "evaluation_canceled_or_timed_out"
 				break
 			}
-			p.gap("debian_comparator_unavailable")
+			if errors.Is(e, assessment.ErrVersionInvalid) {
+				p.gap("vendor_range_unsupported")
+			} else {
+				p.gap("debian_comparator_unavailable")
+			}
 			p.advance(plan)
 			continue
 		}

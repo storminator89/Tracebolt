@@ -42,6 +42,14 @@ class SetupProgressTests(unittest.TestCase):
                 self.assertNotIn("\x1b", output.getvalue())
                 self.assertEqual(len(output.getvalue().splitlines()), 1)
 
+    def test_read_admin_resume_does_not_prompt_for_a_new_invitation(self):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            b.show_verified_action("install", resume_read_admin=True)
+        self.assertIn("[4/4] Check the previous setup", output.getvalue())
+        self.assertIn("Checking completed steps only", output.getvalue())
+        self.assertNotIn("invitation", output.getvalue())
+        self.assertNotIn("Install the service", output.getvalue())
+
     def test_progress_respects_terminal_color_settings(self):
         for env, color in (({"TERM": "xterm"}, True), ({"TERM": "dumb"}, False),
                            ({"TERM": "xterm", "NO_COLOR": ""}, False)):

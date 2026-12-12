@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "8018d9ac3a607fc26cc03ad4522e758826c78fa01500655461829ea5f83c9851",
+  "goSourceSha256": "c21a2bbf2ad933c59e997ada052b18177041281ee2a48973c3072626fc79732f",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -3949,9 +3949,12 @@
       "TestStoreConcurrentImmutableReads",
       "TestStoreLastGoodPerProviderAntiRollbackAndAtomicPersistence",
       "TestTrackerVersionTokensRemainUnassessedWithoutComparison",
+      "TestUbuntuDisjointRangesAndInterruptedMatch",
       "TestUbuntuExactEcosystemSourceAndExplicitFix",
+      "TestUbuntuFirstMatchCheckpointNotReused",
       "TestUbuntuIntroducedBoundsAndSafeLinks",
       "TestUbuntuMalformedRangesAndWithdrawnAreNotConfirmed",
+      "TestUbuntuNoPartialFixFromConflictingRanges",
       "TestUnassessedRecordCounterIncludesKnownGapsAndIsZeroWithoutPrerequisites",
       "TestUnsupportedFixDoesNotDiscardSupportedRecordsOrDuplicateCounts",
       "TestUnsupportedVersionFallbackDoesNotAdmitMalformedData"

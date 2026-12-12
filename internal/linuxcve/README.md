@@ -18,6 +18,11 @@ and persist exact source bytes; this package only parses and evaluates them.
   USN, livepatch, withdrawn, and other-release records are outside this slice.
   Introduced bounds are honored if supplied. Unsupported/open mixed ranges are
   conservatively omitted rather than treating one fixed interval as complete.
+  Each comparison checks all intervals before returning a fix. Empty or reversed
+  intervals, competing fixes for the installed version, or a proposed fix itself
+  covered by another interval are unassessed (`vendor_range_unsupported`).
+  They do not prove a warning or a clean result. A new Ubuntu-specific assessment
+  binding prevents reuse of first-match checkpoints; Debian bindings are unchanged.
 
 Provider documentation:
 
@@ -232,8 +237,9 @@ Other installed versions, substring source matches and excluded rows cannot
 enter that group. The terminal finding/binary offset yields an empty exhausted
 suffix; an out-of-range offset or nonmatching binary check is rejected.
 
-Production uses the existing pure Debian comparator; its semantics and evaluator
-version are unchanged. Stateful or inconsistent test comparators do not establish
-replay equivalence. Unsupported installed epochs/upstream-colon versions and deterministically
-uninterpretable Ubuntu intervals remain unassessed and do not obstruct later matches. Unexpected comparator failure makes
-the detail read unavailable rather than silently dropping a warning.
+Production uses the existing pure Debian comparator; its ordering is unchanged.
+Stateful or inconsistent test comparators do not establish replay equivalence.
+Unsupported installed epochs/upstream-colon versions and deterministically
+uninterpretable Ubuntu intervals remain unassessed and do not obstruct later
+matches. Unexpected comparator failure makes the detail read unavailable rather
+than silently dropping a warning.
