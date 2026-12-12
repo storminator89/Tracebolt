@@ -20,8 +20,9 @@ function route(hash: string) {
 }
 const inventoryReads = () => vi.mocked(request).mock.calls.filter(([path]) => path === inventoryPath);
 const storage = () => document.querySelector('.windows-storage-io');
-function openStorage() {
+async function openStorage() {
     fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    await act(async () => { await vi.dynamicImportSettled(); });
     fireEvent.click(screen.getByRole('tab', { name: 'Storage' }));
 }
 let nextInventory: () => Promise<ReturnType<typeof windowsStorageIOView>>;
@@ -50,22 +51,22 @@ describe('Windows inventory navigation lifecycle', () => {
         act(() => { route('/devices'); route(prefix); }); await flush();
         expect(signal?.aborted).toBe(true);
         expect(inventoryReads()).toHaveLength(2);
-        openStorage(); expect(storage()).toBeNull();
+        await openStorage(); expect(storage()).toBeNull();
         await act(async () => old.resolve(windowsStorageIOView())); expect(storage()).toBeNull();
         await act(async () => fresh.resolve(windowsStorageIOView()));
         expect(storage()).toHaveTextContent('120.5 ops/s');
     });
     it('clears already displayed values until the same device has a fresh post-navigation response', async () => {
-        await mountApp(); await flush(); openStorage(); expect(storage()).toHaveTextContent('120.5 ops/s');
+        await mountApp(); await flush(); await openStorage(); expect(storage()).toHaveTextContent('120.5 ops/s');
         const fresh = deferred<ReturnType<typeof windowsStorageIOView>>(); nextInventory = () => fresh.promise;
         act(() => { route('/devices'); route(prefix); }); await flush();
         expect(storage()).toBeNull(); expect(inventoryReads()).toHaveLength(2);
-        openStorage(); expect(storage()).toBeNull();
+        await openStorage(); expect(storage()).toBeNull();
         await act(async () => fresh.resolve(windowsStorageIOView()));
         expect(storage()).toHaveTextContent('120.5 ops/s');
     });
     it('clears visible private values and does not read the departed device after navigation away', async () => {
-        await mountApp(); await flush(); openStorage(); expect(storage()).toHaveTextContent('120.5 ops/s');
+        await mountApp(); await flush(); await openStorage(); expect(storage()).toHaveTextContent('120.5 ops/s');
         const old = deferred<ReturnType<typeof windowsStorageIOView>>(); nextInventory = () => old.promise;
         fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' }));
         const signal = inventoryReads().at(-1)![1]?.signal, count = inventoryReads().length;
@@ -75,7 +76,7 @@ describe('Windows inventory navigation lifecycle', () => {
         expect(storage()).toBeNull(); expect(inventoryReads()).toHaveLength(count);
     });
     it('keeps authentication loss terminal across a batched return and a late response', async () => {
-        await mountApp(); await flush(); openStorage(); expect(storage()).toHaveTextContent('120.5 ops/s');
+        await mountApp(); await flush(); await openStorage(); expect(storage()).toHaveTextContent('120.5 ops/s');
         const late = deferred<ReturnType<typeof windowsStorageIOView>>(); nextInventory = () => late.promise;
         fireEvent.click(screen.getByRole('button', { name: 'Refresh Windows inventory' }));
         const signal = inventoryReads().at(-1)![1]?.signal, count = inventoryReads().length;

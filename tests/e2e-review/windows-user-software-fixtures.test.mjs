@@ -33,7 +33,7 @@ test('hosted gate is registered once and imports stay inert with full-App and ac
  const flow=read('./windows-user-software-browser.mjs'),runner=read('./windows-user-software-runner.mjs'),workflow=read('../../.github/workflows/validate.yml'),manifest=JSON.parse(read('./inert-suites.json'));
  assert.equal(manifest.entries.filter(name=>name==='windows-user-software-fixtures.test.mjs').length,1);
  for(const name of ['windows-user-software-runner.mjs','windows-user-software-fixtures.test.mjs','windows-user-software-results.json','windows-user-software-manifest.json'])assert.equal(workflow.split(name).length-1,1);
- assert.match(flow,/getByRole\('combobox',\{name:locale==='de'\?'Konto':'Account'/);assert.match(flow,/toHaveCount\(0\);await page.goto\(base\+'\/#\/devices\/'\+deviceId\)/);
+ assert.match(flow,/getByRole\('button',\{name:locale==='de'\?'Apps des ausgewählten Kontos':'Selected user apps',exact:true\}\)\.click\(\)/);assert.match(flow,/toHaveCount\(0\);await page.goto\(base\+'\/#\/devices\/'\+deviceId\+'\/inventory\/software'\)/);
  for(const name of ['account','paging','source','search','unavailable','access-loss'])assert.ok(flow.includes(`stage='${name}'`));
  assert.match(flow,/currentToken\(page,base,request\)/);assert.match(flow,/for\(const locale of \['en','de'\]\)for\(const width of \[1440,390\]\)/);assert.match(flow,/queries.length\).toBe\(count\+1\)/);assert.match(runner,/requireWindowsUserSoftwareEvidence\(screenshots,sourceSha\)/);assert.match(runner,/routeFailureCount:routes.failures/);assert.match(runner,/process.exitCode=passed\?0:1/);
  assert.doesNotMatch(flow,/chromium\.launch|newContext\(|createServer|writeFile|execFileSync|spawn\(/);assert.doesNotMatch(runner,/executablePath|CHROMIUM_PATH|ignoreHTTPSErrors|grantPermissions/);

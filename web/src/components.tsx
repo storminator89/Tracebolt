@@ -1,10 +1,10 @@
 import { ReportTime, reportTimestamp } from './report-time';
 import { FleetIdentityName } from './fleet-identity';
-import { shortDeviceId } from './device-id-label';
+import { deviceLabels } from './device-id-label';
 import { emptyFleetIdentity } from './fleet-identity-types';
 import type { FleetIdentityMap } from './fleet-identity-types';
 import { t, useLocale } from './i18n';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowUpRight, Check, ChevronRight, CircleHelp, Clock3, Database, HardDrive, LoaderCircle, Monitor, Server, ShieldCheck, Terminal, TriangleAlert, X } from 'lucide-react';
 import type { Activity, Case, Device, DeviceStatus, Evidence, Metric, Platform } from './types';
@@ -60,9 +60,9 @@ export function DeviceTable({ devices, allDevices = devices, onSelect, overview 
 }) {
     const [locale] = useLocale();
     const lan = devices.some(device => device.source === 'lan' && !device.synthetic);
-    const lanDeviceIds = [...new Set(allDevices.filter(device => device.source === 'lan' && !device.synthetic).map(device => device.id))];
+    const labels = useMemo(() => deviceLabels(allDevices.filter(device => device.source === 'lan' && !device.synthetic).map(device => device.id)), [allDevices]);
     const hostnameCounts = new Map<string, number>();
-    for (const id of lanDeviceIds) {
+    for (const id of labels.keys()) {
         const hostname = identities.get(id)?.hostname?.toLowerCase();
         if (hostname) hostnameCounts.set(hostname, (hostnameCounts.get(hostname) ?? 0) + 1);
     }
@@ -85,7 +85,7 @@ export function DeviceTable({ devices, allDevices = devices, onSelect, overview 
                 const lanDevice = device.source === 'lan' && !device.synthetic;
                 const hostname = identity?.hostname;
                 const duplicateHostname = Boolean(lanDevice && hostname && (hostnameCounts.get(hostname.toLowerCase()) ?? 0) > 1);
-                const reference = lanDevice && (!hostname || duplicateHostname) ? `${deviceIdLabel} ${shortDeviceId(device.id, lanDeviceIds)}` : undefined;
+                const reference = lanDevice && (!hostname || duplicateHostname) ? `${deviceIdLabel} ${labels.get(device.id) ?? device.id}` : undefined;
                 const actionName = hostname && reference ? `${hostname} · ${reference}` : hostname || reference || device.name;
                 const showReportLabel = duplicateHostname && reportTimestamp(device.lastSeen);
                 return <tr key={device.id}>
@@ -124,11 +124,12 @@ export function EvidenceCard({ evidence, index }: {
     evidence: Evidence;
     index: number;
 }) { return <details className="evidence-card" id={`evidence-${evidence.id}`}><summary><span className="evidence-index">{String(index + 1).padStart(2, '0')}</span><span className="evidence-heading"><strong>{evidence.title}</strong><span>{evidence.source}</span></span><span className={`quality-pill quality-${evidence.quality}`}>{qualityLabels[evidence.quality]}</span><ChevronRight size={16}/></summary><div className="evidence-content"><div className="evidence-value"><code>{evidence.value || t("Kein Wert vorhanden")}</code><Source synthetic={evidence.synthetic}/></div><p>{evidence.detail}</p><div className="evidence-foot"><span><Clock3 size={12}/> {fullDate(evidence.collectedAt)}</span><code>{evidence.id}</code></div></div></details>; }
-export function Dialog({ children, title, onClose, className = '' }: {
+export function Dialog({ children, title, onClose, className = '', focusInput = false }: {
     children: ReactNode;
     title: string;
     onClose: () => void;
     className?: string;
+    focusInput?: boolean;
 }) {
     const ref = useRef<HTMLDivElement>(null);
     const closeRef = useRef(onClose);
@@ -138,7 +139,7 @@ export function Dialog({ children, title, onClose, className = '' }: {
         const modal = ref.current;
         const originalOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
-        modal?.focus();
+        (focusInput ? modal?.querySelector('input') ?? modal : modal)?.focus();
         const key = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 event.preventDefault();

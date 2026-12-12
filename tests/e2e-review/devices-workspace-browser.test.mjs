@@ -26,7 +26,13 @@ test('existing source-bound synthetic gallery and disposable enrollment cases ca
 test('page composition retains one instance of each module behind its original guard', () => {
  const app = read('../../web/src/App.tsx');
  const names = ['WindowsIncidentInbox', 'WindowsFleetSoftwareLookup', 'WindowsFleetUpdateWorklist', 'WindowsFleetManagedMSIWorklist', 'WindowsMaintenance', 'WindowsNotifications'];
- for (const name of names) assert.equal((app.match(new RegExp(`<${name} `, 'g')) ?? []).length, 1);
+ const tools = read('../../web/src/route-fleet-tools.tsx');
+ assert.equal((app.match(/<FleetTools /g) ?? []).length, 1);
+ assert.match(app, /tools=\{groupsEnabled && <>\s*<RouteDetailBoundary [^\n]+inline>\s*<FleetTools /);
+ for (const name of names) {
+  assert.doesNotMatch(app, new RegExp(`<${name} `));
+  assert.equal((tools.match(new RegExp(`<${name} `, 'g')) ?? []).length, 1);
+ }
  assert.match(app, /tools=\{groupsEnabled && <>/); assert.match(app, /FleetGroupsControls key=\{fleetGroups.generation\} resource=\{fleetGroups\}/);
  const workspace = read('../../web/src/devices-workspace.tsx');
  assert.doesNotMatch(workspace, /navigate\(|history\.|location\.|dispatchEvent|aria-selected|role="tab|(?<!aria-)hidden=|inert=/);

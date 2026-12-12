@@ -174,7 +174,9 @@ describe('full-service private resource lifecycle', () => {
     });
     it('keeps full-generation controls during unrelated DeviceDetail metadata refreshes', async () => {
         const server = fixtureServer(); render(<DeviceDetail id={fullServicesDevice} onClose={vi.fn()} onCase={vi.fn()}/>);
-        await screen.findByRole('tab', { name: 'Inventory' }); fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); fireEvent.click(screen.getByRole('tab', { name: 'Services' })); await screen.findByText('FixtureService0000');
+        await screen.findByRole('tab', { name: 'Inventory' }); fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+        await act(async () => { await vi.dynamicImportSettled(); });
+        fireEvent.click(screen.getByRole('tab', { name: 'Services' })); await screen.findByText('FixtureService0000');
         const region = screen.getByRole('region', { name: 'Complete caller-visible services' }); fireEvent.change(within(region).getByRole('searchbox'), { target: { value: 'Fixture' } }); fireEvent.change(within(region).getByRole('combobox'), { target: { value: 'name-desc' } }); fireEvent.click(within(region).getByRole('button', { name: 'Apply search and sort' })); await waitFor(() => expect(names()[0]).toBe('FixtureService0616'));
         const count = server.state.requests.length; fireEvent.click(screen.getByRole('button', { name: 'Refresh device metadata' })); await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh device metadata' })).not.toBeDisabled());
         expect(within(region).getByRole('searchbox')).toHaveValue('Fixture'); expect(within(region).getByRole('combobox')).toHaveValue('name-desc'); expect(names()[0]).toBe('FixtureService0616'); expect(server.state.requests).toHaveLength(count);

@@ -1,0 +1,68 @@
+/* Route-independent navigation and the fleet list share the same type scale. */
+.workbench-shell .finder-trigger {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 34px; min-height: 34px; gap: var(--space-xs);
+    color: var(--secondary); border-radius: 7px; font-size: var(--text-meta);
+}
+.finder-trigger:hover { color: var(--text); background: var(--panel-soft); }
+.finder-trigger span, .finder-trigger kbd { display: none; }
+@media (min-width: 1240px) {
+    .workbench-shell .finder-trigger {
+        padding: 0 8px 0 10px; border: 1px solid var(--line); margin-right: 10px;
+        min-width: 190px; justify-content: flex-start;
+    }
+    .finder-trigger span, .finder-trigger kbd { display: inline-block; }
+    .finder-trigger kbd { margin-left: auto; font: inherit; padding: 1px 5px; background: var(--panel-soft); border: 1px solid var(--line); border-radius: 4px; }
+}
+.device-finder .dialog {
+    width: min(590px, 100%); padding: 0; border-radius: 14px; border: 1px solid var(--line);
+    background: var(--panel); display: flex; flex-direction: column; min-height: 0;
+}
+.device-finder h2 { font-size: var(--text-section); margin: 0; padding: 18px 54px 16px 20px; }
+.device-finder .dialog-close { top: 12px; right: 14px; }
+.finder-controls { display: flex; gap: 8px; padding: 0 18px 16px; }
+.finder-controls label {
+    display: flex; align-items: center; position: relative; min-width: 0; margin: 0;
+    border-radius: 7px; border: 1px solid var(--line-strong); color: var(--secondary); background: var(--panel-soft);
+}
+.finder-controls label:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.workbench-shell .device-finder .finder-controls :is(input, select) {
+    color: var(--text); background: transparent; border: 0; border-radius: inherit; padding: 0 12px;
+    box-shadow: none; min-height: 42px; width: 100%; font-size: var(--text-body); min-width: 0; outline: none;
+}
+.finder-controls .finder-search { flex: 1; }
+.finder-search svg { margin-left: 12px; flex-shrink: 0; }
+.workbench-shell .device-finder .finder-controls select { appearance: none; padding-right: 34px; cursor: pointer; }
+.finder-controls option { background: var(--panel); color: var(--text); }
+.finder-target svg { pointer-events: none; position: absolute; right: 10px; }
+#finder-list { overflow: auto; min-height: 0; padding: 6px 10px; border-top: 1px solid var(--line); overscroll-behavior: contain; }
+#finder-list:empty { padding: 0; border: 0; }
+#finder-list [role=option] {
+    display: grid; align-items: center; gap: 12px; padding: 11px 10px; border-radius: 7px;
+    grid-template-columns: auto minmax(0,1fr) auto; cursor: pointer;
+}
+#finder-list [role=option] > span:nth-child(2) { display: grid; gap: 3px; overflow-wrap: anywhere; }
+#finder-list strong { font-weight: 600; font-size: var(--text-body); }
+#finder-list small, #finder-list [role=option] > svg { color: var(--secondary); font-size: var(--text-meta); }
+#finder-list [role=option]:hover { background-color: var(--panel-soft); }
+#finder-list [aria-selected=true] { background-color: var(--accent-soft); }
+#finder-list [aria-selected=true] > svg { color: var(--accent); }
+.device-finder footer {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    font-size: var(--text-meta); color: var(--secondary); padding: 10px 20px; border-top: 1px solid var(--line);
+}
+.device-finder footer > div { display: flex; gap: 12px; }
+@media (max-width: 560px) {
+    .device-finder.dialog-backdrop { padding: 12px; align-items: flex-start; }
+    .device-finder .dialog { max-height: calc(100dvh - 24px); }
+    .finder-controls { flex-direction: column; padding-inline: 14px; }
+    .workbench-shell .device-finder .finder-controls :is(input, select) { font-size: 16px; }
+    .finder-hint { display: none; }
+    .workbench-shell .finder-trigger { min-height: 42px; }
+}
+@media (max-height: 380px) {
+    .device-finder .dialog { display: block; overflow: auto; }
+}
+@media (forced-colors: active) {
+    #finder-list [aria-selected=true] { outline: 2px solid Highlight; }
+}

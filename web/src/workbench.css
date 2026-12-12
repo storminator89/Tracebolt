@@ -417,6 +417,25 @@ body {
   }
 }
 
+@media (min-width: 761px) and (max-width: 900px) {
+  .workbench-shell .sidebar .brand > span:last-child {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .workbench-shell .sidebar .nav-item,
+  .workbench-shell .sidebar-help {
+    padding-inline: 5px;
+  }
+
+  .workbench-shell .topbar-actions {
+    gap: 2px;
+  }
+}
+
 @media (max-width: 760px) {
   .workbench-shell .topbar {
     min-height: var(--workbench-bar);
@@ -638,4 +657,67 @@ body {
 .device-profile-sections > * {
   min-width: 0;
   width: 100%;
+}
+
+/* Keep the actions for a given workspace together above its data. */
+.workbench-shell .devices-workspace { column-gap: var(--space-md); row-gap: var(--space-md); }
+.workbench-shell .devices-page-heading { margin: 0; align-self: center; }
+.workbench-shell .devices-page-heading + .devices-workspace-index {
+    align-items: center; margin: 0; gap: var(--space-xs); border: 0;
+}
+.workbench-shell .devices-workspace-index button { border: 1px solid transparent; border-radius: 7px; }
+.workbench-shell .devices-workspace-index button:not(.primary) { border-color: var(--line); background: var(--panel); }
+.workbench-shell .devices-workspace-index button:not(.primary):hover { border-color: var(--accent); color: var(--accent); }
+.workbench-shell .devices-workspace-index .devices-setup-action { margin: 0; }
+.workbench-shell .devices-inventory-heading { margin: 0; }
+.workbench-shell .devices-workspace .inventory-tabs { border: 0; margin-block: 0 var(--space-sm); flex-wrap: wrap; }
+.workbench-shell .devices-workspace .inventory-tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.workbench-shell .devices-workspace .inventory-tabs button span { min-width: 1.4em; text-align: center; background: var(--panel-soft); border-radius: 5px; padding: 2px 4px; }
+.workbench-shell .devices-workspace .inventory-tabs button.selected span { background: var(--accent-soft); color: var(--accent); }
+.workbench-shell .devices-workspace .inventory-meta { font-size: var(--text-meta); }
+.workbench-shell .fleet-match-count { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.workbench-shell .filter-toolbar .search-field input:focus-visible { outline: none; }
+.workbench-shell .filter-toolbar .search-field:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.workbench-shell .inventory-meta .sort-select select { background: transparent; border-color: transparent; border-radius: 5px; color: var(--text); }
+.workbench-shell .sort-select select option { background: var(--panel); }
+.workbench-shell .devices-workspace .inventory-meta > span { flex-wrap: wrap; }
+.workbench-shell .devices-workspace .device-table th { background: var(--panel-soft); }
+.workbench-shell .device-table tbody tr:focus-within { background: var(--accent-soft); }
+.workbench-shell .fleet-panel .table-footer { align-items: center; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.workbench-shell .fleet-panel .table-footer button { display: inline-flex; gap: 6px; align-items: center; min-height: 36px; }
+.workbench-shell .fleet-panel .summary-strip > button { padding-block: 10px; }
+.workbench-shell .fleet-panel .summary-strip > button:hover { background: var(--panel-soft); }
+.workbench-shell .fleet-panel .summary-strip > button:focus-visible { outline-offset: -2px; }
+.workbench-shell .fleet-panel .summary-label { display: flex; gap: 5px; align-items: center; }
+.workbench-shell .fleet-panel .summary-label svg { flex-shrink: 0; }
+.workbench-shell .fleet-panel .summary-strip .has-attention .summary-label svg { color: var(--warning); }
+.workbench-shell .overview-context-line { gap: 4px 16px; }
+@media (min-width: 761px) {
+    .workbench-shell .devices-workspace:has(.devices-page-heading) { grid-template-columns: minmax(0,1fr) auto; }
+    .workbench-shell .devices-workspace > section { grid-column: 1/-1; }
+    .workbench-shell .devices-workspace .devices-workspace-index button { min-height: 38px; }
+}
+.workbench-shell .devices-inventory-section { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 8px; }
+.workbench-shell .devices-inventory-heading { grid-column: 2; grid-row: 1; }
+.workbench-shell .devices-inventory-heading h2:not(:focus) {
+    position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+}
+.workbench-shell .devices-inventory-heading:has(h2:focus) { grid-column: 1 / -1; align-items: center; }
+.workbench-shell .devices-workspace .devices-inventory-heading:has(h2:focus) + .inventory-tabs { grid-row: 2; grid-column: 1 / -1; }
+.workbench-shell .devices-workspace .inventory-tabs { grid-column: 1; grid-row: 1; margin: 0; min-height: 40px; }
+.workbench-shell .devices-workspace .inventory-panel { grid-column: 1/-1; }
+.workbench-shell .fleet-panel .summary-strip { grid-template-columns: repeat(auto-fit,minmax(min(126px,100%),1fr)); }
+@media (max-width: 760px) {
+    .workbench-shell .fleet-panel .summary-strip > button { border-left: 0; }
+    .workbench-shell .fleet-panel .summary-strip:not(:has(> :nth-child(4))) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .workbench-shell .fleet-panel .summary-strip .summary-label svg { display: none; }
+    .workbench-shell .fleet-panel .summary-strip .summary-label { overflow-wrap: anywhere; }
+    .workbench-shell .devices-workspace { row-gap: 12px; }
+    .workbench-shell .devices-workspace .devices-workspace-index { display: flex; flex-wrap: wrap; gap: 5px; }
+    .workbench-shell .devices-workspace-index button { flex: 1 1 auto; justify-content: center; font-size: 12px; padding-inline: 6px; }
+    .workbench-shell .devices-workspace .inventory-tabs { margin-bottom: 4px; }
+    .workbench-shell .devices-inventory-heading button span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    .workbench-shell .devices-inventory-heading button { width: 44px; min-height: 44px; padding: 0; gap: 0; justify-content: center; }
+    .workbench-shell .devices-workspace .inventory-tabs { gap: 8px; }
+    .workbench-shell .overview-workspace { row-gap: var(--space-sm); }
 }

@@ -107,6 +107,7 @@ describe('Windows inventory within the shared device UI', () => {
         expect(document.querySelector('.device-detail-heading')).not.toHaveTextContent(/Hostname observed|Hostname erfasst|fixture-windows/);
         expect(document.querySelector('.device-status-line time')).toHaveAttribute('datetime', windowsDevice().lastSeen);
         fireEvent.click(screen.getByRole('tab', { name: locale === 'de' ? 'Inventar' : 'Inventory' }));
+        await act(async () => { await vi.dynamicImportSettled(); });
         fireEvent.click(screen.getByRole('tab', { name: 'System' }));
         const hostname = within(screen.getByRole('region', { name: 'Hostname' }));
         expect(hostname.getByText(locale === 'de' ? 'Berechtigung verweigert' : 'Permission denied')).toBeVisible();

@@ -92,9 +92,12 @@ export async function exerciseWindowsServiceSoftwareControls({page,expect,locale
   await filter.fill('');await expect(rows).toHaveCount(25);await expect(previous).toBeDisabled();
   for(const [value,name] of [['name-desc','061'],['name-asc','001']]){await sort.selectOption(value);await expect(rows.first()).toContainText(prefix+name);await expect(table.locator('thead th').first()).toHaveAttribute('aria-sort',value.endsWith('-desc')?'descending':'ascending');}
   if(service){
-   await sort.selectOption('pid-asc');await expect(rows.first()).toContainText(prefix+'010');await expect(rows.nth(1)).toContainText(prefix+'001');await expect(rows.nth(2)).toContainText(prefix+'003');
+   // PID 1 belongs to a stopped fixture and 61 to a starting fixture.
+   // Their legacy raw values are unavailable to the operator.
+   await expect(rows.nth(9).locator('td').nth(3)).toHaveText(de?'Nicht gemeldet':'Not reported');
+   await sort.selectOption('pid-asc');await expect(rows.first()).toContainText(prefix+'001');await expect(rows.nth(1)).toContainText(prefix+'003');await expect(rows.nth(2)).toContainText(prefix+'005');
    await expect(table.locator('thead th').nth(3)).toHaveAttribute('aria-sort','ascending');
-   await sort.selectOption('pid-desc');await expect(rows.first()).toContainText(prefix+'061');await expect(table.locator('thead th').nth(3)).toHaveAttribute('aria-sort','descending');
+   await sort.selectOption('pid-desc');await expect(rows.first()).toContainText(prefix+'059');await expect(table.locator('thead th').nth(3)).toHaveAttribute('aria-sort','descending');
    for(const [direction,name] of [['asc',de?'002':'001'],['desc',de?'061':'002']]){await sort.selectOption('state-'+direction);await expect(rows.first()).toContainText(prefix+name);await expect(table.locator('thead th').nth(2)).toHaveAttribute('aria-sort',direction==='asc'?'ascending':'descending');}
   }else{
    await sort.selectOption('version-asc');await expect(rows.first()).toContainText(prefix+'002');await expect(rows.nth(1)).toContainText(prefix+'001');await expect(table.locator('thead th').nth(1)).toHaveAttribute('aria-sort','ascending');

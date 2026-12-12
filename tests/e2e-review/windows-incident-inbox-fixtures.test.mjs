@@ -163,7 +163,7 @@ test('shared production App shell reads stay inside the incident inbox GET allow
     return new Response(JSON.stringify(replies[absolute.pathname]),{status:200,headers:{'Content-Type':'application/json'}});
    };
    w.eval(script);
-   for(let i=0;i<100&&(!reads.includes('/api/customers')||!reads.includes('/api/customer-windows-assignments'));i++)await new Promise(resolve=>setTimeout(resolve,20));
+   for(let i=0;i<100&&(!reads.includes('/api/customers')||!reads.includes('/api/customer-windows-assignments')||!w.document.querySelector('.windows-incident-inbox'));i++)await new Promise(resolve=>setTimeout(resolve,20));
    assert.ok(w.document.querySelector('.windows-incident-inbox'));assert.equal(w.document.documentElement.lang,locale);
    for(const path of ['/api/customers','/api/customer-windows-assignments'])assert.equal(reads.filter(read=>read===path).length,1);
    assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);

@@ -176,7 +176,9 @@ describe('Updates share the existing private resource and expiry', () => {
         setLocale(locale, false); const de = locale === 'de';
         const history = historyFixture(); history.deviceId = windowsDeviceId;
         vi.mocked(request).mockImplementation(async path => path === `/devices/${windowsDeviceId}` ? windowsDevice() : path.endsWith('/windows-inventory') ? windowsUpdatesView() : path.endsWith('/resource-history') ? history : Promise.reject(new Error('Unexpected fixture route')));
-        render(<DeviceDetail id={windowsDeviceId} onClose={vi.fn()} onCase={vi.fn()}/>); await screen.findByRole('heading', { name: 'fixture-windows' }); fireEvent.click(screen.getByRole('tab', { name: de ? 'Inventar' : 'Inventory' })); select(); expect(screen.getByText('Synthetic cached update 001')).toBeVisible();
+        render(<DeviceDetail id={windowsDeviceId} onClose={vi.fn()} onCase={vi.fn()}/>); await screen.findByRole('heading', { name: 'fixture-windows' }); fireEvent.click(screen.getByRole('tab', { name: de ? 'Inventar' : 'Inventory' }));
+        await act(async () => { await vi.dynamicImportSettled(); });
+        select(); expect(screen.getByText('Synthetic cached update 001')).toBeVisible();
         const cache = screen.getByRole('region', { name: de ? 'Windows-Updates aus dem Cache' : 'Cached Windows Updates' });
         expect(within(cache).getByText(de ? /Nur Cache-Daten/ : /Cached data only/)).toBeVisible();
         fireEvent.click(within(cache).getByText(de ? 'Umfang & Grenzen' : 'Scope & limits', { selector: 'summary' }));

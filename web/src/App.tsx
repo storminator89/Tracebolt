@@ -1,39 +1,65 @@
 import { useMobileNavigation } from './mobile-navigation';
 import { useInvestigations } from './investigations-resource';
 import { InvestigationList, InvestigationNotice } from './investigations';
-import { IncidentWorkQueue } from './incident-work-queue';
+// Preserve stylesheet order when a route is loaded for the first time.
+import './linux-monitoring-gaps.css';
+import './linux-confirming-checks.css';
+import './windows-local-time.css';
+import './service-receipt-filter.css';
+import './windows-service-action-history.css';
+import './windows-incident-inbox.css';
+import './application-incidents.css';
+import './manager-readiness.css';
+import './incident-work-queue.css';
 import { queueSourceScopes } from './incident-work-queue-model';
 import { useFleetIdentity } from './fleet-identity-resource';
 import { FleetIdentityNotice } from './fleet-identity';
 import { FleetGroupsControls, useFleetGroups } from './fleet-groups';
 import { FleetGroupInventoryState } from './fleet-group-inventory';
-import { WindowsIncidentInbox } from './windows-incident-inbox';
-import { WindowsFleetManagedMSIWorklist } from './windows-fleet-managed-msi';
-import { WindowsFleetUpdateWorklist } from './windows-fleet-update-worklist';
-import { WindowsFleetSoftwareLookup } from './windows-fleet-software';
-import { WindowsMaintenance } from './windows-maintenance';
-import { WindowsNotifications } from './windows-notifications';
+import './windows-managed-msi.css';
+import './windows-fleet-update-worklist.css';
+import './windows-fleet-managed-msi.css';
+import './windows-fleet-patch-evidence.css';
+import './windows-fleet-patch-rule-preview.css';
+import './windows-fleet-update-triage-filters.css';
+import './windows-update-next-steps.css';
+import './windows-update-jobs.css';
+import './windows-fleet-software.css';
+import './windows-maintenance.css';
 import { t, ui, useLocale } from './i18n';
 import { EnrollmentSection } from './enrollment';
+import { DeviceFinder } from './device-finder';
 import { DevicesWorkspace } from './devices-workspace';
 import { CustomerRecords } from './customer-records';
-import { SettingsPage } from './settings-page';
+import './ai-analysis.css';
+import './journal-ai.css';
+import './alarm-status.css';
+import './alarm-settings.css';
+import './application-check-settings.css';
+import './security-coverage.css';
+import './advisory-review.css';
+import './settings-page.css';
 import { FleetEmptyState } from './fleet-empty-state';
 import { OverviewContext, OverviewWorkScope } from './overview-workspace';
 import { ApplicationChecksPanel } from './application-checks';
 import { applicationCheckSetupId } from './application-check-entry';
 import { LanguageSelector } from './LanguageSelector';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, Bookmark, Check, ChevronDown, Command, Filter, LayoutDashboard, ListFilter, Menu, Monitor, Moon, RefreshCw, Search, Settings2, Sun, TriangleAlert, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDownToLine, ArrowRight, Bookmark, Check, CircleCheck, ChevronDown, CircleHelp, Clock3, Command, Filter, LayoutDashboard, ListFilter, Menu, Monitor, Moon, RefreshCw, Search, Settings2, Sun, TriangleAlert, X } from 'lucide-react';
 import type { Activity as ActivityType, Case, Device, Overview, View } from './types';
 import type { Filters } from './utils';
 import { defaultFilters, filterDevices, fullDate, platformLabels, saveLocal, csvCell, decodeRouteId, savedFilters } from './utils';
 import { request } from './api';
 import { ActivityList, CaseList, CaseStatus, DeviceTable, Dialog, EmptyState, Loading, Logo, SectionHead } from './components';
-import { CaseDetail, DeviceDetail, DetailLoadingLifecycle, RouteDetailBoundary } from './route-details';
+import { CaseDetail, DeviceDetail, DetailLoadingLifecycle, RouteDetailBoundary, deferredPanel } from './route-details';
 import { deviceRouteSelection, deviceSelectionHash } from './device-route';
 import type { DeviceSelection } from './device-route';
 import { AuthBoundary, OperatorAccount, TransportWarning, useOperator } from './auth';
+// Use a single stable module instance per route, including after navigation.
+const FleetTools = deferredPanel(() => import('./route-fleet-tools').then(module => module.default));
+const SettingsPage = deferredPanel(() => import('./settings-page').then(module => module.SettingsPage));
+const IncidentWorkQueue = deferredPanel(() => import('./incident-work-queue').then(module => module.IncidentWorkQueue));
+
 function useRoute() {
     const parse = () => {
         const [view, id, tab, detail] = window.location.hash.replace(/^#\/?/, '').split('/');
@@ -84,7 +110,8 @@ function WorkspaceApp() {
     // One guarded Linux workspace reader owns counts, readiness and source pages.
     // The overview always uses open page one; the queue keeps its exact query.
     const investigations = useInvestigations(operator.mode === 'lan' && operator.authenticated && (route.view === 'overview' || route.view === 'cases'), operator.expiresAt ?? null, String(fleetRevision), route.view === 'cases' && !oldestUnseen ? queueSourceScopes(queueScope).linux : 'open', route.view === 'cases' && !oldestUnseen ? linuxIncidentOffset : 0, true, oldestUnseen);
-    const showFleetIdentity = operator.mode === 'lan' && operator.authenticated && (route.view === 'settings' || !!data && (route.view === 'overview' || route.view === 'devices' && !route.id));
+    const [finding, setFinding] = useState(false);
+    const showFleetIdentity = operator.mode === 'lan' && operator.authenticated && (finding || route.view === 'settings' || !!data && (route.view === 'overview' || route.view === 'devices' && !route.id));
     const fleetIdentity = useFleetIdentity(showFleetIdentity, operator.expiresAt ?? null, String(fleetRevision), true);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(true);
@@ -92,12 +119,17 @@ function WorkspaceApp() {
     const fleetGroups = useFleetGroups(groupsEnabled, operator.expiresAt ?? null, operator.hasExplicitMetadata === true && operator.loginMode === 'shared');
     const { theme, setTheme } = operator;
     const [shortcuts, setShortcuts] = useState(false);
+    const closeFinder = useCallback(() => setFinding(false), []);
+    const canFind = !!data?.devices.length && !error && !operator.checkingAccess
+        && (operator.mode !== 'lan' || operator.authenticated);
+    useEffect(() => { if (!canFind) closeFinder(); }, [canFind, closeFinder]);
     const mobileNavigation = useMobileNavigation(route.rawHash, shortcuts);
     const mobileNav = mobileNavigation.open;
     const [filters, setFilters] = useState<Filters>(defaultFilters);
     const [savedView, setSavedView] = useState<Filters | null>(() => savedFilters());
     const [savedNotice, setSavedNotice] = useState(false);
     const searchRef = useRef<HTMLInputElement>(null);
+    const searchRequested = useRef(false);
     const setupFocusRequested = useRef(false);
     const overviewRead = useRef<Promise<void> | null>(null);
     const load = useCallback((refreshEvidence = true): Promise<void> => {
@@ -127,13 +159,17 @@ function WorkspaceApp() {
     useLayoutEffect(() => { const main = document.getElementById("main-content"), previous = previousRoute.current; if(main) { main.scrollTop = route.scrollTop; if(previous.view === "devices" && previous.id && route.view === "devices" && !route.id) main.focus({preventScroll:true}); } previousRoute.current = route; }, [route.view, route.id]);
     useEffect(() => {
         const key = (event: KeyboardEvent) => {
-            if (document.querySelector('[role="dialog"]'))
+            if (event.defaultPrevented || event.isComposing || document.querySelector('[role="dialog"]'))
                 return;
-            const typing = event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName);
-            if ((event.key === 'k' && (event.ctrlKey || event.metaKey)) || (event.key === '/' && !typing)) {
+            const typing = event.target instanceof HTMLElement && (event.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName));
+            if (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey) && !event.altKey && canFind && !typing) {
                 event.preventDefault();
-                navigate('devices');
-                setTimeout(() => searchRef.current?.focus(), 80);
+                setFinding(true);
+            }
+            if (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                event.preventDefault();
+                if (searchRef.current) searchRef.current.focus();
+                else { searchRequested.current = true; navigate('devices'); }
             }
             if (event.key === '?' && !typing) {
                 event.preventDefault();
@@ -142,7 +178,13 @@ function WorkspaceApp() {
         };
         window.addEventListener('keydown', key);
         return () => window.removeEventListener('keydown', key);
-    }, []);
+    }, [canFind]);
+    useLayoutEffect(() => {
+        if (!searchRequested.current) return;
+        if (route.view === 'devices' && !route.id && !data && !error) return;
+        searchRequested.current = false;
+        searchRef.current?.focus();
+    }, [route, data, error]);
     // Only this explicit entry moves focus. Ordinary navigation and Back keep
     // their existing behavior; entering setup never opens or submits a dialog.
     useLayoutEffect(() => {
@@ -164,16 +206,36 @@ function WorkspaceApp() {
         else if (item.deviceId)
             navigate('devices', item.deviceId);
     };
-    const activeCases = data?.cases.filter(item => item.status !== 'resolved') || [];
+    const activeCases = useMemo(() => data?.cases.filter(item => item.status !== 'resolved') || [], [data]);
     const openInvestigationCount = operator.mode === 'lan' ? investigations.counts?.open : activeCases.length;
     const title = route.view === 'settings' ? t("Einstellungen") : nav.find(item => item.id === route.view)?.label;
-    const sourceCount = data?.devices.filter(device => ['sandbox','local'].includes(device.source)).length || 0;
-    const lanCount = data?.devices.filter(device => device.source === 'lan').length || 0;
-    const demoCount = data?.devices.filter(device => device.synthetic).length || 0;
+    const { sourceCount, lanCount, demoCount, staleCount, unknownCount } = useMemo(() => {
+        const counts = { sourceCount: 0, lanCount: 0, demoCount: 0, staleCount: 0, unknownCount: 0 };
+        for (const device of data?.devices ?? []) {
+            if (device.source === 'sandbox' || device.source === 'local') counts.sourceCount++;
+            if (device.source === 'lan') counts.lanCount++;
+            if (device.synthetic) counts.demoCount++;
+            if (device.status === 'stale') counts.staleCount++;
+            if (device.status === 'unknown') counts.unknownCount++;
+        }
+        return counts;
+    }, [data]);
     const reportsAvailable = !loading && !error;
     const reportFilterAvailable = reportsAvailable && operator.mode === 'lan' && operator.authenticated;
     const reportFilterUnknown = filters.noReport && !reportFilterAvailable;
-    const filtered = data ? filterDevices(data.devices, filters, fleetIdentity.identities, reportFilterAvailable).filter(device => !fleetGroups.memberIds || fleetGroups.memberIds.has(device.id)) : [];
+    // Never sort a hidden fleet. Keep the time-sensitive certificate filter
+    // outside the cached path so its admission is recomputed on each render.
+    const inventoryActive = route.view === 'devices' && !route.id;
+    const identities = fleetIdentity.identities;
+    const regularRows = useMemo(() => {
+        if (!data) return [];
+        if (route.view === 'overview') return filterDevices(data.devices, defaultFilters, identities).slice(0, 6);
+        if (!inventoryActive || filters.noReport) return [];
+        return filterDevices(data.devices, filters, identities);
+    }, [data, route.view, inventoryActive, filters, identities, locale]);
+    const rows = inventoryActive && filters.noReport && data ? filterDevices(data.devices, filters, identities, reportFilterAvailable) : regularRows;
+    const memberIds = fleetGroups.memberIds;
+    const filtered = memberIds ? rows.filter(device => memberIds.has(device.id)) : rows;
     const groupMembershipUnknown = !!fleetGroups.selectedId && !fleetGroups.selected;
     const groupHasNoVisibleMembers = !!fleetGroups.selected && fleetGroups.selected.memberIds.length === 0;
     const activeFilters = [filters.platform, filters.status, filters.source].filter(v => v !== 'all').length + (filters.query ? 1 : 0) + Number(filters.noReport) + (fleetGroups.selectedId ? 1 : 0);
@@ -194,23 +256,33 @@ function WorkspaceApp() {
         ? <CaseList cases={activeCases.slice(0, 4)} onSelect={openCase} concise/>
         : <EmptyState title={t("Keine offenen Untersuchungen")} detail={t("Die verfügbaren Regeln melden derzeit keinen offenen Fall.")}/>}
     </section>;
-    const fleetPanel = data && (operator.mode !== 'lan' || data.devices.length > 0) ? <section key="fleet" className="panel fleet-panel" aria-label={t("Geräte im Überblick")}>
+    const fleetPanel = route.view === 'overview' && data && (operator.mode !== 'lan' || data.devices.length > 0) ? <section key="fleet" className="panel fleet-panel" aria-label={t("Geräte im Überblick")}>
       <SectionHead title={t("Geräte im Überblick")}/>
       <div className="summary-strip">
         <button onClick={() => { setFilters(defaultFilters); changeView('devices'); }}>
-          <span className="summary-label">{t("Geräte gesamt")}</span>
+          <span className="summary-label"><Monitor size={14} aria-hidden="true"/>{t("Geräte gesamt")}</span>
           <div><strong>{data.stats.totalDevices}</strong><span>{operator.mode === 'lan' ? t("LAN-Agenten: {0}", { 0: lanCount }) : <>{demoCount} {t("Demo")}, {sourceCount} {t("lokal")}</>}</span></div>
         </button>
         <button onClick={() => { setFilters({ ...defaultFilters, status: 'healthy' }); changeView('devices'); }}>
-          <span className="summary-label">{t("Unauffällig")}</span><div><strong>{data.stats.healthyDevices}</strong></div>
+          <span className="summary-label"><CircleCheck size={14} aria-hidden="true"/>{t("Unauffällig")}</span><div><strong>{data.stats.healthyDevices}</strong></div>
         </button>
-        <button onClick={() => { setFilters({ ...defaultFilters, status: 'needs-attention' }); changeView('devices'); }}>
-          <span className="summary-label">{t("Aufmerksamkeit")}</span><div><strong>{data.stats.attentionDevices}</strong></div>
+        <button className={data.stats.attentionDevices ? 'has-attention' : undefined} onClick={() => { setFilters({ ...defaultFilters, status: 'needs-attention' }); changeView('devices'); }}>
+          <span className="summary-label"><TriangleAlert size={14} aria-hidden="true"/>{t("Aufmerksamkeit")}</span><div><strong>{data.stats.attentionDevices}</strong></div>
         </button>
+        {staleCount > 0 && <button onClick={() => { setFilters({ ...defaultFilters, status: 'stale' }); changeView('devices'); }}>
+          <span className="summary-label"><Clock3 size={14} aria-hidden="true"/>{t("Veraltet")}</span><div><strong>{staleCount}</strong></div>
+        </button>}
+        {unknownCount > 0 && <button onClick={() => { setFilters({ ...defaultFilters, status: 'unknown' }); changeView('devices'); }}>
+          <span className="summary-label"><CircleHelp size={14} aria-hidden="true"/>{locale === 'de' ? 'Nicht bewertet' : 'Unassessed'}</span><div><strong>{unknownCount}</strong></div>
+        </button>}
       </div>
       {showFleetIdentity && <FleetIdentityNotice resource={fleetIdentity}/>}
-      {data.devices.length ? <DeviceTable compactRows={mobileNavigation.mobile} reportsAvailable={reportsAvailable} identities={fleetIdentity.identities} devices={filterDevices(data.devices, defaultFilters, fleetIdentity.identities).slice(0, 6)} allDevices={data.devices} onSelect={openDevice} overview/> : emptyFleet()}
-      <div className="table-footer"><span>{data.devices.length > 6 ? `${Math.min(6, data.devices.length)} ${t("von")} ${data.devices.length} ${locale === 'de' ? 'Geräten' : 'devices'}` : (locale === 'de' ? 'Nach Gerätestatus sortiert' : 'Sorted by device status')}</span></div>
+      {data.devices.length ? <DeviceTable compactRows={mobileNavigation.mobile} reportsAvailable={reportsAvailable} identities={fleetIdentity.identities} devices={regularRows} allDevices={data.devices} onSelect={openDevice} overview/> : emptyFleet()}
+      <div className="table-footer"><span>{data.devices.length > 6 ? `${Math.min(6, data.devices.length)} ${t("von")} ${data.devices.length} ${locale === 'de' ? 'Geräten' : 'devices'}` : (locale === 'de' ? 'Nach Gerätestatus sortiert' : 'Sorted by device status')}</span>
+        <button type="button" className="text-button" onClick={() => { resetFilters(); changeView('devices'); }}>
+            {locale === 'de' ? 'Zum Geräteinventar' : 'View inventory'}<ArrowRight size={14} aria-hidden="true"/>
+        </button>
+      </div>
     </section> : null;
     const workspaceMode = operator.mode === 'lan' ? (locale === 'de' ? 'LAN-Test' : 'LAN test')
         : !data ? t("Lokal")
@@ -235,6 +307,10 @@ function WorkspaceApp() {
           <strong>{ui(title || "")}</strong>
         </div>
         <div className="topbar-actions">
+          {canFind && <button className="finder-trigger" type="button" aria-label={locale === 'de' ? 'Schnellzugriff' : 'Quick access'} aria-haspopup="dialog"
+            aria-keyshortcuts="Control+k Meta+k" title={locale === 'de' ? 'Gerät oder Bereich öffnen (Strg+K)' : 'Open device or section (Ctrl+K)'} onClick={() => setFinding(true)}>
+            <Search size={16} aria-hidden="true"/><span>{locale === 'de' ? 'Gerät suchen' : 'Find device'}</span><kbd>{locale === 'de' ? 'Strg K' : 'Ctrl K'}</kbd>
+          </button>}
           <button type="button" className="demo-banner workspace-mode" onClick={() => changeView('settings')} aria-label={`${workspaceMode}. ${t("\u00DCber Datenquellen und Grenzen")}`}>
             <span>{workspaceMode}</span>
             <span className="sr-only">{operator.mode === 'lan' ? t("Kein Produktivbetrieb.") : data?.demoOnly ? (locale === 'de' ? 'Nur Beispieldaten, keine lokale Erfassung.' : 'Example data only; no local collection.') : t("Keine angebundene Produktivflotte.")}</span>
@@ -247,8 +323,12 @@ function WorkspaceApp() {
       {operator.insecureTestMode && <TransportWarning />}
       <main id="main-content" tabIndex={-1} className={`main-content ${route.view === 'cases' && route.id ? 'case-main' : route.view === 'devices' && route.id ? 'device-main' : ''}`}>
         {error && (route.view === 'overview' || route.view === 'devices' && !route.id) && <div className="error-banner" role="alert"><TriangleAlert size={20}/><div><strong>{data ? t("Aktualisierung fehlgeschlagen") : t("Keine Verbindung zum lokalen Manager")}</strong><p>{ui(error)} {data ? t("Die angezeigten Daten stammen aus dem letzten erfolgreichen Abruf.") : t("Es werden keine Ersatz-Demodaten eingeblendet.")}</p></div><button className="button small" onClick={() => void load()} disabled={loading}>{t("Erneut versuchen")}</button></div>}
-        {route.view === 'settings' ? <SettingsPage theme={theme} onTheme={setTheme} fleetIdentity={fleetIdentity} investigationReadiness={investigations.readiness} applicationCheckEntry={route.id === applicationCheckSetupId}/>
-        : route.view === 'cases' && operator.mode === 'lan' ? <IncidentWorkQueue key={queueKey} devices={data?.devices ?? []} sessionKey={operator.expiresAt ?? null} linux={investigations} scope={queueScope} onScope={setCaseScope} linuxOffset={linuxIncidentOffset} onLinuxPage={setLinuxIncidentOffset} oldestUnseen={oldestUnseen} onOldestUnseen={value => setTriageKey(value ? queueKey : null)}/>
+        {route.view === 'settings' ? <RouteDetailBoundary key={JSON.stringify(['settings',operator.actorId,operator.expiresAt])} onBack={() => changeView('overview')} backLabel={t('Übersicht')} inline>
+            <SettingsPage theme={theme} onTheme={setTheme} fleetIdentity={fleetIdentity} investigationReadiness={investigations.readiness} applicationCheckEntry={route.id === applicationCheckSetupId}/>
+          </RouteDetailBoundary>
+        : route.view === 'cases' && operator.mode === 'lan' ? <RouteDetailBoundary key={queueKey} onBack={() => changeView('overview')} backLabel={t('Übersicht')} inline>
+            <IncidentWorkQueue key={queueKey} devices={data?.devices ?? []} sessionKey={operator.expiresAt ?? null} linux={investigations} scope={queueScope} onScope={setCaseScope} linuxOffset={linuxIncidentOffset} onLinuxPage={setLinuxIncidentOffset} oldestUnseen={oldestUnseen} onOldestUnseen={value => setTriageKey(value ? queueKey : null)}/>
+          </RouteDetailBoundary>
         : route.view === 'cases' && route.id ? <RouteDetailBoundary key={route.id} onBack={() => navigate('cases')} backLabel={t("Alle Untersuchungen")}><CaseDetail id={route.id} onBack={() => navigate('cases')} onDevice={id => navigate('devices', id)} onChanged={() => void load()} onSettings={() => navigate('settings')}/></RouteDetailBoundary>
         : route.view === 'devices' && route.id ? <RouteDetailBoundary key={`${route.id}:${route.revision}`} onBack={() => navigate('devices')} backLabel={locale === 'de' ? 'Zurück zu Geräten' : 'Back to devices'}>
             <DeviceDetail id={route.id} initialTab={route.tab} initialInventorySection={route.inventorySection} initialUnit={route.unit} onSelectRoute={recordDeviceSelection} onClose={() => navigate('devices')} onCase={id => navigate('cases', id)}/>
@@ -269,7 +349,7 @@ function WorkspaceApp() {
         </div>}
         {route.view === 'devices' && <>
           <DevicesWorkspace title={t("Geräte")} lan={operator.mode === 'lan'} toolsAvailable={groupsEnabled}
-            exportAction={<button className="button small" type="button" onClick={exportCSV} disabled={!filtered.length}><ArrowDownToLine size={15} aria-hidden="true"/>{t("CSV exportieren")}</button>} inventory={<>
+            exportAction={<button className="button small" type="button" title={t("CSV exportieren")} onClick={exportCSV} disabled={!filtered.length}><ArrowDownToLine size={15} aria-hidden="true"/><span>{t("CSV exportieren")}</span></button>} inventory={<>
             <div className="inventory-tabs">
               <button className={!activeFilters ? 'selected' : ''} onClick={resetFilters}>{t("Alle Geräte")}<span>{data.devices.length}</span></button>
               {sourceCount > 0 && <button className={filters.source === 'local' ? 'selected' : ''} onClick={() => setFilters({ ...defaultFilters, source: 'local' })}>{t("Lokale Quellen")}<span>{sourceCount}</span></button>}
@@ -288,7 +368,8 @@ function WorkspaceApp() {
               </div>
               {groupsEnabled && <FleetGroupsControls key={fleetGroups.generation} resource={fleetGroups}/>}
               <div className="inventory-meta">
-                <span>{(operator.mode === 'lan' || filters.noReport) && <label className="inventory-report-filter"><input type="checkbox" checked={filters.noReport} onChange={event => patchFilters({ noReport: event.target.checked })}/>{t('Noch keine Meldung')}</label>}
+                <span>{!groupMembershipUnknown && !reportFilterUnknown && filtered.length > 0 && <span className="fleet-match-count" role="status">{filtered.length} {locale === 'de' ? (filtered.length === 1 ? 'Gerät' : 'Geräte') : (filtered.length === 1 ? 'device' : 'devices')}</span>}
+                  {(operator.mode === 'lan' || filters.noReport) && <label className="inventory-report-filter"><input type="checkbox" checked={filters.noReport} onChange={event => patchFilters({ noReport: event.target.checked })}/>{t('Noch keine Meldung')}</label>}
                   {groupMembershipUnknown || reportFilterUnknown ? <span>{locale === 'de' ? 'Gerätezahl unbekannt' : 'Device count unknown'}</span> : filtered.length === 0 && <span>0 {t('Geräte')}</span>}{activeFilters > 0 && <><span>{activeFilters}{" " + t("Filter")}</span><button className="inline-reset" onClick={resetFilters}>{t("Zurücksetzen")}<X size={12}/></button></>}</span>
                 <label className="sort-select"><ListFilter size={14}/><select aria-label={t("Geräte sortieren")} value={filters.sort} onChange={event => patchFilters({ sort: event.target.value })}><option value="priority">{t("Aufmerksamkeit zuerst")}</option><option value="name">{t("Name A–Z")}</option><option value="seen">{t("Zuletzt gesehen")}</option><option value="oldest-report">{t("Ältester Bericht zuerst")}</option></select><ChevronDown size={12}/></label>
               </div>
@@ -305,12 +386,9 @@ function WorkspaceApp() {
             <EnrollmentSection key={`enrollment-${operator.mode}-${operator.insecureTestMode}`} onAttention={onAttention} onChanged={load} onRefreshReports={() => load(false)} onDevice={id => navigate('devices', id)} deviceIds={data.devices.map(device => device.id)} devices={data.devices} reportsAvailable={reportsAvailable}/>
             <CustomerRecords revision={route.revision}/>
           </>} tools={groupsEnabled && <>
-            <WindowsIncidentInbox complete key={`windows-inbox:${operator.expiresAt}:${route.revision}`} devices={data.devices} sessionKey={operator.expiresAt ?? null} admin={operator.hasExplicitMetadata === true && operator.loginMode === 'shared'}/>
-            <WindowsFleetSoftwareLookup key={`windows-software-lookup:${operator.actorId}:${operator.expiresAt}:${route.revision}`}/>
-            <WindowsFleetUpdateWorklist key={`windows-updates:${operator.actorId}:${operator.expiresAt}:${route.revision}`} devices={filtered} allDevices={data.devices} group={fleetGroups.selected}/>
-            <WindowsFleetManagedMSIWorklist key={`windows-msi:${operator.actorId}:${operator.expiresAt}:${route.revision}`} devices={filtered} allDevices={data.devices} group={fleetGroups.selected}/>
-            <WindowsMaintenance key={`windows-maintenance:${operator.expiresAt}:${route.revision}`} devices={data.devices} sessionKey={operator.expiresAt ?? null} admin={operator.hasExplicitMetadata === true && operator.loginMode === 'shared'}/>
-            <WindowsNotifications key={`windows-notifications:${operator.expiresAt}:${route.revision}`} devices={data.devices} sessionKey={operator.expiresAt ?? null} admin={operator.hasExplicitMetadata === true && operator.loginMode === 'shared'}/>
+            <RouteDetailBoundary key={queueKey} onBack={() => changeView('overview')} backLabel={t('Übersicht')} inline>
+                <FleetTools devices={data.devices} filtered={filtered} group={fleetGroups.selected} revision={route.revision}/>
+            </RouteDetailBoundary>
           </>}/>
         </>}
         {route.view === 'cases' && <CasesPage cases={data.cases} onSelect={openCase} scope={caseScope} onScope={setCaseScope}/>}
@@ -318,7 +396,8 @@ function WorkspaceApp() {
         {data && !(route.view === 'devices' && route.id) && <footer className="page-footer"><span>{error ? t("Letzter erfolgreicher Abruf") : t("Manager verbunden")} <time dateTime={data.generatedAt} title={fullDate(data.generatedAt)}>{fullDate(data.generatedAt)}</time></span><button onClick={() => void load()} disabled={loading}><RefreshCw size={13} className={loading ? 'spin' : ''}/>{loading ? t("Wird aktualisiert") : t("Aktualisieren")}</button></footer>}
       </main>
     </div>
-    {shortcuts && <Dialog title={t("Tastenk\u00FCrzel")} onClose={() => setShortcuts(false)} className="shortcuts-modal"><h2>{t("Tastenk\u00FCrzel")}</h2><dl><div><dt>{t("Ger\u00E4te suchen")}</dt><dd><kbd>{t("\u2318 / Strg")}</kbd> <kbd>K</kbd> {t("oder")} <kbd>/</kbd></dd></div><div><dt>{t("Dialog schlie\u00DFen")}</dt><dd><kbd>Esc</kbd></dd></div><div><dt>{t("Diese \u00DCbersicht")}</dt><dd><kbd>?</kbd></dd></div><div><dt>{t("Elemente ansteuern")}</dt><dd><kbd>Tab</kbd></dd></div></dl></Dialog>}
+    {finding && canFind && data && <DeviceFinder devices={data.devices} identities={identities} lan={operator.mode === 'lan'} onClose={closeFinder}/>}
+    {shortcuts && <Dialog title={t("Tastenk\u00FCrzel")} onClose={() => setShortcuts(false)} className="shortcuts-modal"><h2>{t("Tastenk\u00FCrzel")}</h2><dl><div><dt>{locale === 'de' ? 'Schnellzugriff' : 'Quick access'}</dt><dd><kbd>{t("\u2318 / Strg")}</kbd> <kbd>K</kbd></dd></div><div><dt>{t("Geräte suchen")}</dt><dd><kbd>/</kbd></dd></div><div><dt>{t("Dialog schlie\u00DFen")}</dt><dd><kbd>Esc</kbd></dd></div><div><dt>{t("Diese \u00DCbersicht")}</dt><dd><kbd>?</kbd></dd></div><div><dt>{t("Elemente ansteuern")}</dt><dd><kbd>Tab</kbd></dd></div></dl></Dialog>}
   </div>;
 }
 function CasesPage({ cases, onSelect, scope, onScope }: {

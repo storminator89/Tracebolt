@@ -91,7 +91,8 @@ describe('compact device essentials', () => {
         render(panel()); await flush(); expect(card('Updates').getByText('Unknown')).toBeVisible(); expect(card('Updates').queryByText('12')).not.toBeInTheDocument(); expect(mutateRaw).not.toHaveBeenCalled();
     });
     it('opens full update rows only on the explicit shortcut and preserves the selected subview on repeated clicks', async () => {
-        render(panel()); await flush(); fireEvent.click(card('Updates').getByRole('button', { name: 'View updates' })); await flush();
+        render(panel()); await flush(); fireEvent.click(card('Updates').getByRole('button', { name: 'View updates' }));
+        await act(async () => { await vi.dynamicImportSettled(); });
         expect(screen.getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true'); expect(screen.getByRole('tab', { name: 'Updates' })).toHaveFocus();
         expect(mutateRaw).toHaveBeenCalledTimes(1); expect(vi.mocked(mutateRaw).mock.calls[0][0]).toMatch(/\/inventory\/complete-updates\/query$/);
         fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); await flush(); expect(screen.getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true'); expect(mutateRaw).toHaveBeenCalledTimes(1); expect(mutate).not.toHaveBeenCalled();

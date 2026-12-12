@@ -76,7 +76,7 @@ test('real table selector matches hosted EN/DE assertions without a DOM or sourc
  for(const vector of vectors){assert.equal(windowsServicesCanonicalJSON(vector.services),vector.canonicalJSON);assert.equal(windowsServicesDigest(vector.services),vector.sha256);assert.equal(createHash('sha256').update(vector.canonicalJSON,'utf8').digest('hex'),vector.sha256);}
  const wrong=structuredClone(view);wrong.snapshot.services.rows.reverse();assert.equal(validWindowsInventoryView(wrong,wrong.deviceId),false);
 
- const expected={services:{'name-asc':'001','name-desc':'061','pid-asc':'010','pid-desc':'061'},software:{'name-asc':'001','name-desc':'061','version-asc':'002','version-desc':'061','publisher-asc':'002','publisher-desc':'001'}};
+ const expected={services:{'name-asc':'001','name-desc':'061','pid-asc':'001','pid-desc':'059'},software:{'name-asc':'001','name-desc':'061','version-asc':'002','version-desc':'061','publisher-asc':'002','publisher-desc':'001'}};
  for(const locale of ['en','de']){
   for(const [kind,sorts] of Object.entries(expected))for(const [sort,suffix] of Object.entries(sorts))assert.equal(capturedInventoryTableRows(snapshot,kind,'',sort,locale,view.serviceStartup)[0].cells[0],`synthetic-${kind==='services'?'service':'software'}-${suffix}`,`${locale} ${kind} ${sort}`);
   for(const [sort,suffix] of [['state-asc',locale==='de'?'002':'001'],['state-desc',locale==='de'?'061':'002']])assert.equal(capturedInventoryTableRows(snapshot,'services','',sort,locale,view.serviceStartup)[0].cells[0],`synthetic-service-${suffix}`,`${locale} ${sort}`);
@@ -96,8 +96,14 @@ test('real table selector matches hosted EN/DE assertions without a DOM or sourc
    for(const row of sorted)assert.equal(row.cells[4],projected[row.index].cells[4]);
    assert.equal(sorted.find(row=>row.index===10).cells[4],locale==='de'?'Nicht erfasst (gekürzt)':'Not captured (trimmed)');
   }
+  for(const order of ['pid-asc','pid-desc']){
+   const sorted=capturedInventoryTableRows(snapshot,'services','',order,locale,startup);
+   const pids=Array.from({length:30},(_,i)=>String(i===0?2:i*2+1));
+   assert.deepEqual(sorted.slice(0,30).map(row=>row.cells[3]),order==='pid-asc'?pids:pids.reverse());
+   assert.deepEqual(sorted.slice(30).map(row=>row.cells[3]),Array(31).fill(locale==='de'?'Nicht gemeldet':'Not reported'));
+  }
   const registry=capturedInventoryTableRows(snapshot,'software','32','name-asc',locale,view.serviceStartup);assert.equal(registry.length,30);assert.ok(registry.every(row=>row.cells[3]==='32-bit'));
-  assert.deepEqual(capturedInventoryTableRows(snapshot,'services','','pid-asc',locale,view.serviceStartup).slice(0,3).map(row=>row.cells[0]),['synthetic-service-010','synthetic-service-001','synthetic-service-003']);
+  assert.deepEqual(capturedInventoryTableRows(snapshot,'services','','pid-asc',locale,view.serviceStartup).slice(0,3).map(row=>row.cells[0]),['synthetic-service-001','synthetic-service-003','synthetic-service-005']);
   assert.deepEqual(capturedInventoryTableRows(snapshot,'software','','version-asc',locale,view.serviceStartup).slice(0,2).map(row=>row.cells[0]),['synthetic-software-002','synthetic-software-001']);
  }
  assert.deepEqual(snapshot,before);

@@ -150,3 +150,27 @@ it.each(['', 'not a date', '0001-01-01T00:00:00Z', '2026-02-30T12:00:00Z'])('doe
     render(<OverviewContext generatedAt={generatedAt} lan loading={false} failed={false}/>);
     expect(screen.getByText(/Time unavailable/)).toBeVisible(); expect(document.querySelector('time')).toBeNull();
 });
+
+it('opens Windows software from quick access without starting enrollment or requesting any changes', async () => {
+    const s = server({});
+    s.setOverview(async () => json(overview([{ ...device, platform: 'windows', os: 'Windows fixture' }])));
+    render(<App/>);
+    await screen.findByRole('button', {name:'Quick access'});
+    fireEvent.keyDown(window, {key:'k',ctrlKey:true});
+    const dialog = screen.getByRole('dialog',{name:'Quick access'});
+    fireEvent.change(within(dialog).getByLabelText('Open directly'),{target:{value:'software'}});
+    fireEvent.keyDown(within(dialog).getByRole('combobox',{name:'Find device'}),{key:'Enter'});
+    expect(window.location.hash).toBe('#/devices/' + device.id + '/inventory/software');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    readOnly(s.fetch);
+});
+it('keeps stale and unassessed rows separate and carries their filter into inventory', async () => {
+    const s = server({});
+    s.setOverview(async () => json(overview([device, {...device, id:'agent_' + 'b'.repeat(32),status:'stale'}])));
+    render(<App/>);
+    const strip = within((await screen.findByRole('region',{name:'Device overview'})).querySelector<HTMLElement>('.summary-strip')!);
+    expect(strip.getByRole('button', {name:/Unassessed 1/})).toBeVisible();
+    fireEvent.click(strip.getByRole('button', {name:/Stale 1/}));
+    expect(await screen.findByLabelText('Filter by status')).toHaveValue('stale');
+    readOnly(s.fetch);
+});

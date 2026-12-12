@@ -9,7 +9,7 @@ import { reportTimestamp, ReportTime } from './report-time';
 import { SoftwareOverview } from './software-overview';
 import type { Device } from './types';
 import { fullDate, platformLabels, qualityLabels } from './utils';
-import { WindowsObservationNotes } from './windows-inventory';
+import { WindowsObservationNotes } from './windows-device-overview';
 import './device-records.css';
 
 export function DeviceDetailsRecord({ device, endpoint, reportsAvailable, showCertificate, onOpenPackages }: {

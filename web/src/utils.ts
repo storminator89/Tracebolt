@@ -69,15 +69,16 @@ export function filterDevices(devices: Device[], filters: Filters, identities?: 
         (filters.platform === 'all' || d.platform === filters.platform) &&
         (filters.status === 'all' || (filters.status === 'needs-attention' ? ['critical', 'attention'].includes(d.status) : d.status === filters.status)) &&
         (filters.source === 'all' || (filters.source === 'local' ? ['sandbox','local'].includes(d.source) : d.source === filters.source)) &&
-        `${extra(d)} ${d.id} ${d.name} ${d.os} ${d.site} ${d.group} ${d.tags.join(' ')} ${d.source === 'lan' && !d.synthetic ? '' : d.ip || ''}`.toLocaleLowerCase(locale).includes(query));
+        (!query || `${extra(d)} ${d.id} ${d.name} ${d.os} ${d.site} ${d.group} ${d.tags.join(' ')} ${d.source === 'lan' && !d.synthetic ? '' : d.ip || ''}`.toLocaleLowerCase(locale).includes(query)));
     const byName = (a: Device, b: Device) => name(a).localeCompare(name(b), locale);
-    if (filters.sort === 'oldest-report') {
+    if (filters.sort === 'oldest-report' || filters.sort === 'seen') {
+        const direction = filters.sort === 'seen' ? -1 : 1;
         return filtered.map(device => ({ device, capture: captureOrder(device.lastSeen) })).sort((a, b) => {
-            const time = a.capture && b.capture ? a.capture[0] - b.capture[0] || a.capture[1] - b.capture[1] : a.capture ? -1 : b.capture ? 1 : 0;
+            const time = a.capture && b.capture ? direction * (a.capture[0] - b.capture[0] || a.capture[1] - b.capture[1]) : a.capture ? -1 : b.capture ? 1 : 0;
             return time || byName(a.device, b.device) || (a.device.id < b.device.id ? -1 : a.device.id > b.device.id ? 1 : 0);
         }).map(row => row.device);
     }
-    return filtered.sort((a, b) => filters.sort === 'name' ? byName(a, b) : filters.sort === 'seen' ? new Date(b.lastSeen).getTime() - new Date(a.lastSeen).getTime() : priority[a.status] - priority[b.status] || byName(a, b));
+    return filtered.sort((a, b) => filters.sort === 'name' ? byName(a, b) : priority[a.status] - priority[b.status] || byName(a, b));
 }
 export function readSaved<T>(key: string, fallback: T): T {
     try {

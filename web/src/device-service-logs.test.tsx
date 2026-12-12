@@ -44,7 +44,8 @@ function assertNoCapture() {
     expect(vi.mocked(mutateRaw).mock.calls.every(([path]) => [`/devices/${id}/inventory/system/query`, `/devices/${id}/inventory/packages/query`].includes(path))).toBe(true);
 }
 async function openServices() {
-    fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); await flush();
+    fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    await act(async () => { await vi.dynamicImportSettled(); });
     fireEvent.click(screen.getByRole('tab', { name: 'Services' })); await flush();
 }
 async function start() {

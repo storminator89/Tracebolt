@@ -54,6 +54,7 @@ async function mounted(locale = 'en') {
         return json({}, 503);
     });
     vi.stubGlobal('fetch', fetch); render(<App/>); await act(async () => {});
+    await act(async () => { await vi.dynamicImportSettled(); });
     expect(document.querySelectorAll('.inventory-panel .device-table tbody tr')).toHaveLength(2);
     return fetch;
 }

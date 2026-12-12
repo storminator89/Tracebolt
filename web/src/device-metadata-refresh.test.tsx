@@ -122,7 +122,8 @@ describe('explicit device metadata refresh', () => {
         expect(metadataCalls()).toHaveLength(62);
     });
     it('keeps the actual nested inventory selection and instance without rerunning child requests', async () => {
-        await start(); fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); await flush();
+        await start(); fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+        await act(async () => { await vi.dynamicImportSettled(); });
         fireEvent.click(screen.getByRole('tab', { name: 'Mounts' })); await flush();
         const inventory = document.querySelector('.inventory-workspace'), mounts = screen.getByRole('tab', { name: 'Mounts' }), calls = vi.mocked(request).mock.calls.length, queries = vi.mocked(mutateRaw).mock.calls.length;
         const held = holdRefresh(); await act(async () => held.resolve(device(id, true)));

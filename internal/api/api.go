@@ -496,6 +496,10 @@ func (s *Server) mutation(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, c)
 }
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {
+	if strings.HasSuffix(r.URL.Path, ".gz") && dashboardAsset.MatchString(strings.TrimSuffix(r.URL.Path, ".gz")) {
+		fail(w, 404, "not_found", "File not found.")
+		return
+	}
 	path := filepath.Join(s.web, filepath.FromSlash(strings.TrimPrefix(r.URL.Path, "/")))
 	if r.URL.Path == "/" || filepath.Ext(r.URL.Path) == "" {
 		path = filepath.Join(s.web, "index.html")
@@ -520,5 +524,7 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not_found", "File not found.")
 		return
 	}
-	http.ServeFile(w, r, actual)
+	if !serveDashboardAsset(w, r, actual, relative, info) {
+		http.ServeFile(w, r, actual)
+	}
 }

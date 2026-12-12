@@ -91,7 +91,9 @@ describe('dedicated device page', () => {
  it('aborts an inventory read on Back and discards late data after reopening from its hash', async () => {
   let finish!: (value: OperationalView) => void; let signal: AbortSignal | undefined;
   vi.mocked(request).mockImplementation(async (path, options) => path === `/devices/${id}/operational` ? new Promise<OperationalView>(resolve => { finish = resolve; signal = options?.signal as AbortSignal; }) : answer(path));
-  const page = await open(); fireEvent.click(within(page).getByRole('tab', { name: 'Inventory' })); fireEvent.click(screen.getByText('Legacy inventory source', { selector: 'summary' })); fireEvent.click(screen.getByRole('button', { name: 'Open bounded preview' })); await waitFor(() => expect(signal).toBeDefined());
+  const page = await open(); fireEvent.click(within(page).getByRole('tab', { name: 'Inventory' }));
+  await act(async () => { await vi.dynamicImportSettled(); });
+  fireEvent.click(screen.getByText('Legacy inventory source', { selector: 'summary' })); fireEvent.click(screen.getByRole('button', { name: 'Open bounded preview' })); await waitFor(() => expect(signal).toBeDefined());
   fireEvent.click(within(page).getByRole('button', { name: 'Back to devices' })); await screen.findByLabelText('Search devices');
   expect(signal!.aborted).toBe(true); await act(async () => finish(operational())); expect(screen.queryByText('Operational inventory')).not.toBeInTheDocument();
   await navigate(`devices/${id}`); const restored = await screen.findByRole('region', { name: 'Device Synthetic Linux fixture' });
@@ -153,6 +155,7 @@ describe('dedicated device page', () => {
   vi.mocked(request).mockImplementation(async path => path === `/devices/${mac.id}` ? { ...mac, name: 'Synthetic macOS deep link' } : answer(path));
   await navigate(`devices/${mac.id}/inventory/ipv6`);
   const macPage = await screen.findByRole('region', { name: 'Device Synthetic macOS deep link' });
+  await act(async () => { await vi.dynamicImportSettled(); });
   expect(within(macPage).getByRole('tab', { name: /^IPv6 interfaces$/ })).toHaveAttribute('aria-selected', 'true');
   await navigate(`devices/${mac.id}/security`);
   await waitFor(() => expect(screen.getByRole('tab', { name: /^Overview$/ })).toHaveAttribute('aria-selected', 'true'));
@@ -200,5 +203,7 @@ it('keeps concise evidence and source context without removing uncertainty or ke
  const help = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
  expect(within(help).getAllByRole('heading')).toHaveLength(1);
  expect(help.querySelector('.eyebrow,p')).toBeNull();
- expect(help.querySelectorAll('dt')).toHaveLength(4);
+ expect(help.querySelectorAll('dt')).toHaveLength(5);
+ expect(within(help).getByText('Quick access').nextElementSibling).toHaveTextContent('K');
+ expect(within(help).getByText('Search devices').nextElementSibling).toHaveTextContent('/');
 });

@@ -1,6 +1,6 @@
 import './route-detail-styles';
-import { Component, createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { Component, createContext, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { ArrowLeft, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useOperator } from './auth';
 import { Loading } from './components';
@@ -34,6 +34,39 @@ export function DetailLoadingLifecycle({ children }: { children: ReactNode }) {
         };
     }, []);
     return <DetailLifecycleContext.Provider value={suspended}>{children}</DetailLifecycleContext.Provider>;
+}
+
+// A nested Suspense fallback can delay an already loaded tab by another
+// reveal interval. Load the module outside rendering and commit the panel as
+// soon as it resolves. Only code is shared across visits, never data or props.
+// Use inside RouteDetailBoundary, which owns import errors and explicit reload.
+export function deferredPanel<Props extends object>(load: () => Promise<ComponentType<Props>>) {
+    let pending: Promise<ComponentType<Props>> | undefined;
+    let loaded: ComponentType<Props> | undefined;
+    return function DeferredPanel(props: Props) {
+        const [Panel, setPanel] = useState(() => loaded);
+        const [failed, setFailed] = useState(false);
+        const [locale] = useLocale();
+        const suspended = useContext(DetailLifecycleContext);
+        const operator = useOperator();
+        const mounted = useRef(false);
+        const admitted = mounted.current || !(suspended || operator?.checkingAccess);
+        useEffect(() => {
+            if (Panel) return;
+            let current = true;
+            pending ??= load().then(component => loaded = component);
+            pending.then(component => {
+                if (current) setPanel(() => component);
+            }, () => { if (current) setFailed(true); });
+            return () => { current = false; };
+        }, [Panel]);
+        useLayoutEffect(() => {
+            if (Panel && admitted) mounted.current = true;
+        }, [Panel, admitted]);
+        if (failed) throw new Error('View unavailable');
+        if (!Panel || !admitted) return <Loading label={locale === 'de' ? 'Ansicht wird geladen …' : 'Loading view …'}/>;
+        return <Panel {...props}/>;
+    };
 }
 
 type BoundaryProps = { children: ReactNode; onBack: () => void; backLabel: string };
@@ -80,12 +113,13 @@ function DetailCommit({ children, onCommit }: { children: ReactNode; onCommit: (
 /** Must be keyed by the current route. A pending import cannot mount private
  * readers after a missed suspension or while auth is being revalidated. Once
  * mounted, existing detail resources own their normal clearing/resume lifecycle. */
-export function RouteDetailBoundary({ children, onBack, backLabel }: BoundaryProps) {
+export function RouteDetailBoundary({ children, onBack, backLabel, inline = false }: BoundaryProps & { inline?: boolean }) {
     const operator = useOperator();
     const suspended = useContext(DetailLifecycleContext);
     const mounted = useRef(false);
     const committed = useRef(() => { mounted.current = true; }).current;
-    const fallback = <RouteFallback onBack={onBack} backLabel={backLabel}/>;
+    const [locale] = useLocale();
+    const fallback = inline ? <Loading label={locale === 'de' ? 'Ansicht wird geladen …' : 'Loading view …'}/> : <RouteFallback onBack={onBack} backLabel={backLabel}/>;
     if (!mounted.current && (suspended || operator?.checkingAccess)) return fallback;
     return <DetailErrorBoundary onBack={onBack} backLabel={backLabel}>
         <Suspense fallback={fallback}><DetailCommit onCommit={committed}>{children}</DetailCommit></Suspense>

@@ -20,6 +20,11 @@ const devices: Device[] = [
 ];
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 const flush = () => act(async () => {});
+async function renderFleet() {
+    render(<App/>);
+    await flush();
+    await act(async () => { await vi.dynamicImportSettled(); });
+}
 const toolClasses = ['windows-incident-inbox', 'windows-fleet-software', 'windows-fleet-update-worklist', 'windows-fleet-managed-msi', 'windows-maintenance', 'windows-notifications'];
 const panel = () => document.querySelector<HTMLElement>('.inventory-panel')!;
 const toolsPanel = () => document.querySelector<HTMLElement>('.devices-tools-section')!;
@@ -84,7 +89,7 @@ afterEach(() => { cleanup(); abortProtectedRequests(); vi.useRealTimers(); vi.un
 
 describe('device list before the existing fleet tools', () => {
     it.each(['en', 'de'] as const)('uses real DOM order and leaves every tool collapsed without a tool request (%s)', async locale => {
-        setLocale(locale, false); const s = server(); render(<App/>); await flush();
+        setLocale(locale, false); const s = server(); await renderFleet();
         const parts = [panel().querySelector('.filter-toolbar'), panel().querySelector('.fleet-groups'), panel().querySelector('.inventory-meta'), panel().querySelector('.fleet-identity-notice'), panel().querySelector('.device-table'), panel().querySelector('.table-footer'), ...tools()];
         parts.forEach(node => expect(node).not.toBeNull());
         for (let i = 1; i < parts.length; i++) expect(parts[i - 1]!.compareDocumentPosition(parts[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -96,7 +101,7 @@ describe('device list before the existing fleet tools', () => {
     });
 
     it('preserves a pending exact acknowledgement and all tool instances through filter, sort, platform and group changes', async () => {
-        const s = server(); render(<App/>); await flush(); await chooseGroup(office);
+        const s = server(); await renderFleet(); await chooseGroup(office);
         const original = tools(), inbox = original[0];
         fireEvent.click(within(inbox).getByRole('button', { name: 'Windows incidents' })); await flush();
         let reject!: (error: Error) => void;
@@ -124,7 +129,7 @@ describe('device list before the existing fleet tools', () => {
     });
 
     it('keeps both frozen worklists and exact targets when the table no longer includes them', async () => {
-        const s = server(true); render(<App/>); await flush(); await chooseGroup(office);
+        const s = server(true); await renderFleet(); await chooseGroup(office);
         const original = tools(), updates = original[2], msi = original[3];
         for (const [region, title] of [[updates, 'Windows update worklist'], [msi, 'Windows MSI worklist']] as const) {
             fireEvent.click(within(region).getByRole('button', { name: title })); await flush();
@@ -151,7 +156,7 @@ describe('device list before the existing fleet tools', () => {
     });
 
     it('retains saved view, search, sort and group context across local jumps without reads', async () => {
-        const s = server(); render(<App/>); await flush(); await chooseGroup(office);
+        const s = server(); await renderFleet(); await chooseGroup(office);
         fireEvent.change(screen.getByRole('textbox', { name: 'Search devices' }), { target: { value: 'Desk' } });
         fireEvent.change(screen.getByRole('combobox', { name: 'Sort devices' }), { target: { value: 'name' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save view' }));
@@ -168,7 +173,7 @@ describe('device list before the existing fleet tools', () => {
     });
 
     it('retains collapsed tools below a truly empty fleet', async () => {
-        const s = server(false, []); render(<App/>); await flush();
+        const s = server(false, []); await renderFleet();
         const empty = screen.getByRole('heading', { name: 'No devices yet' });
         expect(tools().every(tool => Boolean(empty.compareDocumentPosition(tool) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
         expect(tools()).toHaveLength(6); expect(s.posts()).toHaveLength(0);

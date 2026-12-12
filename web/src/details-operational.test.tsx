@@ -16,10 +16,14 @@ let selected:Device;
 beforeEach(()=>{setLocale('en',false);localStorage.clear();sessionStorage.clear();selected=device();vi.mocked(request).mockReset().mockImplementation(async path=>path==='/auth/session'?session:path.endsWith('/operational')?view(selected.id):selected);vi.mocked(mutateRaw).mockReset();});
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
 function detail(){return <AuthBoundary><DeviceDetail id={selected.id} onClose={vi.fn()} onCase={vi.fn()}/></AuthBoundary>;}
-async function inventory(){render(detail());const tab=await screen.findByRole('tab',{name:'Inventory'});fireEvent.click(tab);fireEvent.click(screen.getByText('Legacy inventory source', { selector: 'summary' })); fireEvent.click(screen.getByRole('button', { name: 'Open bounded preview' }));return tab;}
+async function inventory(){render(detail());const tab=await screen.findByRole('tab',{name:'Inventory'});fireEvent.click(tab);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  fireEvent.click(screen.getByText('Legacy inventory source', { selector: 'summary' })); fireEvent.click(screen.getByRole('button', { name: 'Open bounded preview' }));return tab;}
 describe('actual device page operational integration',()=>{
  it('loads the protected read model only when the Inventory tab is selected',async()=>{
-  render(detail());const tab=await screen.findByRole('tab',{name:'Inventory'});expect(request).not.toHaveBeenCalledWith(expect.stringContaining('/operational'),expect.anything());fireEvent.click(tab);fireEvent.click(screen.getByText('Legacy inventory source', { selector: 'summary' })); fireEvent.click(screen.getByRole('button', { name: 'Open bounded preview' }));
+  render(detail());const tab=await screen.findByRole('tab',{name:'Inventory'});expect(request).not.toHaveBeenCalledWith(expect.stringContaining('/operational'),expect.anything());fireEvent.click(tab);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  fireEvent.click(screen.getByText('Legacy inventory source', { selector: 'summary' })); fireEvent.click(screen.getByRole('button', { name: 'Open bounded preview' }));
   await screen.findByText('This device is not enrolled for the Linux operational profile. No operational inventory has been collected.');
   expect(tab).toHaveAttribute('aria-selected','true');expect(screen.getByRole('tabpanel',{name:'Inventory'})).toHaveAttribute('aria-labelledby',tab.id);expect(request).toHaveBeenCalledWith(`/devices/${id}/operational`,expect.objectContaining({signal:expect.any(AbortSignal)}));
   expect(screen.getByText('Available updates')).toBeVisible();expect(screen.getByText('Vulnerabilities / CVEs')).toBeVisible();expect(screen.queryByText('Secure')).not.toBeInTheDocument();
@@ -30,6 +34,7 @@ describe('actual device page operational integration',()=>{
  it('keeps basic Mac inventory separate without inventing Linux collection or expanded authority',async()=>{
   selected=device({platform:'macos',os:'Basic Mac fixture'});render(detail());
   const tab=await screen.findByRole('tab',{name:'Inventory'});fireEvent.click(tab);
+  await act(async () => { await vi.dynamicImportSettled(); });
   const panel=screen.getByRole('region',{name:'Mac inventory'});
   expect(within(panel).getByText(/This Mac has basic read-only scope/)).toBeVisible();
   expect(tab).toHaveAttribute('aria-selected','true');expect(screen.getByRole('tabpanel',{name:'Inventory'})).toHaveAttribute('aria-labelledby',tab.id);
@@ -50,6 +55,7 @@ describe('actual device page operational integration',()=>{
    throw new APIError('private unavailable source',404);
   });
   render(detail());const tab=await screen.findByRole('tab',{name:'Inventory'});fireEvent.click(tab);
+  await act(async () => { await vi.dynamicImportSettled(); });
   const panel=screen.getByRole('region',{name:'Windows inventory'});
   await within(panel).findByText(status==='not_configured'?'Windows inventory is not configured for this identity.':'Windows inventory is unavailable.');
   expect(within(panel).queryByRole('table')).not.toBeInTheDocument();expect(within(panel).queryByText('Recent observation')).not.toBeInTheDocument();

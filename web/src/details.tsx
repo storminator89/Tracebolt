@@ -1,6 +1,5 @@
 import { ReportTime } from './report-time';
 import './case-detail.css';
-import { MacInventoryWorkspace } from './macos-inventory';
 import { useLinuxCVEUpdateReview } from './linux-cve-update-review';
 import type { LinuxCVEUpdateReview } from './linux-cve-update-review';
 import { WindowsHealthWorkspace } from './windows-health-workspace';
@@ -12,8 +11,7 @@ import { mutate, request } from './api';
 import { useDeviceMetadata } from './device-metadata-resource';
 import { AIAnalysisPanel } from './ai';
 import { DeviceEssentials } from './device-essentials';
-import { DeviceInventoryWorkspace } from './device-inventory';
-import { WindowsDeviceOverview, WindowsInventoryWorkspace } from './windows-inventory';
+import { WindowsDeviceOverview } from './windows-device-overview';
 import { useWindowsInventory } from './windows-inventory-resource';
 import { DeviceCapabilities } from './device-capabilities';
 import { DeviceTabs } from './device-tabs';
@@ -30,6 +28,14 @@ import { useOperator } from './auth';
 import { ActivityList, CaseStatus, EvidenceCard, Loading, OSIcon, SectionHead, Severity, Source, Status } from './components';
 import type { Case } from './types';
 import { fullDate, relativeTime, noteBytes } from './utils';
+import { RouteDetailBoundary, deferredPanel } from './route-details';
+
+// Keep the device header, active tab and Back button available while loading
+// only the inventory for this platform. Preserve each module's request guards.
+const WindowsInventoryWorkspace = deferredPanel(() => import('./windows-inventory').then(module => module.WindowsInventoryWorkspace));
+const DeviceInventoryWorkspace = deferredPanel(() => import('./device-inventory').then(module => module.DeviceInventoryWorkspace));
+const MacInventoryWorkspace = deferredPanel(() => import('./macos-inventory').then(module => module.MacInventoryWorkspace));
+
 export function DeviceDetail({ id, onClose, onCase, initialTab, initialInventorySection, initialUnit, onSelectRoute }: {
     initialTab?: DeviceRouteTab;
     initialInventorySection?: DeviceInventorySection;
@@ -173,12 +179,15 @@ export function DeviceDetail({ id, onClose, onCase, initialTab, initialInventory
       invalidateDraft={Boolean(error || accessEnded)} admin={operator?.loginMode === 'shared' && operator.hasExplicitMetadata === true}
       serviceSource={serviceSource} onServiceSource={setServiceSource} onOpenStorage={openWindowsStorage} onOpenLogs={openWindowsLogs}/>}
     {tab === 'health' && healthAvailable && <HealthPanel key={device.id} deviceId={device.id} device={device} sessionKey={operator?.expiresAt} onOpenLogs={openServiceLogs}/> }
-    {tab === 'inventory' && windowsAvailable && <WindowsInventoryWorkspace key={`${device.id}:${operator?.expiresAt ?? ''}`} resource={windowsInventory} initialTab={isWindowsInventorySection(inventorySection) ? inventorySection : undefined} onSelectSection={recordInventorySection}
-      accountUpdates={operator?.loginMode === 'shared' && operator.hasExplicitMetadata === true && operator.expiresAt && !operator.insecureTestMode && window.location.protocol === 'https:' && !error && !accessEnded
-        ? { deviceId: device.id, sessionKey: operator.expiresAt, origin: window.location.origin } : undefined}
-      fullServices={{ deviceId: device.id, sessionKey: operator?.expiresAt ?? null, enabled: !error && !accessEnded }}/> }
-    {tab === 'inventory' && macOSAvailable && <MacInventoryWorkspace key={`${device.id}:${operator?.expiresAt ?? ''}`} deviceId={device.id} initialSection={isMacInventorySection(inventorySection) ? inventorySection : undefined} onSelectSection={recordInventorySection} configured={device.capabilities.some(item => item.id === 'macos_inventory')} enabled={Boolean(operator?.mode === 'lan' && operator.authenticated && !error && !accessEnded)} sessionKey={operator?.expiresAt ?? null} identityKey={JSON.stringify([device.agentCertificate?.renewal?.identityGeneration, device.agentCertificate?.renewal?.credentialGeneration, device.agentCertificate?.expiresAt])}/> }
-    {tab === 'inventory' && inventoryAvailable && <DeviceInventoryWorkspace key={device.id} deviceId={device.id} initialSource={isLinuxInventorySection(inventorySection) ? inventorySection : undefined} onSelectSection={recordInventorySection} cveReview={cveUpdateReview.review} cveReviewExpired={cveUpdateReview.expired} onClearCVEReview={cveUpdateReview.clear} onOpenLogs={securityAvailable ? openServiceLogs : undefined}/> }
+    {tab === 'inventory' && <RouteDetailBoundary inline key={scope + device.platform} onBack={onClose}
+      backLabel={locale === 'de' ? 'Zurück zu Geräten' : 'Back to devices'}>
+      {windowsAvailable && <WindowsInventoryWorkspace key={`${device.id}:${operator?.expiresAt ?? ''}`} resource={windowsInventory} initialTab={isWindowsInventorySection(inventorySection) ? inventorySection : undefined} onSelectSection={recordInventorySection}
+        accountUpdates={operator?.loginMode === 'shared' && operator.hasExplicitMetadata === true && operator.expiresAt && !operator.insecureTestMode && window.location.protocol === 'https:' && !error && !accessEnded
+          ? { deviceId: device.id, sessionKey: operator.expiresAt, origin: window.location.origin } : undefined}
+        fullServices={{ deviceId: device.id, sessionKey: operator?.expiresAt ?? null, enabled: !error && !accessEnded }}/> }
+      {macOSAvailable && <MacInventoryWorkspace key={`${device.id}:${operator?.expiresAt ?? ''}`} deviceId={device.id} initialSection={isMacInventorySection(inventorySection) ? inventorySection : undefined} onSelectSection={recordInventorySection} configured={device.capabilities.some(item => item.id === 'macos_inventory')} enabled={Boolean(operator?.mode === 'lan' && operator.authenticated && !error && !accessEnded)} sessionKey={operator?.expiresAt ?? null} identityKey={JSON.stringify([device.agentCertificate?.renewal?.identityGeneration, device.agentCertificate?.renewal?.credentialGeneration, device.agentCertificate?.expiresAt])}/> }
+      {inventoryAvailable && <DeviceInventoryWorkspace key={device.id} deviceId={device.id} initialSource={isLinuxInventorySection(inventorySection) ? inventorySection : undefined} onSelectSection={recordInventorySection} cveReview={cveUpdateReview.review} cveReviewExpired={cveUpdateReview.expired} onClearCVEReview={cveUpdateReview.clear} onOpenLogs={securityAvailable ? openServiceLogs : undefined}/> }
+    </RouteDetailBoundary>}
     {tab === 'logs' && windowsAvailable && <WindowsLogsPanel key={`${device.id}:${operator?.expiresAt ?? ''}`} resource={windowsInventory} contentAccess={{ deviceId: device.id, admin: operator?.loginMode === 'shared' && operator.hasExplicitMetadata === true, insecure: operator?.insecureTestMode ?? false, sessionKey: operator?.expiresAt ?? null }}/> }
     {tab === 'logs' && securityAvailable && <JournalPanel key={device.id} deviceId={device.id} insecureTestMode={operator.insecureTestMode} sessionKey={operator.expiresAt} initialUnit={journalUnit}/> }
     {tab === 'security' && securityAvailable && <DeviceSecurityWorkspace deviceId={device.id} sessionKey={operator.expiresAt ?? undefined} onOpenPackages={openPackages} onOpenUpdates={openUpdates} onReviewUpdates={reviewUpdates}/>}

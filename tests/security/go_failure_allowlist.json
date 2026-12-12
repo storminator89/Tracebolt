@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "4478bbf34d4bf80fc1362efa50498f90cac5890e",
-  "goSourceSha256": "173725bd1b86e7ffb05862f377c4f92bbcdcb6f7a9340b969b099acb2ffc3d94",
+  "goSourceSha256": "af49712c995219a8352fa9253108130a31802fdcd6f7af24f873944895f37c70",
   "packages": {
     "localrmm/cmd/action-setup": [
       "TestCapabilitiesInertAndModesExclusive"
@@ -1106,6 +1106,8 @@
       "TestCustomerWindowsAssignmentsRejectClockRollback",
       "TestCustomerWindowsAssignmentsRejectRollbackAfterManagerClock",
       "TestCustomersAdminSessionCASAndPrivateCatalog",
+      "TestDashboardAssets",
+      "TestDashboardEncoding",
       "TestDemoOnlyDoesNotAdoptLocalOrDeveloperTelemetry",
       "TestDemoOnlyRejectsMixedStateWithoutChangingIt",
       "TestDeviceReadsFollowRequestAndSessionLifetime",

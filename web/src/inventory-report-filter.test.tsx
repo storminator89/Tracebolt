@@ -51,6 +51,9 @@ it('sorts equivalent offsets and nanoseconds by capture, then display name and e
     const input = [b, malformed, a2, late, missing, nano, a1, old], original = structuredClone(input);
     const expected = [old, a1, a2, b, nano, late, missing, malformed];
     for (const rows of [input, [...input].reverse()]) expect(ids(filterDevices(rows, byOldest))).toEqual(ids(expected));
+    for (const rows of [input, [...input].reverse()]) {
+        expect(ids(filterDevices(rows, { ...byOldest, sort: 'seen' }))).toEqual(ids([late, nano, a1, a2, b, old, missing, malformed]));
+    }
     expect(input).toEqual(original);
 });
 
